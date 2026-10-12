@@ -1,0 +1,4 @@
+<resources>
+    <string name="playback_channel_name">Audio playback</string>
+    <string name="download_channel_name">Audio downloads</string>
+</resources>

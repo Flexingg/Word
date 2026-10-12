@@ -14,3 +14,5 @@ within 0.5 s of the source, and writes `audio-opus/{Book}_{n}.opus`.
 - Nothing is uploaded; copy `audio-opus/*.opus` to R2 manually.
 
 Note: the source ".mp3" files are actually 16 kHz mono PCM WAV (~256 kbps).
+
+`make_manifest.py` also writes `tools/audio/manifest.json`. That copy is committed, and the app bundles it as `audio_manifest.json`; commit it again after re-encoding.

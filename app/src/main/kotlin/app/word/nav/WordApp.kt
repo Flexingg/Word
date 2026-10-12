@@ -1,5 +1,10 @@
 package app.word.nav
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
@@ -12,12 +17,24 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.ShortNavigationBar
 import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.hilt.navigation.compose.hiltViewModel
+import app.word.core.media.PlaybackEvent
+import app.word.feature.audio.FullPlayer
+import app.word.feature.audio.MiniPlayer
+import app.word.feature.audio.PlayerViewModel
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -37,10 +54,22 @@ import app.word.feature.search.SearchScreen
 import app.word.feature.settings.SettingsScreen
 import app.word.feature.today.TodayScreen
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalSharedTransitionApi::class)
 @Composable
-fun WordApp() {
+fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel()) {
     val navController = rememberNavController()
+    var playerExpanded by rememberSaveable { mutableStateOf(false) }
+    val snackbarHost = remember { SnackbarHostState() }
+    LaunchedEffect(playerViewModel) {
+        playerViewModel.events.collect { e ->
+            when (e) {
+                is PlaybackEvent.Message -> snackbarHost.showSnackbar(e.text)
+                is PlaybackEvent.NoAudio -> snackbarHost.showSnackbar(e.text)
+                PlaybackEvent.RequestNotificationPermission -> {}
+            }
+        }
+    }
+    BackHandler(enabled = playerExpanded) { playerExpanded = false }
     val backStackEntry by navController.currentBackStackEntryAsState()
     val current = backStackEntry?.destination
 
@@ -55,7 +84,9 @@ fun WordApp() {
     val ownsTopBar = topLevel == TopLevelDestination.READ || isRoute(Search::class) || isRoute(Lexicon::class)
     val showBottomBar = topLevel != null
 
+    SharedTransitionLayout {
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHost) },
         topBar = {
             if (!ownsTopBar) {
                 TopAppBar(
@@ -79,6 +110,15 @@ fun WordApp() {
         },
         bottomBar = {
             if (showBottomBar) {
+              Column {
+                // Mini-player sits directly above the bottom bar on top-level screens.
+                AnimatedVisibility(visible = !playerExpanded) {
+                    MiniPlayer(
+                        onExpand = { playerExpanded = true },
+                        sharedScope = this@SharedTransitionLayout,
+                        visibilityScope = this,
+                    )
+                }
                 ShortNavigationBar {
                     TopLevelDestination.entries.forEach { d ->
                         val selected = d == topLevel
@@ -98,6 +138,7 @@ fun WordApp() {
                         )
                     }
                 }
+              }
             }
         },
     ) { padding ->
@@ -149,5 +190,17 @@ fun WordApp() {
             composable<Settings> { SettingsScreen() }
         }
     }
-}
 
+    AnimatedVisibility(visible = playerExpanded) {
+        FullPlayer(
+            onCollapse = { playerExpanded = false },
+            onReadAlong = { book, chapter ->
+                playerExpanded = false
+                navController.navigate(Reader(book, chapter))
+            },
+            sharedScope = this@SharedTransitionLayout,
+            visibilityScope = this,
+        )
+    }
+    }
+}

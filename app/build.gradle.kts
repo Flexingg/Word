@@ -50,6 +50,7 @@ dependencies {
     implementation(project(":core:model"))
     implementation(project(":core:database"))
     implementation(project(":core:data"))
+    implementation(project(":core:media"))
     implementation(project(":feature:today"))
     implementation(project(":feature:reader"))
     implementation(project(":feature:audio"))

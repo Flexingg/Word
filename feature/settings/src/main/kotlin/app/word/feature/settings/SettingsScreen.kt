@@ -13,6 +13,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -74,6 +77,24 @@ fun SettingsScreen(modifier: Modifier = Modifier, viewModel: SettingsViewModel =
         SettingSwitch("Section headings", "Titles such as “The New Birth”", settings.showHeadings, viewModel::setShowHeadings)
         SettingSwitch("Tap words for Strong’s", "Tap a word to open its Hebrew or Greek entry", settings.strongsTapEnabled, viewModel::setStrongsTap)
         OutlinedButton(onClick = { viewModel.reset() }) { Text("Reset reader settings") }
+
+        val audio by viewModel.audio.collectAsStateWithLifecycle()
+        Text("Listening", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 8.dp))
+        SettingSwitch("Continuous play", "Keep playing into the next chapter and book", audio.continuousPlay, viewModel::setContinuousPlay)
+        SettingSwitch("Download on Wi-Fi only", "Wait for an unmetered network before downloading audio", audio.downloadWifiOnly, viewModel::setDownloadWifiOnly)
+        Text("Advanced", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 4.dp))
+        OverrideField(
+            label = "Audio base URL",
+            hint = "Empty uses the built-in default",
+            value = audio.baseUrlOverride,
+            onCommit = viewModel::setAudioBaseUrl,
+        )
+        OverrideField(
+            label = "Preferred audio format",
+            hint = "opus (default); mp3 is the automatic fallback",
+            value = audio.extensionOverride,
+            onCommit = viewModel::setAudioExtension,
+        )
     }
 }
 
@@ -152,4 +173,17 @@ private fun SettingSwitch(title: String, subtitle: String, checked: Boolean, onC
             Switch(checked = checked, onCheckedChange = onChange)
         }
     }
+}
+
+@Composable
+private fun OverrideField(label: String, hint: String, value: String, onCommit: (String) -> Unit) {
+    var text by remember(value) { mutableStateOf(value) }
+    OutlinedTextField(
+        value = text,
+        onValueChange = { text = it },
+        label = { Text(label) },
+        supportingText = { Text(hint) },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth().onFocusChanged { if (!it.isFocused && text != value) onCommit(text) },
+    )
 }

@@ -23,7 +23,7 @@ dependencyResolutionManagement {
 rootProject.name = "Word"
 
 include(":app")
-include(":core:designsystem", ":core:model", ":core:database", ":core:data")
+include(":core:designsystem", ":core:model", ":core:database", ":core:data", ":core:media")
 include(
     ":feature:today", ":feature:reader", ":feature:audio", ":feature:notes",
     ":feature:plans", ":feature:search", ":feature:settings",

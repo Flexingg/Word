@@ -33,6 +33,7 @@ import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Search
@@ -168,6 +169,9 @@ fun ReaderScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = viewModel::listenToCurrentChapter) {
+                        Icon(Icons.Outlined.Headphones, contentDescription = "Listen to this chapter")
+                    }
                     IconButton(onClick = onOpenSearch) { Icon(Icons.Outlined.Search, contentDescription = "Search") }
                     IconButton(onClick = onOpenSettings) { Icon(Icons.Outlined.Settings, contentDescription = "Settings") }
                 },
@@ -192,6 +196,7 @@ fun ReaderScreen(
                     onCopy = viewModel::copySelection,
                     onShare = viewModel::shareSelection,
                     onCrossRefs = viewModel::showCrossRefs,
+                    onListen = viewModel::listenFromSelection,
                     onClose = viewModel::clearSelection,
                 )
             }
@@ -352,6 +357,7 @@ private fun SelectionToolbar(
     onCopy: () -> Unit,
     onShare: () -> Unit,
     onCrossRefs: () -> Unit,
+    onListen: () -> Unit,
     onClose: () -> Unit,
 ) {
     HorizontalFloatingToolbar(
@@ -365,6 +371,7 @@ private fun SelectionToolbar(
             IconButton(onClick = onCopy) { Icon(Icons.Outlined.ContentCopy, contentDescription = "Copy") }
             IconButton(onClick = onShare) { Icon(Icons.Outlined.Share, contentDescription = "Share") }
             IconButton(onClick = onCrossRefs) { Icon(Icons.Outlined.Link, contentDescription = "Cross-references") }
+            IconButton(onClick = onListen) { Icon(Icons.Outlined.Headphones, contentDescription = "Listen from here (approximate)") }
             // Phase 4 (annotations): highlight, note and bookmark are shown disabled for now.
             IconButton(onClick = {}, enabled = false) { Icon(Icons.Outlined.Edit, contentDescription = "Highlight (coming soon)") }
             IconButton(onClick = {}, enabled = false) { Icon(Icons.AutoMirrored.Outlined.Notes, contentDescription = "Note (coming soon)") }
