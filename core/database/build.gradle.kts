@@ -64,6 +64,9 @@ androidComponents {
             source.from(rootProject.layout.projectDirectory.file("tools/pipeline/out/bible.db"))
         }
         variant.sources.assets?.addGeneratedSourceDirectory(copyTask, CopyBibleDbTask::outputDir)
+        // Exported Room schemas (schemas/<db>/<version>.json) are test assets for MigrationTestHelper.
+        (variant as? com.android.build.api.variant.HasUnitTest)?.unitTest?.sources?.assets
+            ?.addStaticSourceDirectory("$projectDir/schemas")
     }
 }
 
@@ -78,5 +81,7 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.room.testing)
+    testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.androidx.test.core)
 }
