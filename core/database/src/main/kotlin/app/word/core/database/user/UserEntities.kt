@@ -110,3 +110,32 @@ data class PlanProgressEntity(
     @ColumnInfo(name = "completed_at") val completedAt: Long,
     val via: String,
 )
+
+// ----- schema v2 (habit engine and plans) ----------------------------------------------------------------------
+
+/** A plan the user built; [json] is the WordWideWeb plan format (see PlanJson). */
+@Entity(tableName = "custom_plans")
+data class CustomPlanEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val description: String,
+    val icon: String,
+    val json: String,
+    val created: Long,
+)
+
+/** A rebalanced schedule for a subscribed plan (catch-up); replaces the plan's own readings for this user. */
+@Entity(tableName = "plan_overrides")
+data class PlanOverrideEntity(
+    @PrimaryKey @ColumnInfo(name = "plan_id") val planId: String,
+    val json: String,
+    val updated: Long,
+)
+
+/** A milestone that has been achieved; [seen] is set once the user dismissed its banner. */
+@Entity(tableName = "milestones")
+data class MilestoneEntity(
+    @PrimaryKey val id: String,
+    @ColumnInfo(name = "achieved_at") val achievedAt: Long,
+    @ColumnInfo(defaultValue = "0") val seen: Boolean = false,
+)

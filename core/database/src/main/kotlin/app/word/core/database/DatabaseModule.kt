@@ -28,4 +28,6 @@ object DatabaseModule {
     @Provides fun bookmarkDao(db: UserDatabase) = db.bookmarkDao()
     @Provides fun noteDao(db: UserDatabase) = db.noteDao()
     @Provides fun userDataDao(db: UserDatabase) = db.userDataDao()
+    @Provides fun habitDao(db: UserDatabase) = db.habitDao()
+    @Provides fun planDao(db: UserDatabase) = db.planDao()
 }

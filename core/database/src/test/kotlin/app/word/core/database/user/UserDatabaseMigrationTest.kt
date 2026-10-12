@@ -3,6 +3,7 @@ package app.word.core.database.user
 import androidx.room.testing.MigrationTestHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -28,6 +29,27 @@ class UserDatabaseMigrationTest {
     @Test fun createsVersion1FromExportedSchema() {
         helper.createDatabase("migration-test", 1).use { db ->
             db.execSQL("INSERT INTO notes (id, kind, title, body_md, created, updated, deleted) VALUES ('a','free','t','b',1,1,0)")
+        }
+    }
+
+    @Test fun migration1To2KeepsDataAndAddsTheHabitTables() {
+        helper.createDatabase("migration-test-3", 1).use { db ->
+            db.execSQL("INSERT INTO notes (id, kind, title, body_md, created, updated, deleted) VALUES ('a','free','t','b',1,1,0)")
+            db.execSQL("INSERT INTO sessions (start, `end`, kind, verse_start, verse_end, seconds) VALUES (1000, 61000, 'READ', 43003001, 43003016, 60)")
+            db.execSQL("INSERT INTO chapter_progress (chapter_id, read_at, listened_at, read_count, listen_count) VALUES (43003, 5, NULL, 1, 0)")
+            db.execSQL("INSERT INTO plans_subscribed (plan_id, start_date, mode) VALUES ('bible-in-a-year', '2026-10-01', 'subscription')")
+            db.execSQL("INSERT INTO plan_progress (plan_id, day, completed_at, via) VALUES ('bible-in-a-year', 1, 9, 'read')")
+        }
+        helper.runMigrationsAndValidate("migration-test-3", 2, true, UserDatabase.MIGRATION_1_2).use { db ->
+            db.query("SELECT title FROM notes WHERE id = 'a'").use { assertEquals(true, it.moveToFirst()); assertEquals("t", it.getString(0)) }
+            db.query("SELECT seconds FROM sessions").use { assertEquals(true, it.moveToFirst()); assertEquals(60, it.getInt(0)) }
+            db.query("SELECT read_count FROM chapter_progress WHERE chapter_id = 43003").use { assertEquals(true, it.moveToFirst()); assertEquals(1, it.getInt(0)) }
+            db.query("SELECT via FROM plan_progress").use { assertEquals(true, it.moveToFirst()); assertEquals("read", it.getString(0)) }
+            // The new tables work, and milestones default to unseen.
+            db.execSQL("INSERT INTO milestones (id, achieved_at) VALUES ('first_chapter', 7)")
+            db.query("SELECT seen FROM milestones").use { assertEquals(true, it.moveToFirst()); assertEquals(0, it.getInt(0)) }
+            db.execSQL("INSERT INTO custom_plans (id, name, description, icon, json, created) VALUES ('c1','n','d','i','{}',1)")
+            db.execSQL("INSERT INTO plan_overrides (plan_id, json, updated) VALUES ('p','{}',1)")
         }
     }
 

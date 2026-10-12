@@ -152,3 +152,106 @@ abstract class UserDataDao {
     @Query("DELETE FROM plans_subscribed") abstract suspend fun clearPlansSubscribed()
     @Query("DELETE FROM plan_progress") abstract suspend fun clearPlanProgress()
 }
+
+// ----- schema v2 ---------------------------------------------------------------------------------------------------
+
+/** Sessions, chapter progress and milestones for the habit engine. */
+@Dao
+abstract class HabitDao {
+    @Query("SELECT * FROM sessions ORDER BY start") abstract fun observeSessions(): Flow<List<SessionEntity>>
+    @Query("SELECT * FROM chapter_progress") abstract fun observeChapterProgress(): Flow<List<ChapterProgressEntity>>
+    @Query("SELECT * FROM chapter_progress") abstract suspend fun chapterProgress(): List<ChapterProgressEntity>
+    @Query("SELECT * FROM chapter_progress WHERE chapter_id = :id") abstract suspend fun progressOf(id: Int): ChapterProgressEntity?
+
+    @Query("SELECT start FROM sessions WHERE start >= :since ORDER BY start")
+    abstract suspend fun sessionStartsSince(since: Long): List<Long>
+
+    @Query("UPDATE sessions SET `end` = :end, verse_start = :verseStart, verse_end = :verseEnd, seconds = :seconds WHERE start = :start AND kind = :kind")
+    abstract suspend fun updateSession(start: Long, kind: String, end: Long, verseStart: Int, verseEnd: Int, seconds: Int): Int
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insertSession(s: SessionEntity): Long
+
+    /** Inserts the session or, when one with the same (start, kind) exists, updates it (a session grows while it runs). */
+    @Transaction
+    open suspend fun upsertSession(s: SessionEntity) {
+        if (updateSession(s.start, s.kind, s.end, s.verseStart, s.verseEnd, s.seconds) == 0) insertSession(s)
+    }
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun putProgress(p: ChapterProgressEntity)
+
+    /** Marks a chapter read at [at]; the count only goes up if the last mark is older than [countGapMs]. */
+    @Transaction
+    open suspend fun markRead(chapterId: Int, at: Long, countGapMs: Long = COUNT_GAP_MS) {
+        val old = progressOf(chapterId)
+        val bump = old?.readAt == null || at - old.readAt >= countGapMs
+        putProgress(
+            (old ?: ChapterProgressEntity(chapterId)).copy(
+                readAt = at,
+                readCount = (old?.readCount ?: 0) + if (bump) 1 else 0,
+            ),
+        )
+    }
+
+    @Transaction
+    open suspend fun markListened(chapterId: Int, at: Long, countGapMs: Long = COUNT_GAP_MS) {
+        val old = progressOf(chapterId)
+        val bump = old?.listenedAt == null || at - old.listenedAt >= countGapMs
+        putProgress(
+            (old ?: ChapterProgressEntity(chapterId)).copy(
+                listenedAt = at,
+                listenCount = (old?.listenCount ?: 0) + if (bump) 1 else 0,
+            ),
+        )
+    }
+
+    @Query("SELECT * FROM milestones ORDER BY achieved_at") abstract fun observeMilestones(): Flow<List<MilestoneEntity>>
+    @Query("SELECT * FROM milestones ORDER BY achieved_at") abstract suspend fun milestones(): List<MilestoneEntity>
+    @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insertMilestones(l: List<MilestoneEntity>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun upsertMilestones(l: List<MilestoneEntity>)
+    @Query("UPDATE milestones SET seen = 1 WHERE id = :id") abstract suspend fun markMilestoneSeen(id: String)
+    @Query("DELETE FROM milestones") abstract suspend fun clearMilestones()
+
+    companion object {
+        /** Re-reading a chapter within this time does not count as another read. */
+        const val COUNT_GAP_MS = 60 * 60 * 1000L
+    }
+}
+
+/** Subscriptions, progress, custom plans and catch-up overrides. */
+@Dao
+abstract class PlanDao {
+    @Query("SELECT * FROM plans_subscribed ORDER BY start_date, plan_id") abstract fun observeSubscribed(): Flow<List<PlanSubscribedEntity>>
+    @Query("SELECT * FROM plans_subscribed ORDER BY start_date, plan_id") abstract suspend fun subscribed(): List<PlanSubscribedEntity>
+    @Query("SELECT * FROM plan_progress") abstract fun observeProgress(): Flow<List<PlanProgressEntity>>
+    @Query("SELECT * FROM plan_progress") abstract suspend fun progress(): List<PlanProgressEntity>
+    @Query("SELECT * FROM custom_plans ORDER BY created") abstract fun observeCustom(): Flow<List<CustomPlanEntity>>
+    @Query("SELECT * FROM custom_plans ORDER BY created") abstract suspend fun customPlans(): List<CustomPlanEntity>
+    @Query("SELECT * FROM custom_plans WHERE id = :id") abstract suspend fun customPlan(id: String): CustomPlanEntity?
+    @Query("SELECT * FROM plan_overrides") abstract fun observeOverrides(): Flow<List<PlanOverrideEntity>>
+    @Query("SELECT * FROM plan_overrides") abstract suspend fun overrides(): List<PlanOverrideEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun putSubscribed(p: PlanSubscribedEntity)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun putCustom(p: CustomPlanEntity)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun putOverride(o: PlanOverrideEntity)
+    @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insertProgress(p: PlanProgressEntity): Long
+    @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun putCustoms(l: List<CustomPlanEntity>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun putOverrides(l: List<PlanOverrideEntity>)
+
+    @Query("DELETE FROM plan_progress WHERE plan_id = :planId AND day = :day") abstract suspend fun deleteProgress(planId: String, day: Int)
+    @Query("DELETE FROM plans_subscribed WHERE plan_id = :planId") abstract suspend fun deleteSubscribed(planId: String)
+    @Query("DELETE FROM plan_progress WHERE plan_id = :planId") abstract suspend fun deleteAllProgress(planId: String)
+    @Query("DELETE FROM plan_overrides WHERE plan_id = :planId") abstract suspend fun deleteOverride(planId: String)
+    @Query("DELETE FROM custom_plans WHERE id = :id") abstract suspend fun deleteCustom(id: String)
+    @Query("DELETE FROM custom_plans") abstract suspend fun clearCustoms()
+    @Query("DELETE FROM plan_overrides") abstract suspend fun clearOverrides()
+
+    @Transaction
+    open suspend fun unsubscribe(planId: String) {
+        deleteSubscribed(planId); deleteAllProgress(planId); deleteOverride(planId)
+    }
+
+    @Transaction
+    open suspend fun deleteCustomPlan(id: String) {
+        unsubscribe(id); deleteCustom(id)
+    }
+}
