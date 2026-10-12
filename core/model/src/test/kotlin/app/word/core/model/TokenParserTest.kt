@@ -46,3 +46,27 @@ class TokenParserTest {
     }
 
 }
+
+class ReferenceFormatterTest {
+    @Test fun formats() {
+        assertEquals("John 3:16", ReferenceFormatter.format("John", 3, 16))
+        assertEquals("John 3:16-18", ReferenceFormatter.format("John", 3, 16, 18))
+        assertEquals("John 3", ReferenceFormatter.format("John", 3))
+    }
+
+    @Test fun collapsesSelection() {
+        val ids = listOf(16, 17, 18, 20, 22, 23).map { VerseId.of(43, 3, it) } + VerseId.of(45, 8, 28)
+        assertEquals(
+            "John 3:16-18, 20, 22-23; Romans 8:28",
+            ReferenceFormatter.formatSelection(ids) { if (it == 43) "John" else "Romans" },
+        )
+    }
+
+    @Test fun strongsCodes() {
+        assertEquals("G26", StrongsCode.parse("g26"))
+        assertEquals("H2617", StrongsCode.parse(" H2617 "))
+        assertEquals("H1a", StrongsCode.parse("h0001a"))
+        assertEquals(null, StrongsCode.parse("gold"))
+        assertEquals(null, StrongsCode.parse("26"))
+    }
+}
