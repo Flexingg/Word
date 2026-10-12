@@ -15,7 +15,7 @@ plugins {
 }
 
 /**
- * Copies audio-opus/manifest.json (gitignored; written by tools/audio) into a generated assets directory as
+ * Copies tools/audio/manifest.json (committed copy of audio-opus/manifest.json) into a generated assets directory as
  * audio_manifest.json. A missing file is not an error: an empty manifest `[]` is written instead and the app
  * falls back to "unknown" durations and sizes.
  */
@@ -37,7 +37,7 @@ abstract class CopyAudioManifestTask : DefaultTask() {
         if (src != null && src.isFile) {
             src.copyTo(dest, overwrite = true)
         } else {
-            logger.warn("audio-opus/manifest.json not found; bundling an empty audio manifest.")
+            logger.warn("tools/audio/manifest.json not found; bundling an empty audio manifest.")
             dest.writeText("[]")
         }
     }
@@ -56,7 +56,7 @@ android {
 androidComponents {
     onVariants { variant ->
         val copyTask = tasks.register<CopyAudioManifestTask>("copyAudioManifest${variant.name.replaceFirstChar { it.uppercase() }}") {
-            source.from(rootProject.layout.projectDirectory.file("audio-opus/manifest.json"))
+            source.from(rootProject.layout.projectDirectory.file("tools/audio/manifest.json"))
         }
         variant.sources.assets?.addGeneratedSourceDirectory(copyTask, CopyAudioManifestTask::outputDir)
     }
