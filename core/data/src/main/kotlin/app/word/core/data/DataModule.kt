@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStoreFile
+import dagger.Binds
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -17,6 +18,7 @@ import javax.inject.Qualifier
 import javax.inject.Singleton
 
 @Qualifier @Retention(AnnotationRetention.BINARY) annotation class ReaderStore
+@Qualifier @Retention(AnnotationRetention.BINARY) annotation class AudioStore
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -26,4 +28,16 @@ object DataModule {
         PreferenceDataStoreFactory.create(scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)) {
             context.preferencesDataStoreFile("reader")
         }
+
+    @Provides @Singleton @AudioStore
+    fun audioStore(@ApplicationContext context: Context): DataStore<Preferences> =
+        PreferenceDataStoreFactory.create(scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)) {
+            context.preferencesDataStoreFile("audio")
+        }
+}
+
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class DataBindings {
+    @Binds abstract fun listeningEventSink(impl: ProgressListeningEventSink): ListeningEventSink
 }
