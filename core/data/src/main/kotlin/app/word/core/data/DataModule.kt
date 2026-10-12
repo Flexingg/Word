@@ -19,6 +19,7 @@ import javax.inject.Singleton
 
 @Qualifier @Retention(AnnotationRetention.BINARY) annotation class ReaderStore
 @Qualifier @Retention(AnnotationRetention.BINARY) annotation class AudioStore
+@Qualifier @Retention(AnnotationRetention.BINARY) annotation class VaultStore
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -33,6 +34,12 @@ object DataModule {
     fun audioStore(@ApplicationContext context: Context): DataStore<Preferences> =
         PreferenceDataStoreFactory.create(scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)) {
             context.preferencesDataStoreFile("audio")
+        }
+
+    @Provides @Singleton @VaultStore
+    fun vaultStore(@ApplicationContext context: Context): DataStore<Preferences> =
+        PreferenceDataStoreFactory.create(scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)) {
+            context.preferencesDataStoreFile("vault")
         }
 }
 

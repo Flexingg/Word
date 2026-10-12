@@ -40,6 +40,9 @@ interface VerseDao {
     @Query("SELECT * FROM verses WHERE id BETWEEN :from AND :to ORDER BY id")
     suspend fun range(from: Int, to: Int): List<VerseEntity>
 
+    @Query("SELECT * FROM verses WHERE id BETWEEN :from AND :to ORDER BY id LIMIT :limit")
+    suspend fun rangeLimited(from: Int, to: Int, limit: Int): List<VerseEntity>
+
     /** [match] must already be a valid FTS4 MATCH expression. Results in canonical Bible order. */
     @Query(
         "SELECT v.id AS id, v.text AS text, offsets(verses_fts) AS offsets " +

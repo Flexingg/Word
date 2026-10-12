@@ -7,6 +7,7 @@ import app.word.core.database.dao.MetaDao
 import app.word.core.database.dao.VerseDao
 import app.word.core.database.entity.BookEntity
 import app.word.core.database.entity.VerseEntity
+import app.word.core.markdown.ExportContext
 import app.word.core.model.Book
 import app.word.core.model.Chapter
 import app.word.core.model.CrossRef
@@ -26,6 +27,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -142,6 +144,20 @@ class BibleRepository @Inject constructor(
         val verses = verseDao.range(start.value, capped.value)
         val name = book(start.book)?.name ?: "?"
         VerseSnippet(start, end, label(name, start, end), verses.joinToString(" ") { it.text })
+    }
+
+    /**
+     * Lookups for the Markdown exporter. [ExportContext.verses] blocks (runBlocking), so only call the
+     * exporter from a background thread (the sync worker / export coroutine on Dispatchers.IO).
+     */
+    suspend fun exportContext(): ExportContext {
+        val names = books().associate { it.id to it.name }
+        return object : ExportContext {
+            override fun bookName(book: Int) = names[book] ?: "Book $book"
+            override fun verses(start: Int, end: Int, limit: Int): List<Pair<Int, String>> = runBlocking {
+                verseDao.rangeLimited(start, end, limit).map { it.id to it.text }
+            }
+        }
     }
 
     suspend fun label(start: VerseId, end: VerseId = start): String =
