@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -18,7 +19,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.ShortNavigationBar
 import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.Text
@@ -46,6 +49,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navDeepLink
 import app.word.feature.audio.AudioScreen
+import app.word.feature.notes.NoteEditorScreen
 import app.word.feature.notes.NotesScreen
 import app.word.feature.plans.PlansScreen
 import app.word.feature.reader.LexiconScreen
@@ -56,7 +60,7 @@ import app.word.feature.today.TodayScreen
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalSharedTransitionApi::class)
 @Composable
-fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel()) {
+fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: UserEventsViewModel = hiltViewModel()) {
     val navController = rememberNavController()
     var playerExpanded by rememberSaveable { mutableStateOf(false) }
     val snackbarHost = remember { SnackbarHostState() }
@@ -67,6 +71,12 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel()) {
                 is PlaybackEvent.NoAudio -> snackbarHost.showSnackbar(e.text)
                 PlaybackEvent.RequestNotificationPermission -> {}
             }
+        }
+    }
+    LaunchedEffect(userEvents) {
+        userEvents.noteDeleted.collect { deleted ->
+            val result = snackbarHost.showSnackbar("Note deleted", actionLabel = "Undo", duration = SnackbarDuration.Long)
+            if (result == SnackbarResult.ActionPerformed) userEvents.restore(deleted)
         }
     }
     BackHandler(enabled = playerExpanded) { playerExpanded = false }
@@ -81,7 +91,8 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel()) {
     }
     val isSettings = isRoute(Settings)
     // Reader, Search and Lexicon draw their own top bars.
-    val ownsTopBar = topLevel == TopLevelDestination.READ || isRoute(Search::class) || isRoute(Lexicon::class)
+    val ownsTopBar = topLevel == TopLevelDestination.READ || isRoute(Search::class) || isRoute(Lexicon::class) ||
+        isRoute(NoteEditor::class)
     val showBottomBar = topLevel != null
 
     SharedTransitionLayout {
@@ -151,12 +162,16 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel()) {
                 bottom = padding.calculateBottomPadding(),
             )
         } else padding
-        NavHost(navController, startDestination = Today, modifier = Modifier.padding(content)) {
+        NavHost(navController, startDestination = Today, modifier = Modifier.padding(content).consumeWindowInsets(content)) {
             composable<Today> { TodayScreen() }
             composable<Read> {
                 ReaderScreen(
                     onOpenSearch = { navController.navigate(Search()) },
                     onOpenSettings = { navController.navigate(Settings) },
+                    onOpenNote = { navController.navigate(NoteEditor(noteId = it)) },
+                    onNewNote = { kind, start, end ->
+                        navController.navigate(NoteEditor(kind = kind.id, anchorStart = start, anchorEnd = end))
+                    },
                 )
             }
             composable<Reader>(
@@ -165,6 +180,10 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel()) {
                 ReaderScreen(
                     onOpenSearch = { navController.navigate(Search()) },
                     onOpenSettings = { navController.navigate(Settings) },
+                    onOpenNote = { navController.navigate(NoteEditor(noteId = it)) },
+                    onNewNote = { kind, start, end ->
+                        navController.navigate(NoteEditor(kind = kind.id, anchorStart = start, anchorEnd = end))
+                    },
                 )
             }
             composable<Lexicon>(
@@ -185,7 +204,19 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel()) {
                 )
             }
             composable<Listen> { AudioScreen() }
-            composable<Notes> { NotesScreen() }
+            composable<Notes> {
+                NotesScreen(
+                    onOpenNote = { navController.navigate(NoteEditor(noteId = it)) },
+                    onNewNote = { navController.navigate(NoteEditor(kind = "free")) },
+                    onOpenReader = { book, chapter, verse -> navController.navigate(Reader(book, chapter, verse)) },
+                )
+            }
+            composable<NoteEditor> {
+                NoteEditorScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenReader = { book, chapter, verse -> navController.navigate(Reader(book, chapter, verse)) },
+                )
+            }
             composable<Plans> { PlansScreen() }
             composable<Settings> { SettingsScreen() }
         }

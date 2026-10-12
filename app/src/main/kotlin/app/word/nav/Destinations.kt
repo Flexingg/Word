@@ -30,6 +30,17 @@ import kotlinx.serialization.Serializable
 /** Search, optionally prefilled; `word://search?query=love`. */
 @Serializable data class Search(val query: String? = null)
 
+/**
+ * The note editor. Open an existing note with [noteId]; start a new one with [kind] (verse, chapter, free) and,
+ * for anchored notes, [anchorStart]/[anchorEnd] (VerseId values; chapter notes use verse 0).
+ */
+@Serializable data class NoteEditor(
+    val noteId: String? = null,
+    val kind: String? = null,
+    val anchorStart: Int? = null,
+    val anchorEnd: Int? = null,
+)
+
 const val DEEP_LINK_BASE = "word://"
 
 /** Top-level bottom-bar destinations. */
