@@ -21,6 +21,13 @@ android {
     // Release signing comes from the environment (CI secrets, or ~/.config/word-release/ locally).
     val keystoreFile = providers.environmentVariable("WORD_KEYSTORE_FILE").orNull
     signingConfigs {
+        // Committed, non-secret debug key so debug/nightly APKs from any machine or CI run upgrade in place.
+        getByName("debug") {
+            storeFile = file("nightly-debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
         if (keystoreFile != null) {
             create("release") {
                 storeFile = file(keystoreFile)
