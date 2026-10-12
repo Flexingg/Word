@@ -1,0 +1,381 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalSharedTransitionApi::class, ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+
+package app.word.feature.audio
+
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.automirrored.outlined.Redo
+import androidx.compose.material.icons.automirrored.outlined.Undo
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.outlined.Bedtime
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.SkipNext
+import androidx.compose.material.icons.outlined.SkipPrevious
+import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonGroup
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.ButtonGroupMenuState
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.word.core.media.SleepTimerLogic
+import app.word.core.media.SleepTimerState
+
+/**
+ * Full-screen player: title, large progress slider, transport [ButtonGroup], speed and sleep-timer sheets and
+ * a "Read along" action. [onReadAlong] opens the reader at the playing chapter.
+ */
+@Composable
+fun FullPlayer(
+    onCollapse: () -> Unit,
+    onReadAlong: (book: Int, chapter: Int) -> Unit,
+    sharedScope: SharedTransitionScope,
+    visibilityScope: AnimatedVisibilityScope,
+    modifier: Modifier = Modifier,
+    viewModel: PlayerViewModel = hiltViewModel(),
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val progress by viewModel.progress.collectAsStateWithLifecycle()
+    val sleep by viewModel.sleep.collectAsStateWithLifecycle()
+    var showSpeed by remember { mutableStateOf(false) }
+    var showSleep by remember { mutableStateOf(false) }
+
+    with(sharedScope) {
+        Surface(
+            modifier = modifier
+                .fillMaxSize()
+                .sharedBounds(rememberSharedContentState(PLAYER_SHARED_KEY), visibilityScope),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+        ) {
+            Column(
+                Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 24.dp, vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onCollapse) {
+                        Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = "Close player")
+                    }
+                    Text(
+                        "Now playing",
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.weight(1f),
+                        textAlign = TextAlign.Center,
+                    )
+                    Spacer(Modifier.size(48.dp))
+                }
+
+                Spacer(Modifier.weight(1f))
+                if (!state.hasMedia) {
+                    Text("Nothing playing", style = MaterialTheme.typography.headlineMedium)
+                    Text(
+                        "Pick a chapter in the Listen tab, or resume where you left off.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                    Button(onClick = viewModel::togglePlayPause, modifier = Modifier.padding(top = 16.dp)) { Text("Resume listening") }
+                    Spacer(Modifier.weight(1f))
+                    return@Column
+                }
+
+                Text(
+                    state.title,
+                    style = MaterialTheme.typography.displaySmall,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.semantics { contentDescription = "Playing ${state.title}" },
+                )
+                Text(
+                    state.album,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                Spacer(Modifier.weight(1f))
+
+                SeekBar(progressMs = progress.positionMs, durationMs = progress.durationMs, onSeek = viewModel::seekTo)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(formatClock(progress.positionMs), style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        "-" + formatClock((progress.durationMs - progress.positionMs).coerceAtLeast(0)),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+
+                Spacer(Modifier.height(16.dp))
+                Transport(
+                    isPlaying = state.isPlaying,
+                    canPrevious = true,
+                    canNext = true,
+                    onPrevious = viewModel::previous,
+                    onBack = viewModel::skipBack,
+                    onPlayPause = viewModel::togglePlayPause,
+                    onForward = viewModel::skipForward,
+                    onNext = viewModel::next,
+                )
+
+                Spacer(Modifier.height(24.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AssistChip(
+                        onClick = { showSpeed = true },
+                        label = { Text(formatSpeed(state.speed)) },
+                        leadingIcon = { Icon(Icons.Outlined.Speed, contentDescription = "Playback speed") },
+                    )
+                    AssistChip(
+                        onClick = { showSleep = true },
+                        label = { Text(sleepLabel(sleep)) },
+                        leadingIcon = { Icon(Icons.Outlined.Bedtime, contentDescription = "Sleep timer") },
+                    )
+                    state.chapter?.let { ref ->
+                        AssistChip(
+                            onClick = { onReadAlong(ref.book, ref.chapter) },
+                            label = { Text("Read along") },
+                            leadingIcon = { Icon(Icons.AutoMirrored.Outlined.MenuBook, contentDescription = null) },
+                        )
+                    }
+                }
+                Spacer(Modifier.weight(0.6f))
+            }
+        }
+    }
+
+    if (showSpeed) SpeedSheet(state.speed, viewModel::setSpeed) { showSpeed = false }
+    if (showSleep) {
+        SleepSheet(
+            current = sleep,
+            onMinutes = { viewModel.sleepMinutes(it); showSleep = false },
+            onEndOfChapter = { viewModel.sleepEndOfChapter(); showSleep = false },
+            onCancel = { viewModel.cancelSleep(); showSleep = false },
+            onDismiss = { showSleep = false },
+        )
+    }
+}
+
+private fun sleepLabel(s: SleepTimerState): String = when (s) {
+    SleepTimerState.Off -> "Sleep timer"
+    SleepTimerState.EndOfChapter -> "End of chapter"
+    is SleepTimerState.Countdown -> formatClock(s.remainingMs) + " left"
+}
+
+/**
+ * Large expressive progress slider. Compose Material3 has no seekable wavy variant (the wavy indicators are
+ * display-only), so this is a Slider with a tall touch target; dragging only seeks on release.
+ */
+@Composable
+private fun SeekBar(progressMs: Long, durationMs: Long, onSeek: (Long) -> Unit) {
+    var dragging by remember { mutableStateOf(false) }
+    var dragValue by remember { mutableFloatStateOf(0f) }
+    val fraction = if (durationMs > 0) (progressMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+    Slider(
+        value = if (dragging) dragValue else fraction,
+        onValueChange = { dragging = true; dragValue = it },
+        onValueChangeFinished = {
+            onSeek((dragValue * durationMs).toLong())
+            dragging = false
+        },
+        enabled = durationMs > 0,
+        modifier = Modifier.fillMaxWidth().height(48.dp).semantics { contentDescription = "Seek" },
+    )
+}
+
+@Composable
+private fun Transport(
+    isPlaying: Boolean,
+    canPrevious: Boolean,
+    canNext: Boolean,
+    onPrevious: () -> Unit,
+    onBack: () -> Unit,
+    onPlayPause: () -> Unit,
+    onForward: () -> Unit,
+    onNext: () -> Unit,
+) {
+    val sources = remember { List(5) { MutableInteractionSource() } }
+    ButtonGroup(
+        overflowIndicator = { menuState -> ButtonGroupDefaults.OverflowIndicator(menuState) },
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween, Alignment.CenterHorizontally),
+    ) {
+        customItem(
+            buttonGroupContent = {
+                FilledTonalIconButton(onClick = onPrevious, enabled = canPrevious, interactionSource = sources[0], modifier = Modifier.height(56.dp).animateWidth(sources[0])) {
+                    Icon(Icons.Outlined.SkipPrevious, contentDescription = "Previous chapter")
+                }
+            },
+            menuContent = { state -> OverflowAction("Previous chapter", state, onPrevious) },
+        )
+        customItem(
+            buttonGroupContent = {
+                FilledTonalIconButton(onClick = onBack, interactionSource = sources[1], modifier = Modifier.height(56.dp).animateWidth(sources[1])) {
+                    SkipIcon(Icons.AutoMirrored.Outlined.Undo, "Back 15 seconds")
+                }
+            },
+            menuContent = { state -> OverflowAction("Back 15 seconds", state, onBack) },
+        )
+        customItem(
+            buttonGroupContent = {
+                FilledIconButton(onClick = onPlayPause, interactionSource = sources[2], modifier = Modifier.height(72.dp).animateWidth(sources[2])) {
+                    Icon(
+                        if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                        contentDescription = if (isPlaying) "Pause" else "Play",
+                        modifier = Modifier.size(36.dp),
+                    )
+                }
+            },
+            menuContent = { state -> OverflowAction(if (isPlaying) "Pause" else "Play", state, onPlayPause) },
+        )
+        customItem(
+            buttonGroupContent = {
+                FilledTonalIconButton(onClick = onForward, interactionSource = sources[3], modifier = Modifier.height(56.dp).animateWidth(sources[3])) {
+                    SkipIcon(Icons.AutoMirrored.Outlined.Redo, "Forward 15 seconds")
+                }
+            },
+            menuContent = { state -> OverflowAction("Forward 15 seconds", state, onForward) },
+        )
+        customItem(
+            buttonGroupContent = {
+                FilledTonalIconButton(onClick = onNext, enabled = canNext, interactionSource = sources[4], modifier = Modifier.height(56.dp).animateWidth(sources[4])) {
+                    Icon(Icons.Outlined.SkipNext, contentDescription = "Next chapter")
+                }
+            },
+            menuContent = { state -> OverflowAction("Next chapter", state, onNext) },
+        )
+    }
+}
+
+@Composable
+private fun OverflowAction(label: String, state: ButtonGroupMenuState, onClick: () -> Unit) {
+    DropdownMenuItem(text = { Text(label) }, onClick = { onClick(); state.dismiss() })
+}
+
+/** Undo/redo arrow with a small "15" so the ±15 s skip is legible. */
+@Composable
+private fun SkipIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String) {
+    androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = description, modifier = Modifier.size(28.dp))
+        Text("15", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 2.dp))
+    }
+}
+
+@Composable
+private fun SpeedSheet(speed: Float, onSpeed: (Float) -> Unit, onDismiss: () -> Unit) {
+    var value by remember(speed) { mutableFloatStateOf(speed) }
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp).navigationBarsPadding()) {
+            Text("Playback speed", style = MaterialTheme.typography.titleLarge)
+            Text(formatSpeed(value), style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.primary)
+            Slider(
+                value = value,
+                onValueChange = { value = (Math.round(it * 20) / 20f) },
+                onValueChangeFinished = { onSpeed(value) },
+                valueRange = 0.5f..2.5f,
+                steps = 39,
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f).forEach { s ->
+                    FilterChip(selected = value == s, onClick = { value = s; onSpeed(s) }, label = { Text(formatSpeed(s)) })
+                }
+            }
+            Text(
+                "Pitch is preserved.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SleepSheet(
+    current: SleepTimerState,
+    onMinutes: (Int) -> Unit,
+    onEndOfChapter: () -> Unit,
+    onCancel: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var custom by remember { mutableStateOf("") }
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp).navigationBarsPadding()) {
+            Text("Sleep timer", style = MaterialTheme.typography.titleLarge)
+            Text(
+                "Playback fades out over the last 10 seconds.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 12.dp),
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SleepTimerLogic.PRESET_MINUTES.forEach { m ->
+                    FilterChip(selected = false, onClick = { onMinutes(m) }, label = { Text("$m min") })
+                }
+                FilterChip(
+                    selected = current == SleepTimerState.EndOfChapter,
+                    onClick = onEndOfChapter,
+                    label = { Text("End of chapter") },
+                )
+            }
+            Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = custom,
+                    onValueChange = { custom = it.filter(Char::isDigit).take(3) },
+                    label = { Text("Custom (minutes)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.weight(1f),
+                )
+                Button(onClick = { custom.toIntOrNull()?.let(onMinutes) }, enabled = custom.toIntOrNull()?.let { it > 0 } == true) { Text("Start") }
+            }
+            if (current != SleepTimerState.Off) {
+                TextButton(onClick = onCancel, modifier = Modifier.padding(top = 8.dp)) { Text("Turn off timer") }
+            }
+        }
+    }
+}
