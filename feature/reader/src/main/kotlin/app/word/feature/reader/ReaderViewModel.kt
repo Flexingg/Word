@@ -1,0 +1,294 @@
+package app.word.feature.reader
+
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import app.word.core.data.BibleRepository
+import app.word.core.data.CrossRefPreview
+import app.word.core.data.ReaderPosition
+import app.word.core.data.ReaderPositionRepository
+import app.word.core.data.ReaderSettings
+import app.word.core.data.ReaderSettingsRepository
+import app.word.core.model.Book
+import app.word.core.model.VerseId
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import javax.inject.Inject
+
+/** Ask the list to scroll so that item [key] is at the top, shifted by [offset] px. [id] makes requests unique. */
+data class ScrollRequest(val id: Long, val key: String, val offset: Int)
+
+data class ReaderUiState(
+    val loading: Boolean = true,
+    val items: List<ReaderItem> = emptyList(),
+    val title: String = "",
+    val selection: Set<VerseId> = emptySet(),
+    /** Verse briefly emphasised after navigating to it. */
+    val flashVerse: VerseId? = null,
+    val scrollRequest: ScrollRequest? = null,
+    val books: List<Book> = emptyList(),
+    val currentBook: Int = 1,
+    val currentChapter: Int = 1,
+    val crossRefs: CrossRefState? = null,
+    val error: String? = null,
+)
+
+data class CrossRefState(val label: String, val loading: Boolean, val refs: List<CrossRefPreview>)
+
+sealed interface ReaderEvent {
+    data class Copy(val text: String) : ReaderEvent
+    data class Share(val text: String, val subject: String) : ReaderEvent
+}
+
+@OptIn(FlowPreview::class)
+@HiltViewModel
+class ReaderViewModel @Inject constructor(
+    private val bible: BibleRepository,
+    private val positions: ReaderPositionRepository,
+    settingsRepo: ReaderSettingsRepository,
+    private val handle: SavedStateHandle,
+) : ViewModel() {
+
+    private val _state = MutableStateFlow(ReaderUiState())
+    val state: StateFlow<ReaderUiState> = _state.asStateFlow()
+
+    val settings: StateFlow<ReaderSettings> =
+        settingsRepo.settings.stateIn(viewModelScope, SharingStarted.Eagerly, ReaderSettings())
+
+    private val _events = Channel<ReaderEvent>(Channel.BUFFERED)
+    val events = _events.receiveAsFlow()
+
+    /** Loaded chapters in reading order with their items. */
+    private data class Loaded(val book: Int, val chapter: Int, val items: List<ReaderItem>)
+
+    private var loaded: List<Loaded> = emptyList()
+    private val loadLock = Mutex()
+    private var requestCounter = 0L
+    private var flashJob: Job? = null
+    private var crossRefJob: Job? = null
+    private val savePosition = MutableSharedFlow<ReaderPosition>(extraBufferCapacity = 1)
+
+    init {
+        viewModelScope.launch {
+            val books = bible.books()
+            _state.update { it.copy(books = books) }
+            val argBook: Int? = handle["book"]
+            val argChapter: Int? = handle["chapter"]
+            val argVerse: Int? = handle["verse"]
+            if (argBook != null && argChapter != null) {
+                open(argBook, argChapter, argVerse, restoreOffset = 0, exactItem = false)
+            } else {
+                val p = positions.current()
+                open(p.book, p.chapter, p.verse, restoreOffset = p.scrollOffset, exactItem = true)
+            }
+        }
+        viewModelScope.launch {
+            savePosition.debounce(400).collect { positions.save(it) }
+        }
+    }
+
+    /** Navigates to a passage (picker, search result, occurrence, cross reference). */
+    fun jumpTo(book: Int, chapter: Int, verse: Int? = null) {
+        viewModelScope.launch {
+            clearSelection()
+            open(book, chapter, verse, restoreOffset = 0, exactItem = false)
+        }
+    }
+
+    private suspend fun open(book: Int, chapter: Int, verse: Int?, restoreOffset: Int, exactItem: Boolean) {
+        val b = bible.books().firstOrNull { it.id == book } ?: bible.books().first()
+        val c = chapter.coerceIn(1, b.chapterCount)
+        _state.update { it.copy(loading = true, error = null) }
+        loadLock.withLock {
+            val list = ArrayList<Loaded>()
+            val prev = bible.previousChapter(b.id, c)
+            val next = bible.nextChapter(b.id, c)
+            for ((bk, ch) in listOfNotNull(prev, b.id to c, next)) load(bk, ch)?.let { list += it }
+            if (list.none { it.book == b.id && it.chapter == c }) {
+                _state.update { it.copy(loading = false, error = "Chapter not found") }
+                return
+            }
+            loaded = list
+        }
+        val items = flatItems()
+        val target = findKey(items, b.id, c, verse, stepBackToHeading = !exactItem)
+        val flash = if (verse != null && verse > 0 && !exactItem) VerseId.of(b.id, c, verse) else null
+        _state.update {
+            it.copy(
+                loading = false,
+                items = items,
+                title = "${b.name} $c",
+                currentBook = b.id,
+                currentChapter = c,
+                scrollRequest = ScrollRequest(++requestCounter, target, restoreOffset),
+                flashVerse = flash,
+            )
+        }
+        if (flash != null) {
+            flashJob?.cancel()
+            flashJob = viewModelScope.launch {
+                delay(2500)
+                _state.update { s -> s.copy(flashVerse = null) }
+            }
+        }
+    }
+
+    private suspend fun load(book: Int, chapter: Int): Loaded? = withContext(Dispatchers.Default) {
+        val ch = bible.chapter(book, chapter) ?: return@withContext null
+        Loaded(book, chapter, ReaderBlocks.build(ch))
+    }
+
+    private fun flatItems(): List<ReaderItem> = loaded.flatMap { it.items }
+
+    private fun findKey(items: List<ReaderItem>, book: Int, chapter: Int, verse: Int?, stepBackToHeading: Boolean): String {
+        val header = items.first { it.book == book && it.chapter == chapter }
+        if (verse == null || verse <= 0) return header.key
+        val id = VerseId.of(book, chapter, verse)
+        val idx = items.indexOfFirst { it is ReaderItem.Paragraph && id in it.verses }
+        if (idx < 0) return header.key
+        var i = idx
+        if (stepBackToHeading) {
+            // show the section heading(s) that precede the target paragraph
+            val first = (items[idx] as ReaderItem.Paragraph).firstVerse
+            while (i > 0 && (items[i - 1] as? ReaderItem.HeadingItem)?.verse == first) i--
+        }
+        return items[i].key
+    }
+
+    // ----- continuous scrolling ----------------------------------------------------------------------------
+
+    /** Called by the list as the viewport changes. [firstIndex]/[lastIndex] are visible item indices. */
+    fun onScrolled(firstIndex: Int, firstOffset: Int, lastIndex: Int) {
+        val items = _state.value.items
+        if (items.isEmpty()) return
+        val first = items.getOrNull(firstIndex) ?: return
+        val book = _state.value.books.firstOrNull { it.id == first.book }
+        if (book != null && (first.book != _state.value.currentBook || first.chapter != _state.value.currentChapter)) {
+            _state.update { it.copy(title = "${book.name} ${first.chapter}", currentBook = first.book, currentChapter = first.chapter) }
+        }
+        val verse = when (first) {
+            is ReaderItem.Paragraph -> first.firstVerse.verse
+            is ReaderItem.HeadingItem -> first.verse.verse
+            is ReaderItem.ChapterHeader -> 0
+        }
+        savePosition.tryEmit(ReaderPosition(first.book, first.chapter, verse, if (first is ReaderItem.Paragraph) firstOffset else 0))
+        if (firstIndex <= 2) extend(forward = false)
+        if (lastIndex >= items.size - 3) extend(forward = true)
+    }
+
+    private var extending = false
+
+    private fun extend(forward: Boolean) {
+        if (extending) return
+        extending = true
+        viewModelScope.launch {
+            try {
+                loadLock.withLock {
+                    val edge = (if (forward) loaded.lastOrNull() else loaded.firstOrNull()) ?: return@withLock
+                    val n = if (forward) bible.nextChapter(edge.book, edge.chapter) else bible.previousChapter(edge.book, edge.chapter)
+                    n ?: return@withLock
+                    val l = load(n.first, n.second) ?: return@withLock
+                    var list = if (forward) loaded + l else listOf(l) + loaded
+                    // keep a window around the current chapter so memory stays bounded
+                    val cur = list.indexOfFirst { it.book == _state.value.currentBook && it.chapter == _state.value.currentChapter }
+                    if (cur >= 0 && list.size > MAX_LOADED) {
+                        val from = (cur - KEEP).coerceAtLeast(0)
+                        val to = (cur + KEEP + 1).coerceAtMost(list.size)
+                        list = list.subList(from, to)
+                    }
+                    loaded = list
+                    _state.update { it.copy(items = flatItems()) }
+                }
+            } finally {
+                extending = false
+            }
+        }
+    }
+
+    fun onScrollRequestHandled(id: Long) {
+        _state.update { if (it.scrollRequest?.id == id) it.copy(scrollRequest = null) else it }
+    }
+
+    // ----- selection ---------------------------------------------------------------------------------------
+
+    fun longPressVerse(verse: VerseId) {
+        _state.update { s ->
+            if (s.selection.isEmpty()) s.copy(selection = setOf(verse))
+            else {
+                // extend: fill the gap between the existing selection and the pressed verse
+                val all = s.items.filterIsInstance<ReaderItem.Paragraph>().flatMap { it.verses }.distinct()
+                val lo = minOf(verse.value, s.selection.minOf { it.value })
+                val hi = maxOf(verse.value, s.selection.maxOf { it.value })
+                s.copy(selection = s.selection + all.filter { it.value in lo..hi })
+            }
+        }
+    }
+
+    fun toggleVerse(verse: VerseId) {
+        _state.update { s ->
+            val sel = if (verse in s.selection) s.selection - verse else s.selection + verse
+            s.copy(selection = sel)
+        }
+    }
+
+    fun clearSelection() {
+        _state.update { it.copy(selection = emptySet()) }
+    }
+
+    fun copySelection() {
+        val sel = _state.value.selection
+        if (sel.isEmpty()) return
+        viewModelScope.launch {
+            _events.send(ReaderEvent.Copy(bible.shareText(sel)))
+            clearSelection()
+        }
+    }
+
+    fun shareSelection() {
+        val sel = _state.value.selection
+        if (sel.isEmpty()) return
+        viewModelScope.launch {
+            val text = bible.shareText(sel)
+            _events.send(ReaderEvent.Share(text, bible.label(sel.minBy { it.value })))
+            clearSelection()
+        }
+    }
+
+    fun showCrossRefs() {
+        val verse = _state.value.selection.minByOrNull { it.value } ?: return
+        crossRefJob?.cancel()
+        crossRefJob = viewModelScope.launch {
+            val label = bible.label(verse)
+            _state.update { it.copy(crossRefs = CrossRefState(label, loading = true, refs = emptyList())) }
+            val refs = bible.crossRefPreviews(verse)
+            _state.update { it.copy(crossRefs = CrossRefState(label, loading = false, refs = refs)) }
+        }
+    }
+
+    fun dismissCrossRefs() {
+        crossRefJob?.cancel()
+        _state.update { it.copy(crossRefs = null) }
+    }
+
+    private companion object {
+        const val MAX_LOADED = 12
+        const val KEEP = 5
+    }
+}

@@ -29,3 +29,11 @@ data class ScriptureTypography(
 )
 
 internal val WordTypography = Typography()
+
+/** Scripture body style driven by the user's reader settings (shared by the reader and the settings preview). */
+fun scriptureTextStyle(fontSizeSp: Float, lineHeightMultiplier: Float): TextStyle = TextStyle(
+    fontFamily = ScriptureFontFamily,
+    fontSize = fontSizeSp.sp,
+    lineHeight = (fontSizeSp * lineHeightMultiplier).sp,
+    letterSpacing = 0.1.sp,
+)
