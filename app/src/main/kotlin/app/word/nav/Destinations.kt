@@ -21,6 +21,18 @@ import kotlinx.serialization.Serializable
 @Serializable data object Plans
 @Serializable data object Settings
 
+/** Heatmap, coverage map and milestones. Deep link: `word://progress`. */
+@Serializable data object Progress
+
+/** Resumes the Continue target (reading or listening, whichever was last used). Deep link: `word://continue`. */
+@Serializable data object Continue
+
+/** A plan's preview (not subscribed) or progress (subscribed). */
+@Serializable data class PlanDetail(val planId: String)
+
+/** The custom plan builder. */
+@Serializable data object PlanBuilder
+
 /** A specific passage; [verse] is optional. Deep link: `word://reader/{book}/{chapter}?verse=`. */
 @Serializable data class Reader(val book: Int, val chapter: Int, val verse: Int? = null)
 

@@ -30,7 +30,7 @@ class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWork
     }
 
     private suspend fun run(ep: HabitEntryPoint) {
-        val settings = ep.settings().current()
+        val settings = ep.habitSettings().current()
         if (!settings.remindersEnabled || !HabitNotifications.canPost(applicationContext)) return
         val now = System.currentTimeMillis()
         val targetMs = inputData.getLong(ReminderScheduler.KEY_TARGET_MS, now)
@@ -38,7 +38,7 @@ class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWork
 
         val stats = ep.habit().snapshot()
         val today = stats.today.toEpochDay()
-        val sent = ep.settings().lastReminderDay() == today
+        val sent = ep.habitSettings().lastReminderDay() == today
         if (!ReminderPlanner.shouldRemind(settings.remindersEnabled, stats.goalMet, sent)) return
 
         val target = chooseTarget(ep)
@@ -65,7 +65,7 @@ class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWork
         } catch (_: SecurityException) {
             return
         }
-        ep.settings().setLastReminderDay(today)
+        ep.habitSettings().setLastReminderDay(today)
     }
 
     private suspend fun chooseTarget(ep: HabitEntryPoint): Target? {

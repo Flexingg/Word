@@ -51,6 +51,8 @@ dependencies {
     implementation(project(":core:database"))
     implementation(project(":core:data"))
     implementation(project(":core:media"))
+    implementation(project(":core:habit"))
+    implementation(project(":widget"))
     implementation(project(":feature:today"))
     implementation(project(":feature:reader"))
     implementation(project(":feature:audio"))
@@ -58,6 +60,7 @@ dependencies {
     implementation(project(":feature:plans"))
     implementation(project(":feature:search"))
     implementation(project(":feature:settings"))
+    implementation(project(":feature:progress"))
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)

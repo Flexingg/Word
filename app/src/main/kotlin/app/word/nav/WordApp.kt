@@ -51,7 +51,12 @@ import androidx.navigation.navDeepLink
 import app.word.feature.audio.AudioScreen
 import app.word.feature.notes.NoteEditorScreen
 import app.word.feature.notes.NotesScreen
+import app.word.feature.plans.PlanBuilderScreen
+import app.word.feature.plans.PlanDetailScreen
 import app.word.feature.plans.PlansScreen
+import app.word.feature.progress.ProgressScreen
+import androidx.navigation.NavController
+import androidx.navigation.toRoute
 import app.word.feature.reader.LexiconScreen
 import app.word.feature.reader.ReaderScreen
 import app.word.feature.search.SearchScreen
@@ -84,15 +89,16 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: User
     val current = backStackEntry?.destination
 
     fun isRoute(route: Any) = current?.hierarchy?.any { it.hasRoute(route::class) } == true
+    fun isRouteOf(kc: kotlin.reflect.KClass<*>) = current?.hierarchy?.any { it.hasRoute(kc) } == true
 
     // The reader routes belong to the Read tab (bottom bar highlights it).
     val topLevel = TopLevelDestination.entries.firstOrNull { d ->
-        isRoute(d.route) || (d == TopLevelDestination.READ && isRoute(Reader::class))
+        isRoute(d.route) || (d == TopLevelDestination.READ && isRouteOf(Reader::class))
     }
     val isSettings = isRoute(Settings)
-    // Reader, Search and Lexicon draw their own top bars.
-    val ownsTopBar = topLevel == TopLevelDestination.READ || isRoute(Search::class) || isRoute(Lexicon::class) ||
-        isRoute(NoteEditor::class)
+    // Reader, Search, Lexicon, Progress and the plan screens draw their own top bars.
+    val ownsTopBar = topLevel == TopLevelDestination.READ || isRouteOf(Search::class) || isRouteOf(Lexicon::class) ||
+        isRouteOf(NoteEditor::class) || isRoute(Progress) || isRouteOf(PlanDetail::class) || isRoute(PlanBuilder)
     val showBottomBar = topLevel != null
 
     SharedTransitionLayout {
@@ -135,13 +141,7 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: User
                         val selected = d == topLevel
                         ShortNavigationBarItem(
                             selected = selected,
-                            onClick = {
-                                navController.navigate(d.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
+                            onClick = { navController.navigateTopLevel(d.route) },
                             icon = {
                                 Icon(if (selected) d.selectedIcon else d.icon, contentDescription = null)
                             },
@@ -163,7 +163,37 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: User
             )
         } else padding
         NavHost(navController, startDestination = Today, modifier = Modifier.padding(content).consumeWindowInsets(content)) {
-            composable<Today> { TodayScreen() }
+            composable<Today>(
+                deepLinks = listOf(navDeepLink<Today>(basePath = "${DEEP_LINK_BASE}today")),
+            ) {
+                TodayScreen(
+                    onContinueReading = { navController.navigateTopLevel(Read) },
+                    onOpenReader = { book, chapter, verse -> navController.navigate(Reader(book, chapter, verse)) },
+                    onOpenProgress = { navController.navigate(Progress) },
+                    onOpenPlans = { navController.navigateTopLevel(Plans) },
+                    onOpenPlan = { navController.navigate(PlanDetail(it)) },
+                )
+            }
+            composable<Progress>(
+                deepLinks = listOf(navDeepLink<Progress>(basePath = "${DEEP_LINK_BASE}progress")),
+            ) {
+                ProgressScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenReader = { book, chapter -> navController.navigate(Reader(book, chapter)) },
+                )
+            }
+            composable<Continue>(
+                deepLinks = listOf(navDeepLink<Continue>(basePath = "${DEEP_LINK_BASE}continue")),
+            ) {
+                ContinueHandler(
+                    onRead = {
+                        navController.navigate(Read) { popUpTo<Continue> { inclusive = true } }
+                    },
+                    onListen = {
+                        navController.navigate(Listen) { popUpTo<Continue> { inclusive = true } }
+                    },
+                )
+            }
             composable<Read> {
                 ReaderScreen(
                     onOpenSearch = { navController.navigate(Search()) },
@@ -217,7 +247,27 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: User
                     onOpenReader = { book, chapter, verse -> navController.navigate(Reader(book, chapter, verse)) },
                 )
             }
-            composable<Plans> { PlansScreen() }
+            composable<Plans> {
+                PlansScreen(
+                    onOpenPlan = { navController.navigate(PlanDetail(it)) },
+                    onNewPlan = { navController.navigate(PlanBuilder) },
+                )
+            }
+            composable<PlanDetail> { entry ->
+                PlanDetailScreen(
+                    planId = entry.toRoute<PlanDetail>().planId,
+                    onBack = { navController.popBackStack() },
+                    onOpenReader = { book, chapter -> navController.navigate(Reader(book, chapter)) },
+                )
+            }
+            composable<PlanBuilder> {
+                PlanBuilderScreen(
+                    onBack = { navController.popBackStack() },
+                    onSaved = { id ->
+                        navController.navigate(PlanDetail(id)) { popUpTo<PlanBuilder> { inclusive = true } }
+                    },
+                )
+            }
             composable<Settings> { SettingsScreen() }
         }
     }
@@ -233,5 +283,14 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: User
             visibilityScope = this,
         )
     }
+    }
+}
+
+/** Switches bottom-bar tabs the usual way: one copy of each tab, state saved and restored. */
+private fun NavController.navigateTopLevel(route: Any) {
+    navigate(route) {
+        popUpTo(graph.findStartDestination().id) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
     }
 }

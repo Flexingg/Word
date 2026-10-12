@@ -15,7 +15,7 @@ import dagger.hilt.components.SingletonComponent
 @InstallIn(SingletonComponent::class)
 interface HabitEntryPoint {
     fun playback(): PlaybackController
-    fun settings(): HabitSettingsRepository
+    fun habitSettings(): HabitSettingsRepository
     fun habit(): HabitRepository
     fun plans(): PlanRepository
     fun continues(): ContinueRepository

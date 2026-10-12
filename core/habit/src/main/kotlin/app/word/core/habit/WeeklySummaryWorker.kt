@@ -25,7 +25,7 @@ class WeeklySummaryWorker(context: Context, params: WorkerParameters) : Coroutin
     }
 
     private suspend fun run(ep: HabitEntryPoint) {
-        val settings = ep.settings().current()
+        val settings = ep.habitSettings().current()
         if (!settings.weeklySummary || !HabitNotifications.canPost(applicationContext)) return
         val now = System.currentTimeMillis()
         val targetMs = inputData.getLong(ReminderScheduler.KEY_TARGET_MS, now)
@@ -33,7 +33,7 @@ class WeeklySummaryWorker(context: Context, params: WorkerParameters) : Coroutin
 
         val stats = ep.habit().snapshot()
         val today = stats.today.toEpochDay()
-        if (today - ep.settings().lastWeeklyDay() < 6) return
+        if (today - ep.habitSettings().lastWeeklyDay() < 6) return
 
         val summary = stats.weekly
         val topName = summary.topBook?.let { ep.bible().book(it)?.name }
@@ -56,6 +56,6 @@ class WeeklySummaryWorker(context: Context, params: WorkerParameters) : Coroutin
         } catch (_: SecurityException) {
             return
         }
-        ep.settings().setLastWeeklyDay(today)
+        ep.habitSettings().setLastWeeklyDay(today)
     }
 }
