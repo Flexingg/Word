@@ -1,10 +1,465 @@
 package app.word.feature.today
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.AutoStories
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Eco
+import androidx.compose.material.icons.outlined.Headphones
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import app.word.core.designsystem.PlaceholderScreen
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.word.core.data.ContinueTarget
+import app.word.core.data.HabitStats
+import app.word.core.data.LastMode
+import app.word.core.data.TodayPlanReading
+import app.word.core.data.AchievedMilestone
+import app.word.core.model.ChapterRef
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun TodayScreen(
+    onContinueReading: () -> Unit,
+    onOpenReader: (book: Int, chapter: Int, verse: Int?) -> Unit,
+    onOpenProgress: () -> Unit,
+    onOpenPlans: () -> Unit,
+    onOpenPlan: (planId: String) -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: TodayViewModel = hiltViewModel(),
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val stats = state.stats
+
+    if (stats == null) {
+        Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            LoadingIndicator(Modifier.size(56.dp))
+        }
+        return
+    }
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        item(key = "greeting") { Greeting(stats) }
+
+        items(stats.unseenMilestones, key = { "ms-" + it.milestone.id }) { m ->
+            MilestoneBanner(m, onDismiss = { viewModel.dismissMilestone(m.milestone.id) })
+        }
+
+        state.target?.let { target ->
+            item(key = "continue") {
+                ContinueCard(
+                    target = target,
+                    bookName = state.bookNames[target.book] ?: "Book ${target.book}",
+                    onContinueReading = onContinueReading,
+                    onListen = { ref, pos -> viewModel.playChapter(ref, pos) },
+                    onRead = { onOpenReader(target.book, target.chapter, null) },
+                )
+            }
+        }
+
+        item(key = "goal") { GoalRingCard(stats.goalProgress) }
+
+        item(key = "streak") { StreakCard(stats.streak, stats.weekDots) }
+
+        state.verse?.let { verse ->
+            item(key = "verse") {
+                VerseOfDayCard(
+                    verse = verse,
+                    onReadInContext = { onOpenReader(verse.ref.book, verse.ref.chapter, verse.ref.verseStart) },
+                )
+            }
+        }
+
+        if (state.plans.isNotEmpty()) {
+            item(key = "plans-title") {
+                Text("Today's plan", style = MaterialTheme.typography.titleLarge)
+            }
+            items(state.plans, key = { "plan-" + it.subscribed.plan.id }) { reading ->
+                PlanCard(
+                    reading = reading,
+                    onOpenPlan = { onOpenPlan(reading.subscribed.plan.id) },
+                    onRead = { ref -> onOpenReader(ref.book, ref.chapter, null) },
+                    onListenAll = { chapters, start -> viewModel.playQueue(chapters, start) },
+                )
+            }
+        } else if (!state.hasPlanSubscription) {
+            item(key = "plans-invite") { FollowPlanCard(onOpenPlans) }
+        }
+
+        item(key = "prompt") {
+            NotificationPromptCard(
+                enabled = stats.settings.remindersEnabled && !stats.settings.notificationPromptDismissed,
+                onDismiss = viewModel::dismissNotificationPrompt,
+            )
+        }
+
+        item(key = "progress") { ProgressEntry(stats, onOpenProgress) }
+    }
+}
+
+// ----- greeting ---------------------------------------------------------------------------------------------------
 
 @Composable
-fun TodayScreen(modifier: Modifier = Modifier) {
-    PlaceholderScreen(title = "Today", subtitle = "Your daily reading, streak and plan", modifier = modifier)
+private fun Greeting(stats: HabitStats) {
+    val hello = remember(stats.today) {
+        when (LocalTime.now().hour) {
+            in 5..11 -> "Good morning"
+            in 12..16 -> "Good afternoon"
+            else -> "Good evening"
+        }
+    }
+    val date = remember(stats.today) {
+        stats.today.format(DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.getDefault()))
+    }
+    Column(Modifier.padding(horizontal = 4.dp)) {
+        Text(hello, style = MaterialTheme.typography.headlineMedium)
+        Text(date, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+// ----- milestones -------------------------------------------------------------------------------------------------
+
+@Composable
+private fun MilestoneBanner(m: AchievedMilestone, onDismiss: () -> Unit) {
+    val visible = remember { MutableTransitionState(false).apply { targetState = true } }
+    AnimatedVisibility(visibleState = visible, enter = fadeIn() + expandVertically()) {
+        Card(
+            Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
+            shape = MaterialTheme.shapes.extraLarge,
+        ) {
+            Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Icon(
+                    Icons.Outlined.Eco, contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                    modifier = Modifier.padding(top = 2.dp).size(28.dp),
+                )
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        m.milestone.title, style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                    )
+                    Text(
+                        m.milestone.message, style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                    )
+                    TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("Thanks") }
+                }
+            }
+        }
+    }
+}
+
+// ----- continue ---------------------------------------------------------------------------------------------------
+
+private fun formatPosition(ms: Long): String {
+    val total = (ms / 1000).coerceAtLeast(0)
+    return "%d:%02d".format(total / 60, total % 60)
+}
+
+@Composable
+private fun ContinueCard(
+    target: ContinueTarget,
+    bookName: String,
+    onContinueReading: () -> Unit,
+    onListen: (ChapterRef, Long) -> Unit,
+    onRead: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val title: String
+    val detail: String
+    when {
+        target.fresh -> {
+            title = "Start with the Gospel of John"
+            detail = "A gentle place to begin"
+        }
+        target.mode == LastMode.LISTEN -> {
+            title = "Continue listening"
+            detail = if (target.positionMs >= 1000) "$bookName ${target.chapter} - ${formatPosition(target.positionMs)} in"
+            else "$bookName ${target.chapter}"
+        }
+        else -> {
+            title = "Continue reading"
+            detail = "$bookName ${target.chapter}:${target.verse}"
+        }
+    }
+
+    Card(
+        Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = scheme.primaryContainer, contentColor = scheme.onPrimaryContainer),
+        shape = MaterialTheme.shapes.extraLarge,
+    ) {
+        Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(title, style = MaterialTheme.typography.headlineSmall)
+            Text(detail, style = MaterialTheme.typography.titleMedium)
+            Row(
+                Modifier.padding(top = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                val listening = target.mode == LastMode.LISTEN && !target.fresh
+                Button(
+                    onClick = {
+                        when {
+                            target.fresh -> onRead()
+                            listening -> onListen(target.ref, target.positionMs)
+                            else -> onContinueReading()
+                        }
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = scheme.primary, contentColor = scheme.onPrimary),
+                ) {
+                    Icon(
+                        if (listening) Icons.Outlined.PlayArrow else Icons.Outlined.AutoStories,
+                        contentDescription = null, modifier = Modifier.size(20.dp),
+                    )
+                    Text(
+                        if (listening) "Resume" else if (target.fresh) "Begin" else "Continue",
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
+                }
+                TextButton(
+                    onClick = { if (listening) onRead() else onListen(target.ref, 0L) },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Icon(
+                        if (listening) Icons.Outlined.AutoStories else Icons.Outlined.Headphones,
+                        contentDescription = null, modifier = Modifier.size(18.dp),
+                    )
+                    Text(if (listening) "Read instead" else "Listen instead", modifier = Modifier.padding(start = 8.dp))
+                }
+            }
+        }
+    }
+}
+
+// ----- plans ------------------------------------------------------------------------------------------------------
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PlanCard(
+    reading: TodayPlanReading,
+    onOpenPlan: () -> Unit,
+    onRead: (ChapterRef) -> Unit,
+    onListenAll: (List<ChapterRef>, Int) -> Unit,
+) {
+    val plan = reading.subscribed.plan
+    val complete = reading.dayComplete
+    val chapters = reading.chapters
+    val next = reading.nextUndone ?: chapters.firstOrNull()
+
+    Card(
+        Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        shape = MaterialTheme.shapes.extraLarge,
+    ) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onOpenPlan),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(plan.name, style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Day ${reading.day.day} of ${plan.totalDays}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = "Open plan")
+            }
+
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                reading.day.sections.forEach { section ->
+                    val done = complete || (section.chapters.isNotEmpty() && section.chapters.all { it in reading.doneChapters })
+                    FilterChip(
+                        selected = done,
+                        onClick = { section.chapters.firstOrNull()?.let(onRead) },
+                        label = { Text(section.label) },
+                        leadingIcon = if (done) {
+                            { Icon(Icons.Outlined.Check, contentDescription = "Done", modifier = Modifier.size(18.dp)) }
+                        } else null,
+                    )
+                }
+            }
+
+            if (complete) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Outlined.Eco, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Text(
+                        "Today's reading is complete",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (next != null) {
+                    FilledTonalButton(onClick = { onRead(next) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Icon(Icons.Outlined.AutoStories, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Text(if (complete) "Read again" else "Read", modifier = Modifier.padding(start = 8.dp))
+                    }
+                }
+                if (chapters.isNotEmpty()) {
+                    OutlinedButton(
+                        onClick = {
+                            val start = if (complete) 0 else reading.nextUndone?.let { chapters.indexOf(it) }?.coerceAtLeast(0) ?: 0
+                            onListenAll(chapters, start)
+                        },
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
+                        Icon(Icons.Outlined.Headphones, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Text("Listen to all", modifier = Modifier.padding(start = 8.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FollowPlanCard(onOpenPlans: () -> Unit) {
+    Card(
+        Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+        shape = MaterialTheme.shapes.extraLarge,
+    ) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                "Follow a reading plan", style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+            Text(
+                "A small daily portion, picked for you. Start whenever you like.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+            FilledTonalButton(onClick = onOpenPlans, modifier = Modifier.heightIn(min = 48.dp)) { Text("Browse plans") }
+        }
+    }
+}
+
+// ----- notification prompt ------------------------------------------------------------------------------------
+
+@Composable
+private fun NotificationPromptCard(enabled: Boolean, onDismiss: () -> Unit) {
+    if (Build.VERSION.SDK_INT < 33 || !enabled) return
+    val context = LocalContext.current
+    var granted by remember {
+        mutableStateOf(context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
+    }
+    if (granted) return
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) granted = true else onDismiss()
+    }
+    Card(
+        Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        shape = MaterialTheme.shapes.extraLarge,
+    ) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon(Icons.Outlined.Notifications, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Text("Want a gentle daily reminder?", style = MaterialTheme.typography.titleMedium)
+            }
+            Text(
+                "A quiet nudge at a time that suits you. You can change or turn it off any time.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = { launcher.launch(Manifest.permission.POST_NOTIFICATIONS) },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) { Text("Turn on") }
+                TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("Not now") }
+            }
+        }
+    }
+}
+
+// ----- progress entry -----------------------------------------------------------------------------------------
+
+@Composable
+private fun ProgressEntry(stats: HabitStats, onOpenProgress: () -> Unit) {
+    val total = stats.coverage.whole.chapters.takeIf { it > 0 } ?: 1189
+    val covered = stats.coverage.whole.any
+    val minutes = stats.totalMinutes
+    val time = if (minutes >= 60) "${minutes / 60} h ${minutes % 60} min" else "$minutes min"
+    Card(
+        onClick = onOpenProgress,
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        shape = MaterialTheme.shapes.extraLarge,
+    ) {
+        Row(
+            Modifier.padding(20.dp).heightIn(min = 48.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Your progress", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "$time in the Word  -  $covered of $total chapters",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null)
+        }
+    }
 }
