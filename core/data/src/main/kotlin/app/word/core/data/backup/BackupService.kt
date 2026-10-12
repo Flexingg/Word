@@ -15,6 +15,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.room.withTransaction
 import app.word.core.data.AudioStore
+import app.word.core.data.HabitStore
 import app.word.core.data.BibleRepository
 import app.word.core.data.ReaderStore
 import app.word.core.data.UserRepository
@@ -66,8 +67,9 @@ class BackupService @Inject constructor(
     private val exportBuilder: ExportBuilder,
     @ReaderStore private val readerStore: DataStore<Preferences>,
     @AudioStore private val audioStore: DataStore<Preferences>,
+    @HabitStore private val habitStore: DataStore<Preferences>,
 ) {
-    private val stores get() = mapOf("reader" to readerStore, "audio" to audioStore)
+    private val stores get() = mapOf("reader" to readerStore, "audio" to audioStore, "habit" to habitStore)
 
     // ----- zip export ------------------------------------------------------------------------------------------
 
@@ -101,6 +103,9 @@ class BackupService @Inject constructor(
                 chapterProgress = dataDao.chapterProgress().map { it.toDto() },
                 plansSubscribed = dataDao.plansSubscribed().map { it.toDto() },
                 planProgress = dataDao.planProgress().map { it.toDto() },
+                customPlans = db.planDao().customPlans().map { it.toDto() },
+                planOverrides = db.planDao().overrides().map { it.toDto() },
+                milestones = db.habitDao().milestones().map { it.toDto() },
                 settings = settings,
             ),
         )
@@ -156,6 +161,7 @@ class BackupService @Inject constructor(
                 }
                 dataDao.clearHighlights(); dataDao.clearBookmarks(); dataDao.clearSessions()
                 dataDao.clearChapterProgress(); dataDao.clearPlansSubscribed(); dataDao.clearPlanProgress()
+                db.planDao().clearCustoms(); db.planDao().clearOverrides(); db.habitDao().clearMilestones()
             }
             for (n in d.notes) {
                 val old = existing[n.id]?.note
@@ -184,6 +190,9 @@ class BackupService @Inject constructor(
             dataDao.upsertChapterProgress(progress)
             dataDao.upsertPlansSubscribed(d.plansSubscribed.map { it.toEntity() })
             dataDao.upsertPlanProgress(d.planProgress.map { it.toEntity() })
+            db.planDao().putCustoms(d.customPlans.map { it.toEntity() })
+            db.planDao().putOverrides(d.planOverrides.map { it.toEntity() })
+            db.habitDao().upsertMilestones(d.milestones.map { it.toEntity() })
         }
         for ((name, values) in d.settings) {
             val store = stores[name] ?: continue

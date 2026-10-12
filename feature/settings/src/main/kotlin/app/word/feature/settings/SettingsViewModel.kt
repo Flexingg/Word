@@ -4,7 +4,16 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.word.core.data.AudioSettings
 import app.word.core.data.AudioSettingsRepository
+import app.word.core.data.HabitRepository
+import app.word.core.data.HabitSettings
+import app.word.core.data.HabitSettingsRepository
 import app.word.core.data.ReaderSettings
+import app.word.core.data.ReminderTimeMode
+import app.word.core.model.habit.DailyGoal
+import app.word.core.model.habit.GoalType
+import app.word.core.model.habit.ReminderTimeLearner
+import app.word.core.model.habit.StreakRule
+import java.time.LocalTime
 import app.word.core.data.ReaderSettingsRepository
 import app.word.core.data.VaultSettings
 import app.word.core.data.VaultSettingsRepository
@@ -33,6 +42,8 @@ class SettingsViewModel @Inject constructor(
     private val vaultRepo: VaultSettingsRepository,
     private val scheduler: VaultSyncScheduler,
     private val backup: BackupService,
+    private val habitRepo: HabitSettingsRepository,
+    private val habit: HabitRepository,
 ) : ViewModel() {
     val vault: StateFlow<VaultSettings> =
         vaultRepo.settings.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), VaultSettings())
@@ -101,4 +112,39 @@ class SettingsViewModel @Inject constructor(
     fun setShowHeadings(v: Boolean) = viewModelScope.launch { repo.setShowHeadings(v) }
     fun setStrongsTap(v: Boolean) = viewModelScope.launch { repo.setStrongsTap(v) }
     fun reset() = viewModelScope.launch { repo.reset() }
+
+    // ----- habits ---------------------------------------------------------------------------------------------
+
+    val habitSettings: StateFlow<HabitSettings> =
+        habitRepo.settings.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HabitSettings())
+
+    /** The time the automatic reminder would use right now, and whether it is learned or the 07:30 fallback. */
+    val learnedReminder = MutableStateFlow(app.word.core.model.habit.LearnedTime(ReminderTimeLearner.FALLBACK, false))
+
+    fun refreshLearnedReminder() {
+        viewModelScope.launch {
+            val starts = habit.recentSessionStarts(ReminderTimeLearner.WINDOW_DAYS)
+            learnedReminder.value = ReminderTimeLearner.learn(starts, java.time.ZoneId.systemDefault(), System.currentTimeMillis())
+        }
+    }
+
+    fun setGoalType(type: GoalType) = viewModelScope.launch {
+        val cur = habitRepo.current().goal
+        val value = when (type) {
+            GoalType.MINUTES -> if (cur.type == GoalType.MINUTES) cur.value else 5
+            GoalType.CHAPTERS -> if (cur.type == GoalType.CHAPTERS) cur.value else 1
+            GoalType.PLAN -> 1
+        }
+        habitRepo.setGoal(DailyGoal(type, value))
+    }
+
+    fun setGoalValue(value: Int) = viewModelScope.launch {
+        habitRepo.setGoal(habitRepo.current().goal.copy(value = value))
+    }
+
+    fun setStreakRule(rule: StreakRule) = viewModelScope.launch { habitRepo.setStreakRule(rule) }
+    fun setRemindersEnabled(on: Boolean) = viewModelScope.launch { habitRepo.setRemindersEnabled(on) }
+    fun setReminderMode(mode: ReminderTimeMode) = viewModelScope.launch { habitRepo.setReminderMode(mode) }
+    fun setFixedReminder(t: LocalTime) = viewModelScope.launch { habitRepo.setFixedReminder(t) }
+    fun setWeeklySummary(on: Boolean) = viewModelScope.launch { habitRepo.setWeeklySummary(on) }
 }

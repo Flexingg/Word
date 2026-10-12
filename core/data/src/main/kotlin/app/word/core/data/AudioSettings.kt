@@ -103,8 +103,8 @@ class ListeningProgressRepository @Inject constructor(@AudioStore private val st
 }
 
 /**
- * Receives listening events from the playback service. Phase 6 (habit engine) will replace
- * [ProgressListeningEventSink] with an implementation that records `sessions` rows for stats and streaks.
+ * Receives listening events from the playback service. [HabitListeningEventSink] records the resume position
+ * (through [ProgressListeningEventSink]) and the `sessions` / `chapter_progress` rows behind stats and streaks.
  */
 interface ListeningEventSink {
     suspend fun onChapterStart(chapter: ChapterRef, positionMs: Long)
@@ -113,6 +113,8 @@ interface ListeningEventSink {
     suspend fun onPosition(chapter: ChapterRef, positionMs: Long, durationMs: Long)
     /** Called once per play-through when playback passes [LISTENED_FRACTION] of the chapter. */
     suspend fun onChapterListened(chapter: ChapterRef)
+    /** Called when audio starts or stops actually playing (pauses, buffering, end of queue). */
+    suspend fun onPlayingChanged(chapter: ChapterRef, isPlaying: Boolean, positionMs: Long, durationMs: Long) {}
 
     companion object {
         const val LISTENED_FRACTION = 0.9
@@ -121,7 +123,7 @@ interface ListeningEventSink {
     }
 }
 
-/** DataStore-backed sink: persists resume position and the listened set. TODO(Phase 6): session rows for stats. */
+/** DataStore-backed sink: persists resume position and the listened set. */
 @Singleton
 class ProgressListeningEventSink @Inject constructor(
     private val progress: ListeningProgressRepository,

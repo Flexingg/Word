@@ -207,6 +207,13 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            // Tell the habit engine when audio really starts or stops, so listening time excludes pauses.
+            trackedRef?.let { ref ->
+                snapshotPosition()
+                val pos = trackedPos
+                val dur = trackedDur
+                scope.launch { deps.sink().onPlayingChanged(ref, isPlaying, pos, dur) }
+            }
             if (!isPlaying) scope.launch { flushPosition() }
         }
 

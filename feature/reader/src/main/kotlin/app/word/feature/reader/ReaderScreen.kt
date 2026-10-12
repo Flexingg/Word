@@ -83,6 +83,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.word.core.data.CrossRefPreview
 import app.word.core.data.ReaderSettings
@@ -127,6 +131,23 @@ fun ReaderScreen(
     LaunchedEffect(state.selection.isEmpty()) { if (state.selection.isEmpty()) showColors = false }
 
     BackHandler(enabled = state.selection.isNotEmpty()) { viewModel.clearSelection() }
+
+    // Reading time only runs while the reader is resumed, the screen is on, and the user scrolls or touches.
+    var screenOn by remember { mutableStateOf(true) }
+    DisposableEffect(context) {
+        val receiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(c: Context?, i: Intent?) { screenOn = i?.action != Intent.ACTION_SCREEN_OFF }
+        }
+        val filter = android.content.IntentFilter().apply { addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON) }
+        context.registerReceiver(receiver, filter)
+        onDispose { context.unregisterReceiver(receiver) }
+    }
+    var resumed by remember { mutableStateOf(false) }
+    LifecycleResumeEffect(Unit) {
+        resumed = true
+        onPauseOrDispose { resumed = false }
+    }
+    LaunchedEffect(resumed, screenOn) { viewModel.setActive(resumed && screenOn) }
 
     LaunchedEffect(viewModel) {
         viewModel.events.collect { e ->
@@ -229,7 +250,17 @@ fun ReaderScreen(
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
+        Box(
+            Modifier.fillMaxSize().padding(padding).pointerInput(Unit) {
+                // Observe every touch without consuming it, to know the reader is being used.
+                awaitPointerEventScope {
+                    while (true) {
+                        awaitPointerEvent(PointerEventPass.Initial)
+                        viewModel.onInteraction()
+                    }
+                }
+            },
+        ) {
             ReaderList(state, settings, viewModel, listState, onFootnote = { m, t -> footnote = m to t }, lexiconViewModel)
             if (state.loading && state.items.isEmpty()) {
                 LoadingIndicator(Modifier.align(Alignment.Center).size(64.dp))

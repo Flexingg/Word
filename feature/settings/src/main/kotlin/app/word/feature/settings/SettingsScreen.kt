@@ -60,7 +60,9 @@ fun SettingsScreen(modifier: Modifier = Modifier, viewModel: SettingsViewModel =
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text("Reader", style = MaterialTheme.typography.titleLarge)
+        HabitSection(viewModel)
+
+        Text("Reader", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 8.dp))
 
         ReaderPreview(fontSize, lineHeight, settings)
 

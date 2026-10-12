@@ -23,6 +23,9 @@ class ReaderPositionRepository @Inject constructor(@ReaderStore private val stor
         )
     }
 
+    /** When the position was last saved (epoch ms; 0 = never), to compare with the last listening time. */
+    val updatedAt: Flow<Long> = store.data.map { it[UPDATED] ?: 0L }
+
     suspend fun current(): ReaderPosition = position.first()
 
     suspend fun save(position: ReaderPosition) {
@@ -31,6 +34,7 @@ class ReaderPositionRepository @Inject constructor(@ReaderStore private val stor
             it[CHAPTER] = position.chapter
             it[VERSE] = position.verse
             it[OFFSET] = position.scrollOffset
+            it[UPDATED] = System.currentTimeMillis()
         }
     }
 
@@ -39,6 +43,7 @@ class ReaderPositionRepository @Inject constructor(@ReaderStore private val stor
         val CHAPTER = intPreferencesKey("pos_chapter")
         val VERSE = intPreferencesKey("pos_verse")
         val OFFSET = intPreferencesKey("pos_offset")
+        val UPDATED = androidx.datastore.preferences.core.longPreferencesKey("pos_updated")
     }
 }
 

@@ -2,6 +2,9 @@ package app.word.core.data.backup
 
 import app.word.core.database.user.BookmarkEntity
 import app.word.core.database.user.ChapterProgressEntity
+import app.word.core.database.user.CustomPlanEntity
+import app.word.core.database.user.MilestoneEntity
+import app.word.core.database.user.PlanOverrideEntity
 import app.word.core.database.user.HighlightEntity
 import app.word.core.database.user.NoteEntity
 import app.word.core.database.user.NoteTagEntity
@@ -24,7 +27,7 @@ data class BackupFile(
 ) {
     companion object {
         const val FORMAT = "word-backup"
-        const val CURRENT_VERSION = 1
+        const val CURRENT_VERSION = 2
     }
 }
 
@@ -37,6 +40,10 @@ data class BackupData(
     val chapterProgress: List<ChapterProgressDto> = emptyList(),
     val plansSubscribed: List<PlanSubscribedDto> = emptyList(),
     val planProgress: List<PlanProgressDto> = emptyList(),
+    /** Added in version 2. */
+    val customPlans: List<CustomPlanDto> = emptyList(),
+    val planOverrides: List<PlanOverrideDto> = emptyList(),
+    val milestones: List<MilestoneDto> = emptyList(),
     /** DataStore name to key to value. */
     val settings: Map<String, Map<String, PrefDto>> = emptyMap(),
 )
@@ -61,6 +68,9 @@ data class NoteDto(
 @Serializable data class SessionDto(val start: Long, val end: Long, val kind: String, val verseStart: Int, val verseEnd: Int, val seconds: Int)
 @Serializable data class ChapterProgressDto(val chapterId: Int, val readAt: Long? = null, val listenedAt: Long? = null, val readCount: Int = 0, val listenCount: Int = 0)
 @Serializable data class PlanSubscribedDto(val planId: String, val startDate: String, val mode: String)
+@Serializable data class CustomPlanDto(val id: String, val name: String, val description: String, val icon: String, val json: String, val created: Long)
+@Serializable data class PlanOverrideDto(val planId: String, val json: String, val updated: Long)
+@Serializable data class MilestoneDto(val id: String, val achievedAt: Long, val seen: Boolean = false)
 @Serializable data class PlanProgressDto(val planId: String, val day: Int, val completedAt: Long, val via: String)
 
 /** A DataStore value: [type] is boolean, int, long, float, double, string or stringSet. */
@@ -84,3 +94,10 @@ fun PlanProgressDto.toEntity() = PlanProgressEntity(planId, day, completedAt, vi
 
 fun NoteDto.toEntity() = NoteEntity(id, kind, title, bodyMd, anchorStart, anchorEnd, created, updated, deleted)
 fun NoteDto.tagEntities() = tags.distinct().map { NoteTagEntity(id, it) }
+
+fun CustomPlanEntity.toDto() = CustomPlanDto(id, name, description, icon, json, created)
+fun CustomPlanDto.toEntity() = CustomPlanEntity(id, name, description, icon, json, created)
+fun PlanOverrideEntity.toDto() = PlanOverrideDto(planId, json, updated)
+fun PlanOverrideDto.toEntity() = PlanOverrideEntity(planId, json, updated)
+fun MilestoneEntity.toDto() = MilestoneDto(id, achievedAt, seen)
+fun MilestoneDto.toEntity() = MilestoneEntity(id, achievedAt, seen)

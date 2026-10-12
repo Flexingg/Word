@@ -66,6 +66,19 @@ class BibleRepository @Inject constructor(
         }
     }
 
+    @Volatile private var verseCountCache: Map<Int, Int>? = null
+
+    /** Verses per chapter keyed by chapter id (book * 1000 + chapter). */
+    suspend fun verseCounts(): Map<Int, Int> {
+        verseCountCache?.let { return it }
+        return withContext(io) {
+            verseDao.verseCounts().associate { it.book * 1000 + it.chapter to it.n }
+        }.also { verseCountCache = it }
+    }
+
+    /** The bundled reading plans (WordWideWeb's) as stored in bible.db. */
+    suspend fun bundledPlanJson(): List<Pair<String, String>> = withContext(io) { metaDao.plans().map { it.id to it.json } }
+
     suspend fun book(id: Int): Book? = books().firstOrNull { it.id == id }
 
     /** Alias -> book id map for [ReferenceParser]. */
