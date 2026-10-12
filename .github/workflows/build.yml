@@ -117,17 +117,23 @@ jobs:
           cp "$src" "dist/Word-${WORD_VERSION_NAME%%+*}.apk"
           (cd dist && sha256sum *.apk > SHA256SUMS)
 
+      # Releases hold the APK for main/tags; artifacts are just for PR builds. Non-fatal (account artifact quota).
       - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
         with:
           name: Word-apk
           path: dist/
+          retention-days: 7
 
       - name: Upload test reports
         if: failure()
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: test-reports
           path: "**/build/reports/tests/"
+          retention-days: 7
 
       # ---- Publish ------------------------------------------------------------------------
       - name: Publish nightly pre-release
