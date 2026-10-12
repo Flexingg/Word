@@ -21,6 +21,17 @@ import kotlinx.serialization.Serializable
 @Serializable data object Plans
 @Serializable data object Settings
 
+/** A specific passage; [verse] is optional. Deep link: `word://reader/{book}/{chapter}?verse=`. */
+@Serializable data class Reader(val book: Int, val chapter: Int, val verse: Int? = null)
+
+/** Full-screen lexicon entry, e.g. `word://lexicon/G26`. */
+@Serializable data class Lexicon(val strongs: String)
+
+/** Search, optionally prefilled; `word://search?query=love`. */
+@Serializable data class Search(val query: String? = null)
+
+const val DEEP_LINK_BASE = "word://"
+
 /** Top-level bottom-bar destinations. */
 enum class TopLevelDestination(
     val route: Any,
