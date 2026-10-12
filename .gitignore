@@ -1,0 +1,10 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.kotlin/
+audio-opus/
+audio-src/
+tools/pipeline/.cache/
+__pycache__/

@@ -1,0 +1,14 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- open book, within the 66dp safe zone -->
+    <path android:fillColor="#FFF4DA"
+        android:pathData="M54,40 C47,35 38,34 30,35 L30,72 C38,71 47,72 54,77 Z" />
+    <path android:fillColor="#FBF8F1"
+        android:pathData="M54,40 C61,35 70,34 78,35 L78,72 C70,71 61,72 54,77 Z" />
+    <!-- gold bookmark ribbon + spine -->
+    <path android:fillColor="#E0A526"
+        android:pathData="M52.5,40 L55.5,40 L55.5,77 L52.5,77 Z" />
+    <path android:fillColor="#E0A526"
+        android:pathData="M60,34.5 L68,34.5 L68,50 L64,46.5 L60,50 Z" />
+</vector>
