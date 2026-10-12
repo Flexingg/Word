@@ -1,0 +1,207 @@
+package app.word.core.data
+
+import androidx.room.withTransaction
+import app.word.core.database.user.BookmarkDao
+import app.word.core.database.user.HighlightDao
+import app.word.core.database.user.NoteDao
+import app.word.core.database.user.NoteEntity
+import app.word.core.database.user.NoteWithTags
+import app.word.core.database.user.TagCount
+import app.word.core.database.user.UserDatabase
+import app.word.core.markdown.ExportBookmark
+import app.word.core.markdown.ExportHighlight
+import app.word.core.markdown.ExportNote
+import app.word.core.model.HighlightColor
+import app.word.core.model.NoteKind
+import app.word.core.model.VerseId
+import app.word.core.model.chapterAnchor
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import java.util.UUID
+import javax.inject.Inject
+import javax.inject.Singleton
+
+data class Note(
+    val id: String,
+    val kind: NoteKind,
+    val title: String,
+    val body: String,
+    val anchorStart: Int?,
+    val anchorEnd: Int?,
+    val tags: List<String>,
+    val created: Long,
+    val updated: Long,
+) {
+    val isBlank get() = title.isBlank() && body.isBlank() && tags.isEmpty()
+}
+
+data class Highlight(val id: Long, val start: Int, val end: Int, val color: HighlightColor)
+data class Bookmark(val id: Long, val verseId: Int, val label: String, val created: Long)
+
+/** A range anchored to a note, for the reader's margin indicators. */
+data class NoteAnchor(val noteId: String, val kind: NoteKind, val start: Int, val end: Int)
+
+/** What the undo snackbar needs to bring a deleted note back. */
+data class DeletedNote(val note: Note)
+
+/** Single entry point for the user's highlights, bookmarks and notes. */
+@Singleton
+class UserRepository @Inject constructor(
+    private val db: UserDatabase,
+    private val highlightDao: HighlightDao,
+    private val bookmarkDao: BookmarkDao,
+    private val noteDao: NoteDao,
+) {
+    /** Writes that must outlive a screen (autosave on back) run here. */
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private val _noteDeleted = MutableSharedFlow<DeletedNote>(extraBufferCapacity = 8)
+
+    /** Emits after a note was soft-deleted so the app can offer Undo. */
+    val noteDeleted: SharedFlow<DeletedNote> = _noteDeleted.asSharedFlow()
+
+    /** Emits whenever notes, tags, highlights or bookmarks change (drives the vault sync). */
+    val changes: Flow<Set<String>> =
+        db.invalidationTracker.createFlow("notes", "note_tags", "highlights", "bookmarks", emitInitialState = false)
+
+    // ----- highlights ----------------------------------------------------------------------------------------
+
+    val highlights: Flow<List<Highlight>> = highlightDao.observeAll().map { rows ->
+        rows.mapNotNull { r -> HighlightColor.fromId(r.color)?.let { Highlight(r.id, r.verseStart, r.verseEnd, it) } }
+    }
+
+    /** Colours whole verses; [color] null clears them. Non-adjacent verses become separate ranges. */
+    suspend fun setHighlight(verses: Collection<VerseId>, color: HighlightColor?) {
+        val now = System.currentTimeMillis()
+        db.withTransaction {
+            for (run in runs(verses)) highlightDao.applyColor(run.first, run.last, color?.id, now)
+        }
+    }
+
+    // ----- bookmarks -----------------------------------------------------------------------------------------
+
+    val bookmarks: Flow<List<Bookmark>> = bookmarkDao.observeAll().map { rows ->
+        rows.map { Bookmark(it.id, it.verseId, it.label, it.created) }
+    }
+
+    /** Bookmarks every selected verse, or removes them all if they were all bookmarked. True when added. */
+    suspend fun toggleBookmarks(verses: Collection<VerseId>): Boolean =
+        bookmarkDao.toggle(verses.map { it.value }.distinct(), System.currentTimeMillis())
+
+    suspend fun removeBookmark(verse: Int) = bookmarkDao.deleteVerses(listOf(verse))
+
+    // ----- notes ---------------------------------------------------------------------------------------------
+
+    fun newNoteId(): String = UUID.randomUUID().toString()
+
+    /** [query] is matched against title and body; [kind] and [tag] filter. Most recently updated first. */
+    fun observeNotes(query: String = "", kind: NoteKind? = null, tag: String? = null): Flow<List<Note>> =
+        noteDao.observe(escapeLike(query.trim()), kind?.id, tag).map { rows -> rows.map { it.toNote() } }
+
+    val anchors: Flow<List<NoteAnchor>> = noteDao.observeAnchors().map { rows ->
+        rows.map { NoteAnchor(it.id, NoteKind.fromId(it.kind), it.anchorStart, it.anchorEnd ?: it.anchorStart) }
+    }
+
+    val tags: Flow<List<TagCount>> = noteDao.observeTags()
+
+    suspend fun note(id: String): Note? = noteDao.get(id)?.takeIf { !it.note.deleted }?.toNote()
+
+    /** Verse notes covering [verse]. */
+    suspend fun notesCovering(verse: VerseId): List<Note> = noteDao.covering(verse.value).map { it.toNote() }
+
+    suspend fun chapterNotes(book: Int, chapter: Int): List<Note> =
+        noteDao.covering(chapterAnchor(book, chapter).value).filter { it.note.kind == NoteKind.CHAPTER.id }.map { it.toNote() }
+
+    /** Inserts or updates a note. [Note.updated] is set to now. */
+    suspend fun saveNote(note: Note) {
+        val now = System.currentTimeMillis()
+        noteDao.save(
+            NoteEntity(
+                id = note.id, kind = note.kind.id, title = note.title, bodyMd = note.body,
+                anchorStart = note.anchorStart, anchorEnd = note.anchorEnd ?: note.anchorStart,
+                created = note.created, updated = now,
+            ),
+            note.tags.map { it.trim().trimStart('#') }.filter { it.isNotEmpty() }.distinct(),
+        )
+    }
+
+    /** Fire-and-forget save that is not cancelled with the calling screen. */
+    fun saveNoteDetached(note: Note) {
+        scope.launch { saveNote(note) }
+    }
+
+    /** Soft-deletes (the exported file is removed by the next sync) and announces it for Undo. */
+    suspend fun deleteNote(id: String) {
+        val n = noteDao.get(id)?.toNote() ?: return
+        noteDao.setDeleted(id, true)
+        _noteDeleted.tryEmit(DeletedNote(n))
+    }
+
+    fun deleteNoteDetached(id: String) {
+        scope.launch { deleteNote(id) }
+    }
+
+    /** Undo for [deleteNote]; re-creates the row if a sync already purged it. */
+    suspend fun restoreNote(deleted: DeletedNote) {
+        val row = noteDao.get(deleted.note.id)
+        if (row != null) noteDao.setDeleted(deleted.note.id, false)
+        else noteDao.save(deleted.note.toEntity(), deleted.note.tags)
+    }
+
+    // ----- export / backup snapshots -------------------------------------------------------------------------
+
+    /** All rows including soft-deleted ones. */
+    suspend fun allNoteRows(): List<NoteWithTags> = noteDao.allIncludingDeleted()
+
+    suspend fun exportNotes(): List<ExportNote> = noteDao.allIncludingDeleted().filter { !it.note.deleted }.map {
+        ExportNote(
+            it.note.id, NoteKind.fromId(it.note.kind), it.note.title, it.note.bodyMd, it.note.anchorStart,
+            it.note.anchorEnd ?: it.note.anchorStart, it.tagNames, it.note.created, it.note.updated,
+        )
+    }
+
+    suspend fun exportHighlights(): List<ExportHighlight> =
+        highlightDao.all().map { ExportHighlight(it.verseStart, it.verseEnd, it.color) }
+
+    suspend fun exportBookmarks(): List<ExportBookmark> =
+        bookmarkDao.all().map { ExportBookmark(it.verseId, it.label, it.created) }
+
+    suspend fun markExported(id: String, path: String?, hash: String?) = noteDao.markExported(id, path, hash)
+    suspend fun purgeNote(id: String) = noteDao.purge(id)
+
+    companion object {
+        /** Splits verse ids into runs of consecutive ids. */
+        fun runs(verses: Collection<VerseId>): List<IntRange> {
+            val sorted = verses.map { it.value }.distinct().sorted()
+            if (sorted.isEmpty()) return emptyList()
+            val out = ArrayList<IntRange>()
+            var start = sorted[0]
+            var prev = start
+            for (v in sorted.drop(1)) {
+                if (v == prev + 1) prev = v else { out += start..prev; start = v; prev = v }
+            }
+            out += start..prev
+            return out
+        }
+
+        /** Escapes LIKE wildcards for the `ESCAPE '\'` clause. */
+        fun escapeLike(q: String): String = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    }
+}
+
+internal fun NoteWithTags.toNote() = Note(
+    id = note.id, kind = NoteKind.fromId(note.kind), title = note.title, body = note.bodyMd,
+    anchorStart = note.anchorStart, anchorEnd = note.anchorEnd, tags = tagNames, created = note.created, updated = note.updated,
+)
+
+internal fun Note.toEntity() = NoteEntity(
+    id = id, kind = kind.id, title = title, bodyMd = body, anchorStart = anchorStart, anchorEnd = anchorEnd,
+    created = created, updated = updated,
+)

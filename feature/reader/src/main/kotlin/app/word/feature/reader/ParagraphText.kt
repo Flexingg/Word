@@ -28,6 +28,8 @@ import androidx.compose.ui.text.style.BaselineShift
 import androidx.compose.ui.text.style.TextIndent
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import app.word.core.designsystem.container
+import app.word.core.designsystem.isDarkScheme
 import app.word.core.model.VerseId
 
 /** A character range of a rendered paragraph that belongs to a verse (and optionally a word or footnote). */
@@ -39,6 +41,8 @@ class HitSpan(
     val strongs: String?,
     val footnoteMarker: String?,
     val footnoteText: String?,
+    /** The note dot next to a verse number (opens the notes anchored there). */
+    val noteMark: Boolean = false,
 )
 
 @Immutable
@@ -50,6 +54,8 @@ data class ReaderColors(
     val footnote: Color,
     val selection: Color,
     val flash: Color,
+    val bookmark: Color,
+    val note: Color,
 )
 
 /** Builds one [AnnotatedString] for a whole paragraph/stanza (not one composable per word). */
@@ -59,6 +65,7 @@ fun renderParagraph(
     colors: ReaderColors,
     selected: Set<VerseId>,
     flash: VerseId?,
+    marks: ParagraphMarks = ParagraphMarks.NONE,
 ): RenderedParagraph {
     val spans = ArrayList<HitSpan>()
     val text = AnnotatedString.Builder().apply {
@@ -72,19 +79,45 @@ fun renderParagraph(
                     val bg = when {
                         run.verse in selected -> colors.selection
                         run.verse == flash -> colors.flash
-                        else -> Color.Unspecified
+                        else -> marks.highlights[run.verse] ?: Color.Unspecified
                     }
                     val start = length
                     when (run) {
-                        is Run.Number -> if (showVerseNumbers) {
-                            withStyle(
-                                SpanStyle(
-                                    fontSize = 0.62.em, fontWeight = FontWeight.SemiBold, color = colors.verseNumber,
-                                    baselineShift = BaselineShift.Superscript, background = bg,
-                                ),
-                            ) { append(run.verse.verse.toString()) }
-                            withStyle(SpanStyle(background = bg)) { append(" ") }
-                            spans += HitSpan(start, length, run.verse, null, null, null)
+                        is Run.Number -> {
+                            val bookmarked = run.verse in marks.bookmarks
+                            val noted = run.verse in marks.notes
+                            if (showVerseNumbers) {
+                                withStyle(
+                                    SpanStyle(
+                                        fontSize = 0.62.em, fontWeight = FontWeight.SemiBold, color = colors.verseNumber,
+                                        baselineShift = BaselineShift.Superscript, background = bg,
+                                    ),
+                                ) { append(run.verse.verse.toString()) }
+                            }
+                            if (bookmarked) {
+                                withStyle(
+                                    SpanStyle(
+                                        fontSize = 0.62.em, color = colors.bookmark,
+                                        baselineShift = BaselineShift.Superscript, background = bg,
+                                    ),
+                                ) { append("\u25C6") }
+                            }
+                            if (showVerseNumbers || bookmarked) spans += HitSpan(start, length, run.verse, null, null, null)
+                            if (noted) {
+                                val noteStart = length
+                                withStyle(
+                                    SpanStyle(
+                                        fontSize = 0.8.em, color = colors.note,
+                                        baselineShift = BaselineShift.Superscript, background = bg,
+                                    ),
+                                ) { append("\u25CF") }
+                                spans += HitSpan(noteStart, length, run.verse, null, null, null, noteMark = true)
+                            }
+                            if (showVerseNumbers || bookmarked || noted) {
+                                val spaceStart = length
+                                withStyle(SpanStyle(background = bg)) { append(" ") }
+                                if (!noted) spans += HitSpan(spaceStart, length, run.verse, null, null, null)
+                            }
                         }
                         is Run.Words -> {
                             withStyle(
@@ -120,6 +153,7 @@ class ParagraphActions(
     val onFootnote: (marker: String, text: String) -> Unit,
     val onToggleVerse: (VerseId) -> Unit,
     val onLongPressVerse: (VerseId) -> Unit,
+    val onNoteMark: (VerseId) -> Unit = {},
 )
 
 @Composable
@@ -130,6 +164,7 @@ fun ParagraphText(
     selection: Set<VerseId>,
     flash: VerseId?,
     actions: ParagraphActions,
+    annotations: Annotations = Annotations.EMPTY,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -139,12 +174,18 @@ fun ParagraphText(
             footnote = scheme.tertiary,
             selection = scheme.primaryContainer.copy(alpha = 0.75f),
             flash = scheme.tertiaryContainer,
+            bookmark = scheme.tertiary,
+            note = scheme.primary,
         )
+    }
+    val dark = isDarkScheme()
+    val marks = remember(item, annotations, dark) {
+        annotations.marksFor(item.verses) { it.container(dark) }
     }
     val mySelection = remember(item, selection) { item.verses.filterTo(HashSet()) { it in selection } }
     val myFlash = flash?.takeIf { it in item.verses }
-    val rendered = remember(item, settings.showVerseNumbers, colors, mySelection, myFlash) {
-        renderParagraph(item, settings.showVerseNumbers, colors, mySelection, myFlash)
+    val rendered = remember(item, settings.showVerseNumbers, colors, mySelection, myFlash, marks) {
+        renderParagraph(item, settings.showVerseNumbers, colors, mySelection, myFlash, marks)
     }
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     val selectionActive by rememberUpdatedState(selection.isNotEmpty())
@@ -166,6 +207,7 @@ fun ParagraphText(
                         if (hit == null) return@detectTapGestures
                         when {
                             selectionActive -> currentActions.onToggleVerse(hit.verse)
+                            hit.noteMark -> currentActions.onNoteMark(hit.verse)
                             hit.footnoteText != null ->
                                 currentActions.onFootnote(hit.footnoteMarker.orEmpty(), hit.footnoteText)
                             hit.strongs != null && strongsEnabled -> currentActions.onWord(hit.strongs, hit.verse)
@@ -186,7 +228,7 @@ fun ParagraphText(
 internal fun hitTest(layout: TextLayoutResult, spans: List<HitSpan>, pos: Offset, slack: Float): HitSpan? {
     if (spans.isEmpty()) return null
     for (s in spans) {
-        if (s.footnoteText == null || slack == Float.MAX_VALUE) continue
+        if ((s.footnoteText == null && !s.noteMark) || slack == Float.MAX_VALUE) continue
         val box = layout.getBoundingBox(s.start)
         if (pos.x in (box.left - slack)..(box.right + slack) && pos.y in (box.top - slack)..(box.bottom + slack)) return s
     }

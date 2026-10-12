@@ -1,6 +1,7 @@
 package app.word.core.database
 
 import android.content.Context
+import app.word.core.database.user.UserDatabase
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -19,4 +20,14 @@ object DatabaseModule {
     @Provides fun lexiconDao(db: BibleDatabase) = db.lexiconDao()
     @Provides fun crossRefDao(db: BibleDatabase) = db.crossRefDao()
     @Provides fun metaDao(db: BibleDatabase) = db.metaDao()
+
+    @Provides @Singleton
+    fun userDatabase(@ApplicationContext context: Context): UserDatabase = UserDatabase.create(context)
+
+    @Provides fun highlightDao(db: UserDatabase) = db.highlightDao()
+    @Provides fun bookmarkDao(db: UserDatabase) = db.bookmarkDao()
+    @Provides fun noteDao(db: UserDatabase) = db.noteDao()
+    @Provides fun userDataDao(db: UserDatabase) = db.userDataDao()
+    @Provides fun habitDao(db: UserDatabase) = db.habitDao()
+    @Provides fun planDao(db: UserDatabase) = db.planDao()
 }

@@ -46,4 +46,45 @@ class ReferenceParserTest {
         assertNull(parser.parse("G26"))
     }
     @Test fun zeroChapterRejected() = assertNull(parser.parse("john 0"))
+
+    private fun scan(t: String) = parser.findReferences(t).map { (r, ref) -> t.substring(r) to ref }
+
+    @Test fun scanFindsSeveral() {
+        val t = "See John 3:16, Jn 3:16-18 and 1 Cor 13 today."
+        assertEquals(
+            listOf("John 3:16" to BibleRef(43, 3, 16), "Jn 3:16-18" to BibleRef(43, 3, 16, 18), "1 Cor 13" to BibleRef(46, 13)),
+            scan(t),
+        )
+    }
+    @Test fun scanRangeIndices() {
+        val t = "x John 3:16-18!"
+        val (range, ref) = parser.findReferences(t).single()
+        assertEquals(2..13, range)
+        assertEquals(BibleRef(43, 3, 16, 18), ref)
+    }
+    @Test fun scanMultiWordBookAndNumberedJohn() {
+        assertEquals(listOf("Song of Songs 2:1" to BibleRef(22, 2, 1)), scan("Read Song of Songs 2:1 now"))
+        assertEquals(listOf("1 John 3:16" to BibleRef(62, 3, 16)), scan("as in 1 John 3:16"))
+    }
+    @Test fun scanIgnoresPlainNumbersAndUnknownWords() {
+        assertEquals(emptyList<Any>(), scan("I have 3 apples and Tuesday 5 pm, 10:30 meeting"))
+        assertEquals(emptyList<Any>(), scan("in 3 days"))
+    }
+    @Test fun scanHandlesPunctuationAndDots() {
+        assertEquals(listOf("(John 3:16" .drop(1) to BibleRef(43, 3, 16)), scan("(John 3:16)"))
+        assertEquals(listOf("Jn. 3:16" to BibleRef(43, 3, 16)), scan("Jn. 3:16."))
+    }
+    @Test fun scanReversedRangeAndZeroSkipped() {
+        assertEquals(listOf("John 3:16" to BibleRef(43, 3, 16)), scan("John 3:16-10").map { "John 3:16" to it.second })
+        assertEquals(emptyList<Any>(), scan("John 0"))
+    }
+    @Test fun wikilinks() {
+        assertEquals(BibleRef(43, 3, 16), parser.parseWikilink("John 3#16"))
+        assertEquals(BibleRef(43, 3, 16, 18), parser.parseWikilink("John 3#16-18"))
+        assertEquals(BibleRef(43, 3), parser.parseWikilink("John 3"))
+        assertEquals(BibleRef(46, 13, 4), parser.parseWikilink("1 Cor 13#4"))
+        assertNull(parser.parseWikilink("G26"))
+        assertNull(parser.parseWikilink("My note"))
+        assertNull(parser.parseWikilink("John#16"))
+    }
 }

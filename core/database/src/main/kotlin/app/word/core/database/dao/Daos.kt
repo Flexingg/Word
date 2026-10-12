@@ -37,8 +37,15 @@ interface VerseDao {
     @Query("SELECT * FROM verses WHERE id = :id")
     suspend fun verse(id: Int): VerseEntity?
 
+    /** Verses per chapter, for every chapter of the Bible (plan balancing, progress). */
+    @Query("SELECT book, chapter, COUNT(*) AS n FROM verses GROUP BY book, chapter")
+    suspend fun verseCounts(): List<ChapterVerseCount>
+
     @Query("SELECT * FROM verses WHERE id BETWEEN :from AND :to ORDER BY id")
     suspend fun range(from: Int, to: Int): List<VerseEntity>
+
+    @Query("SELECT * FROM verses WHERE id BETWEEN :from AND :to ORDER BY id LIMIT :limit")
+    suspend fun rangeLimited(from: Int, to: Int, limit: Int): List<VerseEntity>
 
     /** [match] must already be a valid FTS4 MATCH expression. Results in canonical Bible order. */
     @Query(
@@ -82,3 +89,5 @@ interface MetaDao {
     @Query("SELECT * FROM plans ORDER BY id")
     suspend fun plans(): List<PlanEntity>
 }
+
+data class ChapterVerseCount(val book: Int, val chapter: Int, val n: Int)

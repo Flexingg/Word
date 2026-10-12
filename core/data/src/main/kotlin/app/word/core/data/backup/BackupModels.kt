@@ -1,0 +1,103 @@
+package app.word.core.data.backup
+
+import app.word.core.database.user.BookmarkEntity
+import app.word.core.database.user.ChapterProgressEntity
+import app.word.core.database.user.CustomPlanEntity
+import app.word.core.database.user.MilestoneEntity
+import app.word.core.database.user.PlanOverrideEntity
+import app.word.core.database.user.HighlightEntity
+import app.word.core.database.user.NoteEntity
+import app.word.core.database.user.NoteTagEntity
+import app.word.core.database.user.PlanProgressEntity
+import app.word.core.database.user.PlanSubscribedEntity
+import app.word.core.database.user.SessionEntity
+import kotlinx.serialization.Serializable
+
+/**
+ * Versioned JSON backup of everything the user owns: the UserDatabase tables and the DataStore settings.
+ * Bump [CURRENT_VERSION] when the shape changes and keep reading older versions in [BackupCodec].
+ */
+@Serializable
+data class BackupFile(
+    val format: String = FORMAT,
+    val version: Int = CURRENT_VERSION,
+    val createdAt: String,
+    val appVersion: String = "",
+    val data: BackupData,
+) {
+    companion object {
+        const val FORMAT = "word-backup"
+        const val CURRENT_VERSION = 2
+    }
+}
+
+@Serializable
+data class BackupData(
+    val highlights: List<HighlightDto> = emptyList(),
+    val bookmarks: List<BookmarkDto> = emptyList(),
+    val notes: List<NoteDto> = emptyList(),
+    val sessions: List<SessionDto> = emptyList(),
+    val chapterProgress: List<ChapterProgressDto> = emptyList(),
+    val plansSubscribed: List<PlanSubscribedDto> = emptyList(),
+    val planProgress: List<PlanProgressDto> = emptyList(),
+    /** Added in version 2. */
+    val customPlans: List<CustomPlanDto> = emptyList(),
+    val planOverrides: List<PlanOverrideDto> = emptyList(),
+    val milestones: List<MilestoneDto> = emptyList(),
+    /** DataStore name to key to value. */
+    val settings: Map<String, Map<String, PrefDto>> = emptyMap(),
+)
+
+@Serializable data class HighlightDto(val id: Long, val verseStart: Int, val verseEnd: Int, val color: String, val created: Long, val updated: Long)
+@Serializable data class BookmarkDto(val id: Long, val verseId: Int, val label: String = "", val created: Long)
+
+@Serializable
+data class NoteDto(
+    val id: String,
+    val kind: String,
+    val title: String,
+    val bodyMd: String,
+    val anchorStart: Int? = null,
+    val anchorEnd: Int? = null,
+    val tags: List<String> = emptyList(),
+    val created: Long,
+    val updated: Long,
+    val deleted: Boolean = false,
+)
+
+@Serializable data class SessionDto(val start: Long, val end: Long, val kind: String, val verseStart: Int, val verseEnd: Int, val seconds: Int)
+@Serializable data class ChapterProgressDto(val chapterId: Int, val readAt: Long? = null, val listenedAt: Long? = null, val readCount: Int = 0, val listenCount: Int = 0)
+@Serializable data class PlanSubscribedDto(val planId: String, val startDate: String, val mode: String)
+@Serializable data class CustomPlanDto(val id: String, val name: String, val description: String, val icon: String, val json: String, val created: Long)
+@Serializable data class PlanOverrideDto(val planId: String, val json: String, val updated: Long)
+@Serializable data class MilestoneDto(val id: String, val achievedAt: Long, val seen: Boolean = false)
+@Serializable data class PlanProgressDto(val planId: String, val day: Int, val completedAt: Long, val via: String)
+
+/** A DataStore value: [type] is boolean, int, long, float, double, string or stringSet. */
+@Serializable
+data class PrefDto(val type: String, val value: String = "", val values: List<String> = emptyList())
+
+// ----- entity mapping ---------------------------------------------------------------------------------------
+
+fun HighlightEntity.toDto() = HighlightDto(id, verseStart, verseEnd, color, created, updated)
+fun HighlightDto.toEntity() = HighlightEntity(0, verseStart, verseEnd, color, created, updated)
+fun BookmarkEntity.toDto() = BookmarkDto(id, verseId, label, created)
+fun BookmarkDto.toEntity() = BookmarkEntity(0, verseId, label, created)
+fun SessionEntity.toDto() = SessionDto(start, end, kind, verseStart, verseEnd, seconds)
+fun SessionDto.toEntity() = SessionEntity(0, start, end, kind, verseStart, verseEnd, seconds)
+fun ChapterProgressEntity.toDto() = ChapterProgressDto(chapterId, readAt, listenedAt, readCount, listenCount)
+fun ChapterProgressDto.toEntity() = ChapterProgressEntity(chapterId, readAt, listenedAt, readCount, listenCount)
+fun PlanSubscribedEntity.toDto() = PlanSubscribedDto(planId, startDate, mode)
+fun PlanSubscribedDto.toEntity() = PlanSubscribedEntity(planId, startDate, mode)
+fun PlanProgressEntity.toDto() = PlanProgressDto(planId, day, completedAt, via)
+fun PlanProgressDto.toEntity() = PlanProgressEntity(planId, day, completedAt, via)
+
+fun NoteDto.toEntity() = NoteEntity(id, kind, title, bodyMd, anchorStart, anchorEnd, created, updated, deleted)
+fun NoteDto.tagEntities() = tags.distinct().map { NoteTagEntity(id, it) }
+
+fun CustomPlanEntity.toDto() = CustomPlanDto(id, name, description, icon, json, created)
+fun CustomPlanDto.toEntity() = CustomPlanEntity(id, name, description, icon, json, created)
+fun PlanOverrideEntity.toDto() = PlanOverrideDto(planId, json, updated)
+fun PlanOverrideDto.toEntity() = PlanOverrideEntity(planId, json, updated)
+fun MilestoneEntity.toDto() = MilestoneDto(id, achievedAt, seen)
+fun MilestoneDto.toEntity() = MilestoneEntity(id, achievedAt, seen)

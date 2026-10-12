@@ -31,23 +31,31 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Notes
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.ArrowDropDown
+import androidx.compose.material.icons.outlined.Bookmark
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.Brush
+import androidx.compose.material.icons.outlined.FormatColorReset
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.NoteAdd
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalFloatingToolbar
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
@@ -75,12 +83,27 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.word.core.data.CrossRefPreview
 import app.word.core.data.ReaderSettings
 import app.word.core.designsystem.ScriptureFontFamily
 import app.word.core.designsystem.scriptureTextStyle
+import app.word.core.designsystem.container
+import app.word.core.markdown.MarkdownDoc
+import app.word.core.model.HighlightColor
+import app.word.core.model.NoteKind
 import app.word.core.model.VerseId
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import app.word.core.data.Note
 
 /**
  * The reader tab / route. [onOpenSearch] and [onOpenSettings] are top-bar actions wired by navigation.
@@ -89,6 +112,8 @@ import app.word.core.model.VerseId
 fun ReaderScreen(
     onOpenSearch: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenNote: (noteId: String) -> Unit,
+    onNewNote: (kind: NoteKind, anchorStart: Int, anchorEnd: Int) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: ReaderViewModel = hiltViewModel(),
     lexiconViewModel: LexiconViewModel = hiltViewModel(),
@@ -101,8 +126,28 @@ fun ReaderScreen(
     val listState = rememberLazyListState()
     var showPicker by remember { mutableStateOf(false) }
     var footnote by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var showColors by remember { mutableStateOf(false) }
+    var showMenu by remember { mutableStateOf(false) }
+    LaunchedEffect(state.selection.isEmpty()) { if (state.selection.isEmpty()) showColors = false }
 
     BackHandler(enabled = state.selection.isNotEmpty()) { viewModel.clearSelection() }
+
+    // Reading time only runs while the reader is resumed, the screen is on, and the user scrolls or touches.
+    var screenOn by remember { mutableStateOf(true) }
+    DisposableEffect(context) {
+        val receiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(c: Context?, i: Intent?) { screenOn = i?.action != Intent.ACTION_SCREEN_OFF }
+        }
+        val filter = android.content.IntentFilter().apply { addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON) }
+        context.registerReceiver(receiver, filter)
+        onDispose { context.unregisterReceiver(receiver) }
+    }
+    var resumed by remember { mutableStateOf(false) }
+    LifecycleResumeEffect(Unit) {
+        resumed = true
+        onPauseOrDispose { resumed = false }
+    }
+    LaunchedEffect(resumed, screenOn) { viewModel.setActive(resumed && screenOn) }
 
     LaunchedEffect(viewModel) {
         viewModel.events.collect { e ->
@@ -120,6 +165,9 @@ fun ReaderScreen(
                     }
                     context.startActivity(Intent.createChooser(send, "Share ${e.subject}"))
                 }
+                is ReaderEvent.Message -> snackbar.showSnackbar(e.text)
+                is ReaderEvent.OpenNote -> onOpenNote(e.id)
+                is ReaderEvent.NewNote -> onNewNote(e.kind, e.start, e.end)
             }
         }
     }
@@ -173,14 +221,46 @@ fun ReaderScreen(
                         Icon(Icons.Outlined.Headphones, contentDescription = "Listen to this chapter")
                     }
                     IconButton(onClick = onOpenSearch) { Icon(Icons.Outlined.Search, contentDescription = "Search") }
-                    IconButton(onClick = onOpenSettings) { Icon(Icons.Outlined.Settings, contentDescription = "Settings") }
+                    Box {
+                        IconButton(onClick = { showMenu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = "More") }
+                        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                            val chapterNotes = state.annotations.chapterNoteCount(state.currentBook, state.currentChapter)
+                            DropdownMenuItem(
+                                text = { Text("Add chapter note") },
+                                leadingIcon = { Icon(Icons.Outlined.NoteAdd, contentDescription = null) },
+                                onClick = { showMenu = false; viewModel.addChapterNote() },
+                            )
+                            if (chapterNotes > 0) {
+                                DropdownMenuItem(
+                                    text = { Text("Chapter notes ($chapterNotes)") },
+                                    leadingIcon = { Icon(Icons.AutoMirrored.Outlined.Notes, contentDescription = null) },
+                                    onClick = { showMenu = false; viewModel.openChapterNotes() },
+                                )
+                            }
+                            DropdownMenuItem(
+                                text = { Text("Settings") },
+                                leadingIcon = { Icon(Icons.Outlined.Settings, contentDescription = null) },
+                                onClick = { showMenu = false; onOpenSettings() },
+                            )
+                        }
+                    }
                 },
                 scrollBehavior = scrollBehavior,
             )
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
+        Box(
+            Modifier.fillMaxSize().padding(padding).pointerInput(Unit) {
+                // Observe every touch without consuming it, to know the reader is being used.
+                awaitPointerEventScope {
+                    while (true) {
+                        awaitPointerEvent(PointerEventPass.Initial)
+                        viewModel.onInteraction()
+                    }
+                }
+            },
+        ) {
             ReaderList(state, settings, viewModel, listState, onFootnote = { m, t -> footnote = m to t }, lexiconViewModel)
             if (state.loading && state.items.isEmpty()) {
                 LoadingIndicator(Modifier.align(Alignment.Center).size(64.dp))
@@ -191,14 +271,27 @@ fun ReaderScreen(
                 enter = slideInVertically { it } + fadeIn(),
                 exit = slideOutVertically { it } + fadeOut(),
             ) {
-                SelectionToolbar(
-                    count = state.selection.size,
-                    onCopy = viewModel::copySelection,
-                    onShare = viewModel::shareSelection,
-                    onCrossRefs = viewModel::showCrossRefs,
-                    onListen = viewModel::listenFromSelection,
-                    onClose = viewModel::clearSelection,
-                )
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (showColors) {
+                        HighlightPalette(
+                            onPick = { viewModel.highlightSelection(it); showColors = false },
+                        )
+                    }
+                    SelectionToolbar(
+                        count = state.selection.size,
+                        allBookmarked = state.selection.isNotEmpty() &&
+                            state.selection.all { it.value in state.annotations.bookmarks },
+                        highlightOpen = showColors,
+                        onHighlight = { showColors = !showColors },
+                        onNote = viewModel::noteFromSelection,
+                        onBookmark = viewModel::toggleBookmarkSelection,
+                        onCopy = viewModel::copySelection,
+                        onShare = viewModel::shareSelection,
+                        onCrossRefs = viewModel::showCrossRefs,
+                        onListen = viewModel::listenFromSelection,
+                        onClose = viewModel::clearSelection,
+                    )
+                }
             }
         }
     }
@@ -210,6 +303,13 @@ fun ReaderScreen(
             currentChapter = state.currentChapter,
             onPick = { b, c -> showPicker = false; viewModel.jumpTo(b, c) },
             onDismiss = { showPicker = false },
+        )
+    }
+    state.notePicker?.let { picker ->
+        NotePickerSheet(
+            picker,
+            onDismiss = viewModel::dismissNotePicker,
+            onPick = { id -> viewModel.dismissNotePicker(); onOpenNote(id) },
         )
     }
     footnote?.let { (marker, text) ->
@@ -257,6 +357,7 @@ private fun ReaderList(
             onFootnote = onFootnote,
             onToggleVerse = viewModel::toggleVerse,
             onLongPressVerse = viewModel::longPressVerse,
+            onNoteMark = viewModel::openNotesAt,
         )
     }
     LazyColumn(
@@ -266,7 +367,11 @@ private fun ReaderList(
     ) {
         items(state.items, key = { it.key }, contentType = { it::class }) { item ->
             when (item) {
-                is ReaderItem.ChapterHeader -> ChapterHeaderRow(item)
+                is ReaderItem.ChapterHeader -> ChapterHeaderRow(
+                    item,
+                    noteCount = state.annotations.chapterNoteCount(item.book, item.chapter),
+                    onNotes = { viewModel.openChapterNotes(item.book, item.chapter) },
+                )
                 is ReaderItem.HeadingItem -> if (settings.showHeadings) HeadingRow(item, settings)
                 is ReaderItem.Paragraph -> ParagraphText(
                     item = item,
@@ -275,6 +380,7 @@ private fun ReaderList(
                     selection = state.selection,
                     flash = state.flashVerse,
                     actions = actions,
+                    annotations = state.annotations,
                     modifier = Modifier.fillMaxWidth().padding(
                         top = when {
                             item.blankBefore -> 20.dp
@@ -290,7 +396,7 @@ private fun ReaderList(
 }
 
 @Composable
-private fun ChapterHeaderRow(item: ReaderItem.ChapterHeader) {
+private fun ChapterHeaderRow(item: ReaderItem.ChapterHeader, noteCount: Int, onNotes: () -> Unit) {
     Column(
         Modifier.fillMaxWidth().padding(top = 28.dp, bottom = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -307,6 +413,14 @@ private fun ChapterHeaderRow(item: ReaderItem.ChapterHeader) {
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.primary,
         )
+        if (noteCount > 0) {
+            AssistChip(
+                onClick = onNotes,
+                label = { Text(if (noteCount == 1) "Chapter note" else "$noteCount chapter notes") },
+                leadingIcon = { Icon(Icons.AutoMirrored.Outlined.Notes, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
         HorizontalDivider(Modifier.padding(top = 12.dp, start = 64.dp, end = 64.dp))
     }
 }
@@ -354,12 +468,18 @@ private fun HeadingRow(item: ReaderItem.HeadingItem, settings: ReaderSettings) {
 @Composable
 private fun SelectionToolbar(
     count: Int,
+    allBookmarked: Boolean,
+    highlightOpen: Boolean,
+    onHighlight: () -> Unit,
+    onNote: () -> Unit,
+    onBookmark: () -> Unit,
     onCopy: () -> Unit,
     onShare: () -> Unit,
     onCrossRefs: () -> Unit,
     onListen: () -> Unit,
     onClose: () -> Unit,
 ) {
+    var more by remember { mutableStateOf(false) }
     HorizontalFloatingToolbar(
         expanded = true,
         floatingActionButton = {
@@ -368,16 +488,108 @@ private fun SelectionToolbar(
             }
         },
         content = {
-            IconButton(onClick = onCopy) { Icon(Icons.Outlined.ContentCopy, contentDescription = "Copy") }
-            IconButton(onClick = onShare) { Icon(Icons.Outlined.Share, contentDescription = "Share") }
-            IconButton(onClick = onCrossRefs) { Icon(Icons.Outlined.Link, contentDescription = "Cross-references") }
-            IconButton(onClick = onListen) { Icon(Icons.Outlined.Headphones, contentDescription = "Listen from here (approximate)") }
-            // Phase 4 (annotations): highlight, note and bookmark are shown disabled for now.
-            IconButton(onClick = {}, enabled = false) { Icon(Icons.Outlined.Edit, contentDescription = "Highlight (coming soon)") }
-            IconButton(onClick = {}, enabled = false) { Icon(Icons.AutoMirrored.Outlined.Notes, contentDescription = "Note (coming soon)") }
-            IconButton(onClick = {}, enabled = false) { Icon(Icons.Outlined.BookmarkBorder, contentDescription = "Bookmark (coming soon)") }
+            IconButton(onClick = onHighlight) {
+                Icon(
+                    Icons.Outlined.Brush,
+                    contentDescription = "Highlight",
+                    tint = if (highlightOpen) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+                )
+            }
+            IconButton(onClick = onNote) { Icon(Icons.Outlined.NoteAdd, contentDescription = "Add note") }
+            IconButton(onClick = onBookmark) {
+                Icon(
+                    if (allBookmarked) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder,
+                    contentDescription = if (allBookmarked) "Remove bookmark" else "Bookmark",
+                )
+            }
+            Box {
+                IconButton(onClick = { more = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = "More actions") }
+                DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Copy") }, leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) },
+                        onClick = { more = false; onCopy() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Share") }, leadingIcon = { Icon(Icons.Outlined.Share, null) },
+                        onClick = { more = false; onShare() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Cross-references") }, leadingIcon = { Icon(Icons.Outlined.Link, null) },
+                        onClick = { more = false; onCrossRefs() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Listen from here (approximate)") }, leadingIcon = { Icon(Icons.Outlined.Headphones, null) },
+                        onClick = { more = false; onListen() },
+                    )
+                }
+            }
         },
     )
+}
+
+/** Colour row shown above the toolbar: clear, then the six highlight colours. */
+@Composable
+private fun HighlightPalette(onPick: (HighlightColor?) -> Unit) {
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        tonalElevation = 3.dp,
+        shadowElevation = 3.dp,
+    ) {
+        Row(
+            Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = { onPick(null) }) {
+                Icon(Icons.Outlined.FormatColorReset, contentDescription = "Clear highlight")
+            }
+            HighlightColor.entries.forEach { c ->
+                IconButton(onClick = { onPick(c) }) {
+                    Box(
+                        Modifier.size(28.dp).clip(CircleShape).background(c.container())
+                            .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outline), CircleShape),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NotePickerSheet(state: NotePickerState, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
+            Text(
+                "Notes on ${state.title}",
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+            )
+            HorizontalDivider()
+            LazyColumn {
+                items(state.notes, key = { it.id }) { n ->
+                    Column(Modifier.fillMaxWidth().clickable { onPick(n.id) }.padding(horizontal = 24.dp, vertical = 12.dp)) {
+                        Text(
+                            n.title.ifBlank { MarkdownDoc.preview(n.body, 40).ifBlank { "Untitled note" } },
+                            style = MaterialTheme.typography.titleSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        val preview = MarkdownDoc.preview(n.body, 120)
+                        if (preview.isNotBlank() && n.title.isNotBlank()) {
+                            Text(
+                                preview,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable

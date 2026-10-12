@@ -1,0 +1,141 @@
+package app.word.core.data.backup
+
+import app.word.core.data.UserRepository
+import app.word.core.database.user.HighlightEntity
+import app.word.core.model.BibleRef
+import app.word.core.model.HighlightColor
+import app.word.core.model.VerseId
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+
+class BackupTest {
+    private fun sample() = BackupFile(
+        createdAt = "2026-10-12T10:00:00Z",
+        appVersion = "0.1.0",
+        data = BackupData(
+            highlights = listOf(HighlightEntity(7, 43003016, 43003018, "yellow", 1, 2).toDto()),
+            bookmarks = listOf(BookmarkDto(1, 43003016, "Gospel \"in\" a verse \u2014 \u201Cquote\u201D", 5)),
+            notes = listOf(
+                NoteDto("n1", "verse", "Jesus wept", "line1\nline2 **bold** [[John 11#35]]", 43011035, 43011035, listOf("grief", "two words"), 10, 20),
+                NoteDto("n2", "free", "", "", null, null, emptyList(), 11, 21),
+            ),
+            sessions = listOf(SessionDto(100, 200, "READ", 1001001, 1001005, 100)),
+            chapterProgress = listOf(ChapterProgressDto(43011, readAt = 5, readCount = 2)),
+            plansSubscribed = listOf(PlanSubscribedDto("niv-90", "2026-01-01", "calendar")),
+            planProgress = listOf(PlanProgressDto("niv-90", 1, 99, "listen")),
+            settings = mapOf(
+                "reader" to mapOf(
+                    "font_size_sp" to BackupCodec.prefToDto(21.5f)!!,
+                    "show_headings" to BackupCodec.prefToDto(false)!!,
+                    "pos_book" to BackupCodec.prefToDto(43)!!,
+                    "big" to BackupCodec.prefToDto(1L shl 40)!!,
+                    "name" to BackupCodec.prefToDto("x")!!,
+                    "set" to BackupCodec.prefToDto(setOf("b", "a"))!!,
+                ),
+            ),
+        ),
+    )
+
+    @Test fun roundTripIsLossless() {
+        val original = sample()
+        val text = BackupCodec.encode(original)
+        assertTrue(text.contains("\"format\": \"word-backup\""))
+        assertEquals(original, BackupCodec.decode(text))
+        // encoding the decoded file is stable
+        assertEquals(text, BackupCodec.encode(BackupCodec.decode(text)))
+    }
+
+    @Test fun entityMappingRoundTrips() {
+        val h = HighlightEntity(0, 1, 2, "red", 3, 4)
+        assertEquals(h, h.toDto().toEntity())
+        val n = sample().data.notes[0]
+        assertEquals(n.id, n.toEntity().id)
+        assertEquals(listOf("grief", "two words"), n.tagEntities().map { it.tag })
+    }
+
+    @Test fun prefValuesRoundTrip() {
+        for (v in listOf<Any>(true, 3, 1L shl 40, 1.5f, 2.25, "text", setOf("a", "b"))) {
+            assertEquals(v, BackupCodec.dtoToPref(BackupCodec.prefToDto(v)!!))
+        }
+        assertNull(BackupCodec.dtoToPref(PrefDto("int", "not a number")))
+        assertNull(BackupCodec.dtoToPref(PrefDto("mystery", "1")))
+        assertNull(BackupCodec.prefToDto(listOf(1)))
+    }
+
+    @Test fun rejectsForeignAndFutureFiles() {
+        fun fails(text: String, part: String) = try {
+            BackupCodec.decode(text); fail("expected failure for $text")
+        } catch (e: BackupException) {
+            assertTrue(e.message, e.message!!.contains(part))
+        }
+        fails("not json", "not valid JSON")
+        fails("{\"version\": 1}", "not a Word backup")
+        fails("{\"format\":\"word-backup\",\"version\":99,\"createdAt\":\"x\",\"data\":{}}", "newer version")
+        fails("{\"format\":\"word-backup\",\"version\":1,\"createdAt\":\"x\",\"data\":{\"notes\":[{\"id\":1}]}}", "damaged")
+    }
+
+    @Test fun unknownFieldsAreIgnoredAndMissingListsDefault() {
+        val f = BackupCodec.decode("{\"format\":\"word-backup\",\"version\":1,\"createdAt\":\"x\",\"future\":1,\"data\":{}}")
+        assertTrue(f.data.notes.isEmpty())
+    }
+
+    private val web = """
+        {"version":"1.0","exportDate":"2025-01-01T00:00:00Z","appVersion":"WordWideWeb","data":{
+          "settings":{"theme":"dark"},
+          "highlights":{
+            "John 3.md.json":{"v-16":"hl-yellow","v-17":"hl-yellow","v-18":"hl-blue","v-16-w-2":"hl-red"},
+            "1 John 2.md.json":{"v-1":"hl-purple"},
+            "Nowhere 1.md.json":{"v-1":"hl-green"}
+          },
+          "notes":{"John 3":"Born again","Psalms 23":"   ","Bogus 9":"x"}
+        }}
+    """.trimIndent()
+
+    private fun resolve(s: String): BibleRef? = when (s) {
+        "John 3" -> BibleRef(43, 3)
+        "1 John 2" -> BibleRef(62, 2)
+        "Psalms 23" -> BibleRef(19, 23)
+        else -> null
+    }
+
+    @Test fun webBackupIsDetectedAndParsed() {
+        assertTrue(BackupCodec.looksLikeWebBackup(web))
+        assertTrue(!BackupCodec.looksLikeWebBackup(BackupCodec.encode(sample())))
+        val p = WebBackup.parse(web, ::resolve)
+        assertEquals(
+            listOf(
+                VerseId.of(43, 3, 16) to HighlightColor.YELLOW,
+                VerseId.of(43, 3, 17) to HighlightColor.YELLOW,
+                VerseId.of(43, 3, 18) to HighlightColor.BLUE,
+                VerseId.of(62, 2, 1) to HighlightColor.PURPLE,
+            ),
+            p.highlights.map { it.verse to it.color },
+        )
+        assertEquals(1, p.skippedWordHighlights)
+        assertEquals(2, p.unresolved) // Nowhere 1 (highlights) and Bogus 9 (notes)
+        val note = p.notes.single()
+        assertEquals("Born again", note.text)
+        assertEquals(43 to 3, note.book to note.chapter)
+        // stable ids: importing twice yields the same id
+        assertEquals(note.id, WebBackup.parse(web, ::resolve).notes.single().id)
+        assertNotNull(HighlightColor.fromId("PURPLE"))
+        assertEquals(HighlightColor.RED, WebBackup.mapColor("hl-red"))
+        assertEquals(HighlightColor.YELLOW, WebBackup.mapColor("hl-unknown"))
+    }
+
+    @Test fun verseRuns() {
+        fun ids(vararg v: Int) = v.map { VerseId(it) }
+        assertEquals(listOf(5..7, 9..9), UserRepository.runs(ids(9, 5, 6, 7, 6)))
+        assertEquals(emptyList<IntRange>(), UserRepository.runs(emptyList()))
+        // chapter boundary breaks the run
+        assertEquals(2, UserRepository.runs(ids(43003036, 43004001)).size)
+    }
+
+    @Test fun likeEscaping() {
+        assertEquals("100\\%\\_\\\\", UserRepository.escapeLike("100%_\\"))
+    }
+}

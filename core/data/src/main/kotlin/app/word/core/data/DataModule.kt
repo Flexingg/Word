@@ -19,6 +19,8 @@ import javax.inject.Singleton
 
 @Qualifier @Retention(AnnotationRetention.BINARY) annotation class ReaderStore
 @Qualifier @Retention(AnnotationRetention.BINARY) annotation class AudioStore
+@Qualifier @Retention(AnnotationRetention.BINARY) annotation class VaultStore
+@Qualifier @Retention(AnnotationRetention.BINARY) annotation class HabitStore
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -34,10 +36,22 @@ object DataModule {
         PreferenceDataStoreFactory.create(scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)) {
             context.preferencesDataStoreFile("audio")
         }
+
+    @Provides @Singleton @HabitStore
+    fun habitStore(@ApplicationContext context: Context): DataStore<Preferences> =
+        PreferenceDataStoreFactory.create(scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)) {
+            context.preferencesDataStoreFile("habit")
+        }
+
+    @Provides @Singleton @VaultStore
+    fun vaultStore(@ApplicationContext context: Context): DataStore<Preferences> =
+        PreferenceDataStoreFactory.create(scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)) {
+            context.preferencesDataStoreFile("vault")
+        }
 }
 
 @Module
 @InstallIn(SingletonComponent::class)
 abstract class DataBindings {
-    @Binds abstract fun listeningEventSink(impl: ProgressListeningEventSink): ListeningEventSink
+    @Binds abstract fun listeningEventSink(impl: HabitListeningEventSink): ListeningEventSink
 }

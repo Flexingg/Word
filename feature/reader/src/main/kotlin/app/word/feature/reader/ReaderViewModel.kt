@@ -5,16 +5,23 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.word.core.data.BibleRepository
 import app.word.core.data.CrossRefPreview
+import app.word.core.data.HabitRepository
 import app.word.core.data.ReaderPosition
 import app.word.core.data.ReaderPositionRepository
 import app.word.core.data.ReaderSettings
+import app.word.core.data.Note
 import app.word.core.data.ReaderSettingsRepository
+import app.word.core.data.UserRepository
 import app.word.core.media.ApproxVerseOffset
 import app.word.core.media.AudioCatalog
 import app.word.core.media.PlaybackController
 import app.word.core.model.Book
 import app.word.core.model.ChapterRef
+import app.word.core.model.HighlightColor
+import app.word.core.model.NoteKind
+import app.word.core.model.chapterAnchor
 import app.word.core.model.VerseId
+import app.word.core.model.habit.ReadingTracker
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -26,6 +33,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
@@ -51,14 +59,24 @@ data class ReaderUiState(
     val currentBook: Int = 1,
     val currentChapter: Int = 1,
     val crossRefs: CrossRefState? = null,
+    val annotations: Annotations = Annotations.EMPTY,
+    /** Notes to choose from when several are anchored at the tapped place. */
+    val notePicker: NotePickerState? = null,
     val error: String? = null,
 )
+
+data class NotePickerState(val title: String, val notes: List<Note>)
 
 data class CrossRefState(val label: String, val loading: Boolean, val refs: List<CrossRefPreview>)
 
 sealed interface ReaderEvent {
     data class Copy(val text: String) : ReaderEvent
     data class Share(val text: String, val subject: String) : ReaderEvent
+    data class Message(val text: String) : ReaderEvent
+    data class OpenNote(val id: String) : ReaderEvent
+
+    /** Start a new note of [kind] anchored at [start]..[end] (VerseId values). */
+    data class NewNote(val kind: NoteKind, val start: Int, val end: Int) : ReaderEvent
 }
 
 @OptIn(FlowPreview::class)
@@ -69,6 +87,8 @@ class ReaderViewModel @Inject constructor(
     settingsRepo: ReaderSettingsRepository,
     private val playback: PlaybackController,
     private val audioCatalog: AudioCatalog,
+    private val users: UserRepository,
+    private val habit: HabitRepository,
     private val handle: SavedStateHandle,
 ) : ViewModel() {
 
@@ -106,8 +126,80 @@ class ReaderViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
+            combine(users.highlights, users.bookmarks, users.anchors) { h, b, a ->
+                Annotations(h, b.map { it.verseId }.toSet(), a)
+            }.collect { ann -> _state.update { it.copy(annotations = ann) } }
+        }
+        viewModelScope.launch {
             savePosition.debounce(400).collect { positions.save(it) }
         }
+        viewModelScope.launch { readingLoop() }
+    }
+
+    // ----- reading time and "chapter read" (the habit engine) ----------------------------------------------------
+
+    private val metas = java.util.concurrent.ConcurrentHashMap<ChapterRef, ReadingTracker.ChapterMeta>()
+    private val tracker = ReadingTracker()
+
+    /** The reader is on screen, the app is in the foreground and the screen is on. */
+    @Volatile private var active = false
+    @Volatile private var lastInteractionMs = 0L
+
+    /** First..last visible list indices, updated by [onScrolled]. */
+    @Volatile private var visibleRange = IntRange.EMPTY
+
+    /** Set from the screen's lifecycle (resumed and screen on). Pausing saves the session so far. */
+    fun setActive(isActive: Boolean) {
+        if (isActive) lastInteractionMs = System.currentTimeMillis() else if (active) flushSession()
+        active = isActive
+    }
+
+    /** Any touch or scroll; reading time pauses after [IDLE_MS] without one. */
+    fun onInteraction() {
+        lastInteractionMs = System.currentTimeMillis()
+    }
+
+    private fun flushSession() {
+        tracker.current()?.let { habit.saveReadingSession(it.startMs, it.endMs, it.seconds, it.verseStart, it.verseEnd) }
+    }
+
+    private suspend fun readingLoop() {
+        while (true) {
+            delay(1_000)
+            val now = System.currentTimeMillis()
+            if (!active || now - lastInteractionMs > IDLE_MS) continue
+            val visible = visibleSpans()
+            if (visible.isEmpty()) continue
+            val update = tracker.tick(now, visible) { metas[it] }
+            update.closed?.let { habit.saveReadingSession(it.startMs, it.endMs, it.seconds, it.verseStart, it.verseEnd) }
+            update.session?.let { snap ->
+                // Save the first time at 5 s, then every 15 s of reading.
+                if (snap.seconds == 5 || (snap.seconds > 0 && snap.seconds % 15 == 0)) {
+                    habit.saveReadingSession(snap.startMs, snap.endMs, snap.seconds, snap.verseStart, snap.verseEnd)
+                }
+            }
+            update.newlyRead.forEach { habit.chapterRead(it) }
+        }
+    }
+
+    private fun visibleSpans(): List<ReadingTracker.Visible> {
+        val items = _state.value.items
+        val range = visibleRange
+        if (items.isEmpty() || range.isEmpty()) return emptyList()
+        val perChapter = LinkedHashMap<ChapterRef, IntArray>()
+        for (i in range.first.coerceAtLeast(0)..range.last.coerceAtMost(items.lastIndex)) {
+            val p = items[i] as? ReaderItem.Paragraph ?: continue
+            for (v in p.verses) {
+                val a = perChapter.getOrPut(ChapterRef(v.book, v.chapter)) { intArrayOf(Int.MAX_VALUE, 0) }
+                a[0] = minOf(a[0], v.verse); a[1] = maxOf(a[1], v.verse)
+            }
+        }
+        return perChapter.map { (ref, a) -> ReadingTracker.Visible(ref.book, ref.chapter, a[0], a[1]) }
+    }
+
+    override fun onCleared() {
+        flushSession()
+        super.onCleared()
     }
 
     /** Navigates to a passage (picker, search result, occurrence, cross reference). */
@@ -158,6 +250,10 @@ class ReaderViewModel @Inject constructor(
 
     private suspend fun load(book: Int, chapter: Int): Loaded? = withContext(Dispatchers.Default) {
         val ch = bible.chapter(book, chapter) ?: return@withContext null
+        metas[ChapterRef(book, chapter)] = ReadingTracker.ChapterMeta(
+            verseCount = ch.verses.size,
+            wordCount = ch.verses.sumOf { v -> v.text.split(' ', '\n').count { it.isNotBlank() } },
+        )
         Loaded(book, chapter, ReaderBlocks.build(ch))
     }
 
@@ -184,6 +280,8 @@ class ReaderViewModel @Inject constructor(
     fun onScrolled(firstIndex: Int, firstOffset: Int, lastIndex: Int) {
         val items = _state.value.items
         if (items.isEmpty()) return
+        visibleRange = firstIndex..lastIndex
+        lastInteractionMs = System.currentTimeMillis()
         val first = items.getOrNull(firstIndex) ?: return
         val book = _state.value.books.firstOrNull { it.id == first.book }
         if (book != null && (first.book != _state.value.currentBook || first.chapter != _state.value.currentChapter)) {
@@ -293,6 +391,68 @@ class ReaderViewModel @Inject constructor(
         _state.update { it.copy(crossRefs = null) }
     }
 
+    // ----- annotations --------------------------------------------------------------------------------------
+
+    /** Applies a highlight colour to the selected verses; null clears. */
+    fun highlightSelection(color: HighlightColor?) {
+        val sel = _state.value.selection
+        if (sel.isEmpty()) return
+        viewModelScope.launch {
+            users.setHighlight(sel, color)
+            clearSelection()
+        }
+    }
+
+    fun toggleBookmarkSelection() {
+        val sel = _state.value.selection
+        if (sel.isEmpty()) return
+        viewModelScope.launch {
+            val added = users.toggleBookmarks(sel)
+            _events.send(ReaderEvent.Message(if (added) "Bookmarked" else "Bookmark removed"))
+            clearSelection()
+        }
+    }
+
+    /** New note anchored to the selected verses (first to last). */
+    fun noteFromSelection() {
+        val sel = _state.value.selection
+        if (sel.isEmpty()) return
+        val start = sel.minOf { it.value }
+        val end = sel.maxOf { it.value }
+        viewModelScope.launch {
+            _events.send(ReaderEvent.NewNote(NoteKind.VERSE, start, end))
+            clearSelection()
+        }
+    }
+
+    fun addChapterNote() {
+        val s = _state.value
+        val anchor = chapterAnchor(s.currentBook, s.currentChapter).value
+        viewModelScope.launch { _events.send(ReaderEvent.NewNote(NoteKind.CHAPTER, anchor, anchor)) }
+    }
+
+    /** Opens the note(s) anchored at [verse]: straight to the editor for one, a chooser for several. */
+    fun openNotesAt(verse: VerseId) {
+        viewModelScope.launch { showNotes(users.notesCovering(verse), bible.label(verse)) }
+    }
+
+    fun openChapterNotes(book: Int = _state.value.currentBook, chapter: Int = _state.value.currentChapter) {
+        viewModelScope.launch {
+            val title = (bible.book(book)?.name ?: "") + " $chapter"
+            showNotes(users.chapterNotes(book, chapter), title)
+        }
+    }
+
+    private suspend fun showNotes(notes: List<Note>, title: String) {
+        when (notes.size) {
+            0 -> {}
+            1 -> _events.send(ReaderEvent.OpenNote(notes[0].id))
+            else -> _state.update { it.copy(notePicker = NotePickerState(title, notes)) }
+        }
+    }
+
+    fun dismissNotePicker() = _state.update { it.copy(notePicker = null) }
+
     // ----- audio -------------------------------------------------------------------------------------------
 
     /** Plays the chapter shown in the title (the Listen action in the top bar). */
@@ -325,5 +485,6 @@ class ReaderViewModel @Inject constructor(
     private companion object {
         const val MAX_LOADED = 12
         const val KEEP = 5
+        const val IDLE_MS = 90_000L
     }
 }

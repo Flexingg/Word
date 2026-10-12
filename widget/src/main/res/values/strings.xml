@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_verse_label">Verse of the day</string>
+    <string name="widget_streak_label">Streak and goal</string>
+    <string name="widget_continue_label">Continue</string>
+    <string name="widget_verse_description">A verse to carry with you today.</string>
+    <string name="widget_streak_description">Your streak and today\'s goal, at a glance.</string>
+    <string name="widget_continue_description">Pick up where you left off, reading or listening.</string>
+</resources>
