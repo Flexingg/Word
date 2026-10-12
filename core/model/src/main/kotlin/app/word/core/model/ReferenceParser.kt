@@ -1,0 +1,94 @@
+package app.word.core.model
+
+/** A parsed scripture reference. [verseStart]/[verseEnd] are null for whole-chapter references. */
+data class BibleRef(
+    val book: Int,
+    val chapter: Int,
+    val verseStart: Int? = null,
+    val verseEnd: Int? = null,
+) {
+    /** First verse id of the reference (verse 1 when whole chapter). */
+    val startId: VerseId get() = VerseId.of(book, chapter, verseStart ?: 1)
+}
+
+/**
+ * Parses references such as "John 3:16", "jn 3:16-18", "1 Cor 13", "1co13:4", "Ps 23", "rom 8 28",
+ * "Song of Songs 2:1". Pure Kotlin: the caller supplies the alias map (book alias -> book id, see
+ * [normalizeAlias]) taken from `books.aliases`.
+ */
+class ReferenceParser(aliasToBook: Map<String, Int>) {
+
+    private val aliases: Map<String, Int> = aliasToBook.entries
+        .associate { normalizeAlias(it.key) to it.value }
+
+    private val sortedAliases: List<Pair<String, Int>> = aliases.toList()
+
+    /** Parses [input]; returns null when it is not a reference. A bare book name means chapter 1. */
+    fun parse(input: String): BibleRef? {
+        val s = input.trim().lowercase()
+            .replace('–', '-').replace('—', '-')
+            .replace(Regex("\\s+"), " ")
+        if (s.isEmpty()) return null
+        val m = PATTERN.matchEntire(s) ?: return null
+        val bookPart = m.groupValues[1]
+        val chapter = m.groupValues[2].toIntOrNull()
+        val v1 = m.groupValues[3].toIntOrNull()
+        val v2 = m.groupValues[4].toIntOrNull()
+
+        val key = normalizeBookPart(bookPart)
+        val book = aliases[key] ?: if (chapter != null) uniquePrefix(key) else null
+        if (book == null) return null
+        if (chapter == null) return BibleRef(book, 1)
+        if (chapter == 0) return null
+        if (v1 == null) return BibleRef(book, chapter)
+        if (v1 == 0) return null
+        val end = v2?.takeIf { it > v1 }
+        return BibleRef(book, chapter, v1, end)
+    }
+
+    private fun uniquePrefix(key: String): Int? {
+        if (key.length < 3) return null
+        val ids = sortedAliases.filter { it.first.startsWith(key) }.map { it.second }.distinct()
+        return ids.singleOrNull()
+    }
+
+    private fun normalizeBookPart(part: String): String {
+        val words = part.trim().split(' ').filter { it.isNotEmpty() }.toMutableList()
+        if (words.size > 1) {
+            ORDINALS[words[0].trimEnd('.')]?.let { words[0] = it.toString() }
+        } else if (words.size == 1) {
+            // "iijohn", "1john" style handled by alias map; also "ijohn"
+            val w = words[0]
+            for ((roman, n) in listOf("iii" to 3, "ii" to 2, "i" to 1)) {
+                if (w.length > roman.length + 2 && w.startsWith(roman) && normalizeAlias(w) !in aliases) {
+                    val cand = n.toString() + w.substring(roman.length)
+                    if (cand in aliases) return cand
+                }
+            }
+        }
+        return normalizeAlias(words.joinToString(""))
+    }
+
+    companion object {
+        /** Lowercases and strips spaces and dots so that "1 Cor.", "1cor" and "1Cor" collide. */
+        fun normalizeAlias(s: String): String =
+            s.lowercase().filter { !it.isWhitespace() && it != '.' }
+
+        private val ORDINALS = mapOf(
+            "i" to 1, "ii" to 2, "iii" to 3, "1st" to 1, "2nd" to 2, "3rd" to 3,
+            "first" to 1, "second" to 2, "third" to 3,
+        )
+
+        // book part (optional leading digit/roman, words), chapter, verse, verse end
+        private val PATTERN = Regex(
+            "^((?:[1-3]\\s?)?[a-z][a-z.]*(?:\\s[a-z.]+)*)\\.?\\s*(?:(\\d{1,3})(?:\\s*[:.]\\s*|\\s+)?(\\d{1,3})?(?:\\s*-\\s*(\\d{1,3}))?)?$",
+        )
+
+        /** Builds the alias map from a list of books. */
+        fun aliasMap(books: List<Book>): Map<String, Int> = buildMap {
+            for (b in books) {
+                for (a in b.aliases + b.name + b.abbrev + b.osis) put(normalizeAlias(a), b.id)
+            }
+        }
+    }
+}
