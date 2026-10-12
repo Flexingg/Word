@@ -19,8 +19,15 @@ Memory-friendly settings live in `gradle.properties`.
 
 ## Modules
 
-`app`, `core:{designsystem,model,database,data}`, `feature:{today,reader,audio,notes,plans,search,settings}`.
+`app`, `core:{designsystem,model,database,data,media}`, `feature:{today,reader,audio,notes,plans,search,settings}`.
 
 ## Licenses
 
 Scripture font: Source Serif 4 (SIL OFL 1.1), see `core/designsystem/FONT-LICENSE-SourceSerif4.md`.
+
+## Audio
+
+Chapter audio streams from the R2 bucket configured in `core/media/build.gradle.kts` (`AUDIO_BASE_URL`,
+`AUDIO_PREFERRED_EXT`; both overridable in Settings > Listening > Advanced). `.opus` is preferred with an
+automatic fallback to `.mp3`. `audio-opus/manifest.json` (gitignored) is bundled as an asset when present;
+without it the app uses an empty manifest (no durations or sizes).

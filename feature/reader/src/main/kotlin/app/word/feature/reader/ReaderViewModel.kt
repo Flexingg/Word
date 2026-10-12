@@ -9,7 +9,11 @@ import app.word.core.data.ReaderPosition
 import app.word.core.data.ReaderPositionRepository
 import app.word.core.data.ReaderSettings
 import app.word.core.data.ReaderSettingsRepository
+import app.word.core.media.ApproxVerseOffset
+import app.word.core.media.AudioCatalog
+import app.word.core.media.PlaybackController
 import app.word.core.model.Book
+import app.word.core.model.ChapterRef
 import app.word.core.model.VerseId
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
@@ -63,6 +67,8 @@ class ReaderViewModel @Inject constructor(
     private val bible: BibleRepository,
     private val positions: ReaderPositionRepository,
     settingsRepo: ReaderSettingsRepository,
+    private val playback: PlaybackController,
+    private val audioCatalog: AudioCatalog,
     private val handle: SavedStateHandle,
 ) : ViewModel() {
 
@@ -285,6 +291,35 @@ class ReaderViewModel @Inject constructor(
     fun dismissCrossRefs() {
         crossRefJob?.cancel()
         _state.update { it.copy(crossRefs = null) }
+    }
+
+    // ----- audio -------------------------------------------------------------------------------------------
+
+    /** Plays the chapter shown in the title (the Listen action in the top bar). */
+    fun listenToCurrentChapter() {
+        val s = _state.value
+        playback.playChapter(ChapterRef(s.currentBook, s.currentChapter))
+    }
+
+    /**
+     * "Listen from here": starts the first selected verse's chapter at an estimated offset.
+     * APPROXIMATE: proportional by character count within the chapter, not true verse timing
+     * (exact timings arrive with forced alignment in Phase 8).
+     */
+    fun listenFromSelection() {
+        val verse = _state.value.selection.minByOrNull { it.value } ?: return
+        viewModelScope.launch {
+            val ref = ChapterRef(verse.book, verse.chapter)
+            val chapter = bible.chapter(verse.book, verse.chapter)
+            audioCatalog.ensureLoaded()
+            val durationMs = audioCatalog.entry(ref)?.durationMs ?: 0L
+            val offset = if (chapter == null) 0L else {
+                val index = chapter.verses.indexOfFirst { it.number == verse.verse }.coerceAtLeast(0)
+                ApproxVerseOffset.offsetMs(chapter.verses.map { it.text }, index, durationMs)
+            }
+            playback.playChapter(ref, offset)
+            clearSelection()
+        }
     }
 
     private companion object {
