@@ -15,6 +15,7 @@ android {
 }
 
 dependencies {
+    api(project(":core:model"))
     val bom = platform(libs.androidx.compose.bom)
     api(bom)
     api(libs.androidx.compose.ui)

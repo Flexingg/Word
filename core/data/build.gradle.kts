@@ -65,11 +65,15 @@ androidComponents {
 dependencies {
     api(libs.kotlinx.coroutines.android)
     api(project(":core:model"))
+    api(project(":core:markdown"))
     api(project(":core:database"))
     api(libs.androidx.datastore.preferences)
+    implementation(libs.androidx.work.runtime)
+    implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
 
     testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
 }

@@ -8,12 +8,17 @@ import app.word.core.data.CrossRefPreview
 import app.word.core.data.ReaderPosition
 import app.word.core.data.ReaderPositionRepository
 import app.word.core.data.ReaderSettings
+import app.word.core.data.Note
 import app.word.core.data.ReaderSettingsRepository
+import app.word.core.data.UserRepository
 import app.word.core.media.ApproxVerseOffset
 import app.word.core.media.AudioCatalog
 import app.word.core.media.PlaybackController
 import app.word.core.model.Book
 import app.word.core.model.ChapterRef
+import app.word.core.model.HighlightColor
+import app.word.core.model.NoteKind
+import app.word.core.model.chapterAnchor
 import app.word.core.model.VerseId
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
@@ -26,6 +31,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
@@ -51,14 +57,24 @@ data class ReaderUiState(
     val currentBook: Int = 1,
     val currentChapter: Int = 1,
     val crossRefs: CrossRefState? = null,
+    val annotations: Annotations = Annotations.EMPTY,
+    /** Notes to choose from when several are anchored at the tapped place. */
+    val notePicker: NotePickerState? = null,
     val error: String? = null,
 )
+
+data class NotePickerState(val title: String, val notes: List<Note>)
 
 data class CrossRefState(val label: String, val loading: Boolean, val refs: List<CrossRefPreview>)
 
 sealed interface ReaderEvent {
     data class Copy(val text: String) : ReaderEvent
     data class Share(val text: String, val subject: String) : ReaderEvent
+    data class Message(val text: String) : ReaderEvent
+    data class OpenNote(val id: String) : ReaderEvent
+
+    /** Start a new note of [kind] anchored at [start]..[end] (VerseId values). */
+    data class NewNote(val kind: NoteKind, val start: Int, val end: Int) : ReaderEvent
 }
 
 @OptIn(FlowPreview::class)
@@ -69,6 +85,7 @@ class ReaderViewModel @Inject constructor(
     settingsRepo: ReaderSettingsRepository,
     private val playback: PlaybackController,
     private val audioCatalog: AudioCatalog,
+    private val users: UserRepository,
     private val handle: SavedStateHandle,
 ) : ViewModel() {
 
@@ -104,6 +121,11 @@ class ReaderViewModel @Inject constructor(
                 val p = positions.current()
                 open(p.book, p.chapter, p.verse, restoreOffset = p.scrollOffset, exactItem = true)
             }
+        }
+        viewModelScope.launch {
+            combine(users.highlights, users.bookmarks, users.anchors) { h, b, a ->
+                Annotations(h, b.map { it.verseId }.toSet(), a)
+            }.collect { ann -> _state.update { it.copy(annotations = ann) } }
         }
         viewModelScope.launch {
             savePosition.debounce(400).collect { positions.save(it) }
@@ -292,6 +314,68 @@ class ReaderViewModel @Inject constructor(
         crossRefJob?.cancel()
         _state.update { it.copy(crossRefs = null) }
     }
+
+    // ----- annotations --------------------------------------------------------------------------------------
+
+    /** Applies a highlight colour to the selected verses; null clears. */
+    fun highlightSelection(color: HighlightColor?) {
+        val sel = _state.value.selection
+        if (sel.isEmpty()) return
+        viewModelScope.launch {
+            users.setHighlight(sel, color)
+            clearSelection()
+        }
+    }
+
+    fun toggleBookmarkSelection() {
+        val sel = _state.value.selection
+        if (sel.isEmpty()) return
+        viewModelScope.launch {
+            val added = users.toggleBookmarks(sel)
+            _events.send(ReaderEvent.Message(if (added) "Bookmarked" else "Bookmark removed"))
+            clearSelection()
+        }
+    }
+
+    /** New note anchored to the selected verses (first to last). */
+    fun noteFromSelection() {
+        val sel = _state.value.selection
+        if (sel.isEmpty()) return
+        val start = sel.minOf { it.value }
+        val end = sel.maxOf { it.value }
+        viewModelScope.launch {
+            _events.send(ReaderEvent.NewNote(NoteKind.VERSE, start, end))
+            clearSelection()
+        }
+    }
+
+    fun addChapterNote() {
+        val s = _state.value
+        val anchor = chapterAnchor(s.currentBook, s.currentChapter).value
+        viewModelScope.launch { _events.send(ReaderEvent.NewNote(NoteKind.CHAPTER, anchor, anchor)) }
+    }
+
+    /** Opens the note(s) anchored at [verse]: straight to the editor for one, a chooser for several. */
+    fun openNotesAt(verse: VerseId) {
+        viewModelScope.launch { showNotes(users.notesCovering(verse), bible.label(verse)) }
+    }
+
+    fun openChapterNotes(book: Int = _state.value.currentBook, chapter: Int = _state.value.currentChapter) {
+        viewModelScope.launch {
+            val title = (bible.book(book)?.name ?: "") + " $chapter"
+            showNotes(users.chapterNotes(book, chapter), title)
+        }
+    }
+
+    private suspend fun showNotes(notes: List<Note>, title: String) {
+        when (notes.size) {
+            0 -> {}
+            1 -> _events.send(ReaderEvent.OpenNote(notes[0].id))
+            else -> _state.update { it.copy(notePicker = NotePickerState(title, notes)) }
+        }
+    }
+
+    fun dismissNotePicker() = _state.update { it.copy(notePicker = null) }
 
     // ----- audio -------------------------------------------------------------------------------------------
 
