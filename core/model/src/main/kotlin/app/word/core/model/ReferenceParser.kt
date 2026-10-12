@@ -46,6 +46,74 @@ class ReferenceParser(aliasToBook: Map<String, Int>) {
         return BibleRef(book, chapter, v1, end)
     }
 
+    /**
+     * Parses the target of a wikilink such as `John 3#16`, `John 3#16-18` or `John 3` (our export format).
+     * Returns null if it is not a scripture reference.
+     */
+    fun parseWikilink(target: String): BibleRef? {
+        val t = target.trim()
+        val hash = t.indexOf('#')
+        if (hash < 0) return parse(t)?.takeIf { it.verseStart == null && ENDS_WITH_DIGIT.containsMatchIn(t) }
+        val headText = t.substring(0, hash).trim()
+        if (!ENDS_WITH_DIGIT.containsMatchIn(headText)) return null
+        val head = parse(headText) ?: return null
+        if (head.verseStart != null) return null
+        val m = VERSE_FRAGMENT.matchEntire(t.substring(hash + 1).trim()) ?: return null
+        val v1 = m.groupValues[1].toInt()
+        val v2 = m.groupValues[2].toIntOrNull()?.takeIf { it > v1 }
+        return if (v1 == 0) null else BibleRef(head.book, head.chapter, v1, v2)
+    }
+
+    /**
+     * Finds scripture references inside free text, e.g. "see John 3:16, Jn 3:16-18 and 1 Cor 13".
+     * A reference is a book name or alias (matched exactly, longest first, so "in 3" is not Isaiah) directly
+     * followed by `chapter`, `chapter:verse` or `chapter:verse-verse`. The range covers the whole match.
+     */
+    fun findReferences(text: String): List<Pair<IntRange, BibleRef>> {
+        val out = ArrayList<Pair<IntRange, BibleRef>>()
+        var searchFrom = 0
+        for (m in NUMBERS.findAll(text)) {
+            val numStart = m.range.first
+            if (numStart < searchFrom) continue
+            val book = bookBefore(text, numStart, searchFrom) ?: continue
+            val chapter = m.groupValues[1].toInt()
+            if (chapter == 0) continue
+            val v1 = m.groupValues[2].toIntOrNull()
+            if (v1 == 0) continue
+            val v2 = m.groupValues[3].toIntOrNull()?.takeIf { v1 != null && it > v1 }
+            out += (book.first..m.range.last) to BibleRef(book.second, chapter, v1, v2)
+            searchFrom = m.range.last + 1
+        }
+        return out
+    }
+
+    /** Longest run of up to 5 words ending right before [numStart] that is a known book name. */
+    private fun bookBefore(text: String, numStart: Int, lowerBound: Int): Pair<Int, Int>? {
+        var end = numStart
+        while (end > lowerBound && text[end - 1] == ' ') end--
+        if (end <= lowerBound) return null
+        // collect word starts walking backwards
+        val starts = ArrayList<Int>()
+        var i = end
+        while (i > lowerBound && starts.size < 5) {
+            var s = i
+            while (s > lowerBound && !text[s - 1].isWhitespace()) s--
+            starts += s
+            i = s
+            while (i > lowerBound && text[i - 1].isWhitespace()) i--
+        }
+        for (s0 in starts.asReversed()) { // longest candidate first
+            var s = s0
+            while (s < end && !text[s].isLetterOrDigit()) s++
+            val cand = text.substring(s, end).trimEnd()
+            if (cand.length < 2 || !cand.first().let { it.isLetter() || it.isDigit() }) continue
+            if (cand.none { it.isLetter() }) continue
+            val key = normalizeBookPart(cand.lowercase().replace(Regex("\\s+"), " "))
+            aliases[key]?.let { return s to it }
+        }
+        return null
+    }
+
     private fun uniquePrefix(key: String): Int? {
         if (key.length < 3) return null
         val ids = sortedAliases.filter { it.first.startsWith(key) }.map { it.second }.distinct()
@@ -78,6 +146,10 @@ class ReferenceParser(aliasToBook: Map<String, Int>) {
             "i" to 1, "ii" to 2, "iii" to 3, "1st" to 1, "2nd" to 2, "3rd" to 3,
             "first" to 1, "second" to 2, "third" to 3,
         )
+
+        private val NUMBERS = Regex("(?<![\\d:])(\\d{1,3})(?:\\s*:\\s*(\\d{1,3})(?:\\s*[-\u2013\u2014]\\s*(\\d{1,3}))?)?(?![\\d])")
+        private val VERSE_FRAGMENT = Regex("^(\\d{1,3})(?:\\s*[-\u2013]\\s*(\\d{1,3}))?$")
+        private val ENDS_WITH_DIGIT = Regex("\\d$")
 
         // book part (optional leading digit/roman, words), chapter, verse, verse end
         private val PATTERN = Regex(
