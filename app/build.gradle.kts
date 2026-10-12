@@ -14,11 +14,25 @@ android {
         applicationId = "app.word.bible"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        // CI passes WORD_VERSION_CODE / WORD_VERSION_NAME; local builds use the defaults.
+        versionCode = providers.environmentVariable("WORD_VERSION_CODE").orNull?.toInt() ?: 1
+        versionName = providers.environmentVariable("WORD_VERSION_NAME").orNull ?: "0.1.0"
+    }
+    // Release signing comes from the environment (CI secrets, or ~/.config/word-release/ locally).
+    val keystoreFile = providers.environmentVariable("WORD_KEYSTORE_FILE").orNull
+    signingConfigs {
+        if (keystoreFile != null) {
+            create("release") {
+                storeFile = file(keystoreFile)
+                storePassword = providers.environmentVariable("WORD_KEYSTORE_PASSWORD").get()
+                keyAlias = providers.environmentVariable("WORD_KEY_ALIAS").get()
+                keyPassword = providers.environmentVariable("WORD_KEY_PASSWORD").get()
+            }
+        }
     }
     buildTypes {
         release {
+            if (keystoreFile != null) signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
