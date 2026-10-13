@@ -115,6 +115,8 @@ import app.word.core.model.VerseId
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -655,7 +657,7 @@ private fun HighlightPalette(onPick: (HighlightColor?) -> Unit) {
                 Icon(Icons.Outlined.FormatColorReset, contentDescription = "Clear highlight")
             }
             HighlightColor.entries.forEach { c ->
-                IconButton(onClick = { onPick(c) }) {
+                IconButton(onClick = { onPick(c) }, modifier = Modifier.semantics { contentDescription = "${c.label} highlight" }) {
                     Box(
                         Modifier.size(28.dp).clip(CircleShape).background(c.container())
                             .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outline), CircleShape),

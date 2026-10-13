@@ -2,6 +2,7 @@ package app.word.feature.progress
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -129,7 +130,8 @@ fun BookCoverageRow(
                 modifier = Modifier.weight(1f),
             )
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        // Each 32 dp cell sits in a 48 dp touch target, so no extra spacing is needed.
+        FlowRow {
             coverage.cells.forEachIndexed { i, state ->
                 val chapter = i + 1
                 CoverageCell(
@@ -138,7 +140,8 @@ fun BookCoverageRow(
                     number = chapter,
                     modifier = Modifier
                         .semantics { contentDescription = "$name $chapter, ${stateWord(state)}" }
-                        .clickable(role = Role.Button) { onChapter(coverage.book.id, chapter) },
+                        .clickable(role = Role.Button) { onChapter(coverage.book.id, chapter) }
+                        .minimumInteractiveComponentSize(),
                 )
             }
         }
