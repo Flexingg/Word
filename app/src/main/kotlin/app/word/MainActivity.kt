@@ -1,6 +1,8 @@
 package app.word
 
 import android.Manifest
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -25,8 +27,13 @@ class MainActivity : ComponentActivity() {
     private val notificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { /* playback works either way */ }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(shareToSearch(intent))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
+        setIntent(shareToSearch(intent))
         super.onCreate(savedInstanceState)
         // POST_NOTIFICATIONS is requested on first play (Android 13+).
         lifecycleScope.launch {
@@ -44,4 +51,19 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+}
+
+/** Max characters of shared text carried into Search. */
+private const val MAX_SHARED_QUERY = 200
+
+/**
+ * Share target: ACTION_SEND text/plain becomes a `word://search?query=` view intent, so navigation's deep-link
+ * handling opens Search prefilled. Anything else is returned untouched.
+ */
+internal fun shareToSearch(intent: Intent): Intent {
+    if (intent.action != Intent.ACTION_SEND || intent.type?.startsWith("text/") != true) return intent
+    val text = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim()?.take(MAX_SHARED_QUERY)
+    val uri = Uri.Builder().scheme("word").authority("search")
+        .apply { if (!text.isNullOrEmpty()) appendQueryParameter("query", text) }.build()
+    return Intent(intent).setAction(Intent.ACTION_VIEW).setData(uri).setType(null)
 }

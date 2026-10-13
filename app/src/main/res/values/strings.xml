@@ -1,3 +1,10 @@
 <resources>
     <string name="app_name">Word</string>
+    <string name="shortcut_continue_short">Continue</string>
+    <string name="shortcut_continue_long">Continue reading</string>
+    <string name="shortcut_today_short">Today</string>
+    <string name="shortcut_today_long">Today in the Word</string>
+    <string name="shortcut_search_short">Search</string>
+    <string name="shortcut_search_long">Search the Bible</string>
+    <string name="tile_label">Continue</string>
 </resources>
