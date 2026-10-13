@@ -1,0 +1,168 @@
+package app.word.feature.progress
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.word.core.model.habit.YearSummary
+import java.time.format.TextStyle
+import java.util.Locale
+
+/** A calm look back over one calendar year. Reached from the Progress screen; `word://year`. */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun YearInReviewScreen(
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: YearInReviewViewModel = hiltViewModel(),
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val summary = state.summary
+
+    Scaffold(
+        modifier = modifier,
+        topBar = {
+            TopAppBar(
+                title = { Text("Year in review") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
+                    }
+                },
+            )
+        },
+    ) { inner ->
+        if (state.loading || summary == null) {
+            Box(Modifier.fillMaxSize().padding(inner), contentAlignment = Alignment.Center) {
+                if (state.loading) LoadingIndicator(Modifier.size(56.dp))
+                else Text("Nothing to look back on yet.", style = MaterialTheme.typography.bodyLarge)
+            }
+            return@Scaffold
+        }
+
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 16.dp, end = 16.dp,
+                top = inner.calculateTopPadding() + 8.dp,
+                bottom = inner.calculateBottomPadding() + 24.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            if (state.years.size > 1) {
+                item(key = "years") {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(state.years, key = { it }) { y ->
+                            FilterChip(selected = y == state.selectedYear, onClick = { viewModel.selectYear(y) }, label = { Text(y.toString()) })
+                        }
+                    }
+                }
+            }
+            if (summary.isEmpty) {
+                item(key = "empty") {
+                    Text(
+                        "${summary.year} is open to you. Whatever you read or hear will gather here.",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else {
+                item(key = "hero") { HeroCard(summary) }
+                item(key = "chapters") {
+                    StatCard(
+                        "Chapters and verses",
+                        listOf(
+                            "Read" to "${summary.chaptersRead} chapters, ${"%,d".format(summary.versesRead)} verses",
+                            "Listened" to "${summary.chaptersListened} chapters, ${"%,d".format(summary.versesListened)} verses",
+                        ),
+                    )
+                }
+                item(key = "highlights") {
+                    val book = summary.topBook?.let { state.bookNames[it] }
+                    StatCard(
+                        "Highlights",
+                        listOfNotNull(
+                            "Longest streak" to if (summary.longestStreak == 1) "1 day" else "${summary.longestStreak} days",
+                            book?.let { "Most-read book" to "$it (${summary.topBookChapters} ${if (summary.topBookChapters == 1) "chapter" else "chapters"})" },
+                            summary.busiestMonth?.let {
+                                "Busiest month" to "${it.getDisplayName(TextStyle.FULL_STANDALONE, Locale.getDefault())} (${duration(summary.busiestMonthMinutes)})"
+                            },
+                        ),
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun duration(minutes: Int): String = when {
+    minutes >= 60 -> "${minutes / 60} h ${minutes % 60} min"
+    else -> "$minutes min"
+}
+
+@Composable
+private fun HeroCard(s: YearSummary) {
+    Card(
+        Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+        shape = MaterialTheme.shapes.extraLarge,
+    ) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("${s.year} in the Word", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+            Text(duration(s.totalMinutes), style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+            Text(
+                "${duration(s.readMinutes)} reading  -  ${duration(s.listenMinutes)} listening, over ${if (s.activeDays == 1) "1 day" else "${s.activeDays} days"}.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+        }
+    }
+}
+
+@Composable
+private fun StatCard(title: String, rows: List<Pair<String, String>>) {
+    Card(
+        Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        shape = MaterialTheme.shapes.extraLarge,
+    ) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+            rows.forEach { (label, value) ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(0.4f))
+                    Text(value, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(0.6f))
+                }
+            }
+        }
+    }
+}

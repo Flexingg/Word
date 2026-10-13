@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Eco
 import androidx.compose.material.icons.outlined.Spa
 import androidx.compose.material3.Card
@@ -54,6 +55,7 @@ import java.util.Locale
 fun ProgressScreen(
     onBack: () -> Unit,
     onOpenReader: (book: Int, chapter: Int) -> Unit,
+    onOpenYearInReview: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: ProgressViewModel = hiltViewModel(),
 ) {
@@ -94,6 +96,7 @@ fun ProgressScreen(
         ) {
             item(key = "totals") { TotalsCard(stats) }
             item(key = "heatmap") { HeatmapCard(stats.heatmap) }
+            item(key = "year") { YearInReviewEntry(onOpenYearInReview) }
 
             item(key = "coverage-title") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -167,6 +170,24 @@ private fun Stat(label: String, value: String, modifier: Modifier = Modifier) {
     Column(modifier) {
         Text(value, style = MaterialTheme.typography.titleMedium)
         Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun YearInReviewEntry(onClick: () -> Unit) {
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
+        shape = MaterialTheme.shapes.extraLarge,
+    ) {
+        Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text("Year in review", style = MaterialTheme.typography.titleMedium)
+                Text("Look back over your year in the Word.", style = MaterialTheme.typography.bodyMedium)
+            }
+            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null)
+        }
     }
 }
 

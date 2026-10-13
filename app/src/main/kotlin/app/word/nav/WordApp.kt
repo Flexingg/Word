@@ -55,6 +55,7 @@ import app.word.feature.plans.PlanBuilderScreen
 import app.word.feature.plans.PlanDetailScreen
 import app.word.feature.plans.PlansScreen
 import app.word.feature.progress.ProgressScreen
+import app.word.feature.progress.YearInReviewScreen
 import androidx.navigation.NavController
 import androidx.navigation.toRoute
 import app.word.feature.reader.LexiconScreen
@@ -98,7 +99,7 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: User
     val isSettings = isRoute(Settings)
     // Reader, Search, Lexicon, Progress and the plan screens draw their own top bars.
     val ownsTopBar = topLevel == TopLevelDestination.READ || isRouteOf(Search::class) || isRouteOf(Lexicon::class) ||
-        isRouteOf(NoteEditor::class) || isRoute(Progress) || isRouteOf(PlanDetail::class) || isRoute(PlanBuilder)
+        isRouteOf(NoteEditor::class) || isRoute(Progress) || isRoute(YearInReview) || isRouteOf(PlanDetail::class) || isRoute(PlanBuilder)
     val showBottomBar = topLevel != null
 
     SharedTransitionLayout {
@@ -180,7 +181,13 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: User
                 ProgressScreen(
                     onBack = { navController.popBackStack() },
                     onOpenReader = { book, chapter -> navController.navigate(Reader(book, chapter)) },
+                    onOpenYearInReview = { navController.navigate(YearInReview) },
                 )
+            }
+            composable<YearInReview>(
+                deepLinks = listOf(navDeepLink<YearInReview>(basePath = "${DEEP_LINK_BASE}year")),
+            ) {
+                YearInReviewScreen(onBack = { navController.popBackStack() })
             }
             composable<Continue>(
                 deepLinks = listOf(navDeepLink<Continue>(basePath = "${DEEP_LINK_BASE}continue")),

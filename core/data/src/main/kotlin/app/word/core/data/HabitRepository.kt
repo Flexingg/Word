@@ -82,6 +82,8 @@ data class HabitStats(
     val totalReadMinutes: Int,
     val totalListenMinutes: Int,
     val todayPlan: PlanDayProgress,
+    /** Every chapter marked read or listened, with when (for the year in review). */
+    val chapterEvents: List<ChapterEvent> = emptyList(),
 ) {
     val goal: DailyGoal get() = settings.goal
     val goalMet: Boolean get() = goalProgress.met
@@ -175,6 +177,7 @@ class HabitRepository @Inject constructor(
             totalReadMinutes = daily.values.sumOf { it.readSeconds } / 60,
             totalListenMinutes = daily.values.sumOf { it.listenSeconds } / 60,
             todayPlan = todayPlan,
+            chapterEvents = ev,
         )
     }
 

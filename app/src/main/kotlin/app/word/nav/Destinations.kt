@@ -24,6 +24,9 @@ import kotlinx.serialization.Serializable
 /** Heatmap, coverage map and milestones. Deep link: `word://progress`. */
 @Serializable data object Progress
 
+/** The calendar-year summary, reached from Progress. Deep link: `word://year`. */
+@Serializable data object YearInReview
+
 /** Resumes the Continue target (reading or listening, whichever was last used). Deep link: `word://continue`. */
 @Serializable data object Continue
 
