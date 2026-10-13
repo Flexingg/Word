@@ -35,6 +35,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.hilt.navigation.compose.hiltViewModel
 import app.word.core.media.PlaybackEvent
+import app.word.feature.audio.CarModeScreen
 import app.word.feature.audio.FullPlayer
 import app.word.feature.audio.MiniPlayer
 import app.word.feature.audio.PlayerViewModel
@@ -69,6 +70,7 @@ import app.word.feature.today.TodayScreen
 fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: UserEventsViewModel = hiltViewModel()) {
     val navController = rememberNavController()
     var playerExpanded by rememberSaveable { mutableStateOf(false) }
+    var carMode by rememberSaveable { mutableStateOf(false) }
     val snackbarHost = remember { SnackbarHostState() }
     LaunchedEffect(playerViewModel) {
         playerViewModel.events.collect { e ->
@@ -282,6 +284,7 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: User
     AnimatedVisibility(visible = playerExpanded) {
         FullPlayer(
             onCollapse = { playerExpanded = false },
+            onCarMode = { carMode = true },
             onReadAlong = { book, chapter ->
                 playerExpanded = false
                 navController.navigate(Reader(book, chapter))
@@ -290,6 +293,7 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: User
             visibilityScope = this,
         )
     }
+    if (carMode) CarModeScreen(onExit = { carMode = false })
     }
 }
 

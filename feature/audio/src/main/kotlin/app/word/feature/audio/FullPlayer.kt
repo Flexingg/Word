@@ -32,6 +32,7 @@ import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.DirectionsCar
 import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.ui.text.style.TextOverflow
@@ -84,6 +85,7 @@ import app.word.core.media.SleepTimerState
 fun FullPlayer(
     onCollapse: () -> Unit,
     onReadAlong: (book: Int, chapter: Int) -> Unit,
+    onCarMode: () -> Unit,
     sharedScope: SharedTransitionScope,
     visibilityScope: AnimatedVisibilityScope,
     modifier: Modifier = Modifier,
@@ -119,7 +121,9 @@ fun FullPlayer(
                         modifier = Modifier.weight(1f),
                         textAlign = TextAlign.Center,
                     )
-                    Spacer(Modifier.size(48.dp))
+                    IconButton(onClick = onCarMode) {
+                        Icon(Icons.Outlined.DirectionsCar, contentDescription = "Car mode")
+                    }
                 }
 
                 Spacer(Modifier.weight(1f))
