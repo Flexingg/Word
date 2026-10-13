@@ -51,10 +51,12 @@ class MediaStorage @Inject constructor(
     val playbackFactory: DataSource.Factory by lazy {
         val streaming = CacheDataSource.Factory()
             .setCache(streamCache)
+            .setCacheKeyFactory(AudioCacheKeys.factory)
             .setUpstreamDataSourceFactory(upstreamFactory)
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
         CacheDataSource.Factory()
             .setCache(downloadCache)
+            .setCacheKeyFactory(AudioCacheKeys.factory)
             .setUpstreamDataSourceFactory(streaming)
             .setCacheWriteDataSinkFactory(null)
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
@@ -67,6 +69,11 @@ class MediaStorage @Inject constructor(
 
     fun clearStreamCache() {
         for (key in streamCache.keys.toList()) streamCache.removeResource(key)
+    }
+
+    /** Removes every cached resource in [cache] whose key is not of the current [AudioCacheKeys.VERSION]. */
+    fun purgeOldKeys(cache: Cache) {
+        for (key in cache.keys.toList()) if (!AudioCacheKeys.isCurrent(key)) cache.removeResource(key)
     }
 
     companion object {
