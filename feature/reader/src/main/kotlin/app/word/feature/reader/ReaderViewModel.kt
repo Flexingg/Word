@@ -11,10 +11,13 @@ import app.word.core.data.ReaderPositionRepository
 import app.word.core.data.ReaderSettings
 import app.word.core.data.Note
 import app.word.core.data.ReaderSettingsRepository
+import app.word.core.data.VerseTimings
+import app.word.core.data.VerseTimingsRepository
 import app.word.core.data.UserRepository
 import app.word.core.media.ApproxVerseOffset
 import app.word.core.media.AudioCatalog
 import app.word.core.media.PlaybackController
+import app.word.core.media.VerseLoopState
 import app.word.core.model.Book
 import app.word.core.model.ChapterRef
 import app.word.core.model.HighlightColor
@@ -37,6 +40,12 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -84,9 +93,10 @@ sealed interface ReaderEvent {
 class ReaderViewModel @Inject constructor(
     private val bible: BibleRepository,
     private val positions: ReaderPositionRepository,
-    settingsRepo: ReaderSettingsRepository,
     private val playback: PlaybackController,
     private val audioCatalog: AudioCatalog,
+    private val timings: VerseTimingsRepository,
+    private val settingsRepo: ReaderSettingsRepository,
     private val users: UserRepository,
     private val habit: HabitRepository,
     private val handle: SavedStateHandle,
@@ -97,6 +107,34 @@ class ReaderViewModel @Inject constructor(
 
     val settings: StateFlow<ReaderSettings> =
         settingsRepo.settings.stateIn(viewModelScope, SharingStarted.Eagerly, ReaderSettings())
+
+    /**
+     * The verse being read aloud (while the follow-along setting is on and this chapter is the loaded audio), or
+     * null. Only active while the reader is collected, so the player position is not polled in the background.
+     */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val followVerse: StateFlow<VerseId?> = combine(
+        playback.state.map { if (it.hasMedia) it.chapter else null }.distinctUntilChanged(),
+        settings.map { it.followAlong }.distinctUntilChanged(),
+    ) { chapter, enabled -> chapter.takeIf { enabled } }
+        .flatMapLatest { chapter ->
+            if (chapter == null) flowOf(null)
+            else flow<VerseId?> {
+                val starts = timings.startsFor(chapter)
+                if (starts == null) emit(null)
+                else emitAll(
+                    playback.progress.map { p ->
+                        VerseTimings.verseAt(starts, p.positionMs)?.let { VerseId.of(chapter.book, chapter.chapter, it) }
+                    }.distinctUntilChanged(),
+                )
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(3_000), null)
+
+    /** The active verse loop, for the selection toolbar. */
+    val loop: StateFlow<VerseLoopState?> = playback.loop
+
+    fun setFollowAlong(v: Boolean) { viewModelScope.launch { settingsRepo.setFollowAlong(v) } }
 
     private val _events = Channel<ReaderEvent>(Channel.BUFFERED)
     val events = _events.receiveAsFlow()
@@ -461,25 +499,57 @@ class ReaderViewModel @Inject constructor(
         playback.playChapter(ChapterRef(s.currentBook, s.currentChapter))
     }
 
+    /** Start time of [verse] in its chapter's audio: exact from the timings, else a character-count estimate. */
+    private suspend fun startOf(verse: VerseId): Long {
+        val ref = ChapterRef(verse.book, verse.chapter)
+        timings.startsFor(ref)?.let { starts -> VerseTimings.startOf(starts, verse.verse)?.let { return it } }
+        val chapter = bible.chapter(verse.book, verse.chapter) ?: return 0L
+        audioCatalog.ensureLoaded()
+        val durationMs = audioCatalog.entry(ref)?.durationMs ?: 0L
+        val index = chapter.verses.indexOfFirst { it.number == verse.verse }.coerceAtLeast(0)
+        return ApproxVerseOffset.offsetMs(chapter.verses.map { it.text }, index, durationMs)
+    }
+
     /**
-     * "Listen from here": starts the first selected verse's chapter at an estimated offset.
-     * APPROXIMATE: proportional by character count within the chapter, not true verse timing
-     * (exact timings arrive with forced alignment in Phase 8).
+     * "Listen from here": starts (or seeks) the first selected verse's chapter at that verse's exact start time.
+     * Falls back to a proportional estimate only for chapters without timings.
      */
     fun listenFromSelection() {
         val verse = _state.value.selection.minByOrNull { it.value } ?: return
         viewModelScope.launch {
-            val ref = ChapterRef(verse.book, verse.chapter)
-            val chapter = bible.chapter(verse.book, verse.chapter)
-            audioCatalog.ensureLoaded()
-            val durationMs = audioCatalog.entry(ref)?.durationMs ?: 0L
-            val offset = if (chapter == null) 0L else {
-                val index = chapter.verses.indexOfFirst { it.number == verse.verse }.coerceAtLeast(0)
-                ApproxVerseOffset.offsetMs(chapter.verses.map { it.text }, index, durationMs)
-            }
-            playback.playChapter(ref, offset)
+            playback.playChapter(ChapterRef(verse.book, verse.chapter), startOf(verse))
             clearSelection()
         }
+    }
+
+    /** "Loop these verses": repeats the selected verses of the first selected verse's chapter. */
+    fun loopSelection(repeats: Int) {
+        val sel = _state.value.selection
+        val first = sel.minByOrNull { it.value } ?: return
+        val verses = sel.filter { it.book == first.book && it.chapter == first.chapter }.map { it.verse }
+        val lo = verses.min()
+        val hi = verses.max()
+        val ref = ChapterRef(first.book, first.chapter)
+        viewModelScope.launch {
+            val starts = timings.startsFor(ref)
+            val startMs = starts?.let { VerseTimings.startOf(it, lo) }
+            if (starts == null || startMs == null) {
+                _events.send(ReaderEvent.Message("Looping needs verse timings, which this chapter does not have."))
+                return@launch
+            }
+            val endMs = VerseTimings.startOf(starts, hi + 1) ?: VerseLoopState.END_OF_CHAPTER
+            playback.loopVerses(ref, lo, hi, startMs, endMs, repeats)
+            clearSelection()
+        }
+    }
+
+    fun cancelLoop() = playback.cancelLoop()
+
+    /** Tap on a verse number: while audio is loaded for this chapter (playing or paused), seek to that verse. */
+    fun seekToVerse(verse: VerseId) {
+        val st = playback.state.value
+        if (!st.hasMedia || st.chapter != ChapterRef(verse.book, verse.chapter)) return
+        viewModelScope.launch { playback.seekTo(startOf(verse)) }
     }
 
     private companion object {

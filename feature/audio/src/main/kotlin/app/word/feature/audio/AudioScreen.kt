@@ -120,6 +120,17 @@ fun AudioScreen(modifier: Modifier = Modifier, viewModel: AudioViewModel = hiltV
                 )
             }
         } else {
+            item("notice") {
+                val notice by viewModel.downloadNotice.collectAsStateWithLifecycle()
+                notice?.let { n ->
+                    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
+                        Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(n, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                            androidx.compose.material3.TextButton(onClick = viewModel::dismissDownloadNotice) { Text("OK") }
+                        }
+                    }
+                }
+            }
             item("storage") {
                 StorageCard(storage, onClearCache = viewModel::clearStreamCache)
             }

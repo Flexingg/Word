@@ -29,6 +29,12 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.ChevronLeft
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.MyLocation
+import androidx.compose.material.icons.outlined.Repeat
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material.icons.outlined.SkipPrevious
 import androidx.compose.material.icons.outlined.Speed
@@ -86,6 +92,9 @@ fun FullPlayer(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val progress by viewModel.progress.collectAsStateWithLifecycle()
     val sleep by viewModel.sleep.collectAsStateWithLifecycle()
+    val verse by viewModel.verse.collectAsStateWithLifecycle()
+    val loop by viewModel.loop.collectAsStateWithLifecycle()
+    val followAlong by viewModel.followAlong.collectAsStateWithLifecycle()
     var showSpeed by remember { mutableStateOf(false) }
     var showSleep by remember { mutableStateOf(false) }
 
@@ -140,6 +149,40 @@ fun FullPlayer(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp),
                 )
+                verse?.let { v ->
+                    Text(
+                        "v. ${v.number}" + if (v.text.isNotBlank()) " \u2014 ${v.text}" else "",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        textAlign = TextAlign.Center,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 12.dp).semantics { contentDescription = "Verse ${v.number}: ${v.text}" },
+                    )
+                }
+                loop?.let { l ->
+                    Surface(
+                        shape = MaterialTheme.shapes.large,
+                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                        modifier = Modifier.padding(top = 12.dp),
+                    ) {
+                        Row(
+                            Modifier.padding(start = 16.dp, end = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(Icons.Outlined.Repeat, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Text(
+                                "Looping ${l.verseLabel} \u00B7 " + if (l.infinite) "until stopped" else "${l.pass} of ${l.repeats}",
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                            IconButton(onClick = viewModel::cancelLoop) {
+                                Icon(Icons.Outlined.Close, contentDescription = "Stop looping")
+                            }
+                        }
+                    }
+                }
                 Spacer(Modifier.weight(1f))
 
                 SeekBar(progressMs = progress.positionMs, durationMs = progress.durationMs, onSeek = viewModel::seekTo)
@@ -163,7 +206,21 @@ fun FullPlayer(
                     onNext = viewModel::next,
                 )
 
-                Spacer(Modifier.height(24.dp))
+                if (verse != null) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = viewModel::previousVerse) {
+                            Icon(Icons.Outlined.ChevronLeft, contentDescription = null)
+                            Text("Previous verse")
+                        }
+                        TextButton(onClick = viewModel::nextVerse) {
+                            Text("Next verse")
+                            Icon(Icons.Outlined.ChevronRight, contentDescription = null)
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(16.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     AssistChip(
                         onClick = { showSpeed = true },
@@ -174,6 +231,12 @@ fun FullPlayer(
                         onClick = { showSleep = true },
                         label = { Text(sleepLabel(sleep)) },
                         leadingIcon = { Icon(Icons.Outlined.Bedtime, contentDescription = "Sleep timer") },
+                    )
+                    FilterChip(
+                        selected = followAlong,
+                        onClick = { viewModel.setFollowAlong(!followAlong) },
+                        label = { Text("Follow along") },
+                        leadingIcon = { Icon(Icons.Outlined.MyLocation, contentDescription = null, modifier = Modifier.size(18.dp)) },
                     )
                     state.chapter?.let { ref ->
                         AssistChip(

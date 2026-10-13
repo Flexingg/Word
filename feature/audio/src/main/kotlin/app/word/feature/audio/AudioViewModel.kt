@@ -54,6 +54,8 @@ class AudioViewModel @Inject constructor(
     val listened: StateFlow<Set<ChapterRef>> =
         progressRepo.listened.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
     val downloadMap: StateFlow<Map<ChapterRef, ChapterDownload>> = downloads.downloads
+    val downloadNotice: StateFlow<String?> = downloads.notice
+    fun dismissDownloadNotice() = downloads.dismissNotice()
     val settings: StateFlow<AudioSettings> =
         settingsRepo.settings.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AudioSettings())
 

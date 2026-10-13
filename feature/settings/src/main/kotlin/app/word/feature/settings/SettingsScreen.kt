@@ -85,6 +85,7 @@ fun SettingsScreen(modifier: Modifier = Modifier, viewModel: SettingsViewModel =
         SettingSwitch("Verse numbers", "Small superscript numbers inline", settings.showVerseNumbers, viewModel::setShowVerseNumbers)
         SettingSwitch("Section headings", "Titles such as “The New Birth”", settings.showHeadings, viewModel::setShowHeadings)
         SettingSwitch("Tap words for Strong’s", "Tap a word to open its Hebrew or Greek entry", settings.strongsTapEnabled, viewModel::setStrongsTap)
+        SettingSwitch("Follow along", "Highlight and scroll to the verse being read aloud", settings.followAlong, viewModel::setFollowAlong)
         OutlinedButton(onClick = { viewModel.reset() }) { Text("Reset reader settings") }
 
         val audio by viewModel.audio.collectAsStateWithLifecycle()

@@ -72,6 +72,21 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.material.icons.outlined.MyLocation
+import androidx.compose.material.icons.outlined.Repeat
+import androidx.compose.material.icons.outlined.Check
+import app.word.core.media.VerseLoopState
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -120,6 +135,9 @@ fun ReaderScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val follow by viewModel.followVerse.collectAsStateWithLifecycle()
+    val loop by viewModel.loop.collectAsStateWithLifecycle()
+    val followScroll = remember { FollowScroll() }
     val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
@@ -261,7 +279,42 @@ fun ReaderScreen(
                 }
             },
         ) {
-            ReaderList(state, settings, viewModel, listState, onFootnote = { m, t -> footnote = m to t }, lexiconViewModel)
+            ReaderList(
+                state, settings, viewModel, listState, onFootnote = { m, t -> footnote = m to t }, lexiconViewModel,
+                follow = follow,
+                autoScroll = settings.followAlong && follow != null && follow!!.book == state.currentBook &&
+                    kotlin.math.abs(follow!!.chapter - state.currentChapter) <= 1,
+                followScroll = followScroll,
+            )
+            Column(
+                Modifier.align(Alignment.TopCenter).padding(top = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                AnimatedVisibility(visible = followScroll.paused && follow != null && settings.followAlong, enter = fadeIn(), exit = fadeOut()) {
+                    AssistChip(
+                        onClick = followScroll::resume,
+                        label = { Text("Back to current verse") },
+                        leadingIcon = { Icon(Icons.Outlined.MyLocation, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                        colors = androidx.compose.material3.AssistChipDefaults.assistChipColors(
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            labelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        ),
+                    )
+                }
+                loop?.let { l ->
+                    AssistChip(
+                        onClick = viewModel::cancelLoop,
+                        label = { Text("Looping ${l.verseLabel} \u00B7 " + if (l.infinite) "until stopped" else "${l.pass} of ${l.repeats}") },
+                        leadingIcon = { Icon(Icons.Outlined.Repeat, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                        trailingIcon = { Icon(Icons.Outlined.Close, contentDescription = "Stop looping", modifier = Modifier.size(18.dp)) },
+                        colors = androidx.compose.material3.AssistChipDefaults.assistChipColors(
+                            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                            labelColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                        ),
+                    )
+                }
+            }
             if (state.loading && state.items.isEmpty()) {
                 LoadingIndicator(Modifier.align(Alignment.Center).size(64.dp))
             }
@@ -289,6 +342,7 @@ fun ReaderScreen(
                         onShare = viewModel::shareSelection,
                         onCrossRefs = viewModel::showCrossRefs,
                         onListen = viewModel::listenFromSelection,
+                        onLoop = viewModel::loopSelection,
                         onClose = viewModel::clearSelection,
                     )
                 }
@@ -347,6 +401,9 @@ private fun ReaderList(
     listState: androidx.compose.foundation.lazy.LazyListState,
     onFootnote: (String, String) -> Unit,
     lexicon: LexiconViewModel,
+    follow: VerseId?,
+    autoScroll: Boolean,
+    followScroll: FollowScroll,
 ) {
     val textStyle = remember(settings.fontSizeSp, settings.lineHeightMultiplier) {
         scriptureTextStyle(settings.fontSizeSp, settings.lineHeightMultiplier)
@@ -358,11 +415,41 @@ private fun ReaderList(
             onToggleVerse = viewModel::toggleVerse,
             onLongPressVerse = viewModel::longPressVerse,
             onNoteMark = viewModel::openNotesAt,
+            onVerseNumber = viewModel::seekToVerse,
         )
+    }
+
+    // Follow-along: auto-scroll to keep the spoken verse in a comfortable band of the viewport.
+    var followPos by remember { mutableStateOf<FollowPos?>(null) }
+    var listTop by remember { mutableFloatStateOf(0f) }
+    var listHeight by remember { mutableIntStateOf(0) }
+    val onFollowPosition = remember { { v: VerseId, y: Float -> followPos = FollowPos(v, y) } }
+    LaunchedEffect(follow, followPos, followScroll.paused, autoScroll) {
+        val v = follow ?: return@LaunchedEffect
+        if (!autoScroll || followScroll.paused) return@LaunchedEffect
+        val pos = followPos?.takeIf { it.verse == v }
+        if (pos == null) {
+            // Not composed yet: bring its paragraph into view; the paragraph then reports its position.
+            val idx = state.items.indexOfFirst { it is ReaderItem.Paragraph && v in it.verses }
+            if (idx >= 0 && listState.layoutInfo.visibleItemsInfo.none { it.index == idx }) listState.animateScrollToItem(idx)
+            return@LaunchedEffect
+        }
+        val h = listHeight.toFloat()
+        if (h <= 0f) return@LaunchedEffect
+        val y = pos.windowY - listTop
+        if (y < h * 0.10f || y > h * 0.70f) listState.animateScrollBy(y - h * 0.30f)
+    }
+    LaunchedEffect(followScroll.paused) {
+        if (followScroll.paused) {
+            while (followScroll.msSinceUserScroll() < FollowScroll.PAUSE_MS) delay(200)
+            followScroll.expire()
+        }
     }
     LazyColumn(
         state = listState,
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize()
+            .onGloballyPositioned { listTop = it.positionInWindow().y; listHeight = it.size.height }
+            .nestedScroll(followScroll.connection),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
     ) {
         items(state.items, key = { it.key }, contentType = { it::class }) { item ->
@@ -381,6 +468,8 @@ private fun ReaderList(
                     flash = state.flashVerse,
                     actions = actions,
                     annotations = state.annotations,
+                    following = follow,
+                    onFollowPosition = onFollowPosition,
                     modifier = Modifier.fillMaxWidth().padding(
                         top = when {
                             item.blankBefore -> 20.dp
@@ -477,9 +566,11 @@ private fun SelectionToolbar(
     onShare: () -> Unit,
     onCrossRefs: () -> Unit,
     onListen: () -> Unit,
+    onLoop: (repeats: Int) -> Unit,
     onClose: () -> Unit,
 ) {
     var more by remember { mutableStateOf(false) }
+    var loopChoices by remember { mutableStateOf(false) }
     HorizontalFloatingToolbar(
         expanded = true,
         floatingActionButton = {
@@ -504,7 +595,22 @@ private fun SelectionToolbar(
             }
             Box {
                 IconButton(onClick = { more = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = "More actions") }
-                DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                DropdownMenu(expanded = more, onDismissRequest = { more = false; loopChoices = false }) {
+                    if (loopChoices) {
+                        Text(
+                            "Loop these verses",
+                            style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        )
+                        VerseLoopState.CHOICES.forEach { n ->
+                            DropdownMenuItem(
+                                text = { Text(if (n == 0) "Until stopped (\u221E)" else "$n times") },
+                                leadingIcon = { Icon(Icons.Outlined.Repeat, null) },
+                                onClick = { more = false; loopChoices = false; onLoop(n) },
+                            )
+                        }
+                        return@DropdownMenu
+                    }
                     DropdownMenuItem(
                         text = { Text("Copy") }, leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) },
                         onClick = { more = false; onCopy() },
@@ -518,8 +624,12 @@ private fun SelectionToolbar(
                         onClick = { more = false; onCrossRefs() },
                     )
                     DropdownMenuItem(
-                        text = { Text("Listen from here (approximate)") }, leadingIcon = { Icon(Icons.Outlined.Headphones, null) },
+                        text = { Text("Listen from here") }, leadingIcon = { Icon(Icons.Outlined.Headphones, null) },
                         onClick = { more = false; onListen() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Loop these verses") }, leadingIcon = { Icon(Icons.Outlined.Repeat, null) },
+                        onClick = { loopChoices = true },
                     )
                 }
             }
@@ -640,4 +750,33 @@ private fun CrossRefRow(ref: CrossRefPreview, onClick: () -> Unit) {
             overflow = TextOverflow.Ellipsis,
         )
     }
+}
+
+/** Where the followed verse currently is on screen. A class (not data) so each report re-triggers the scroll effect. */
+@Stable
+class FollowPos(val verse: VerseId, val windowY: Float)
+
+/**
+ * Pause state for follow-along auto-scroll: a manual scroll (drag or fling, never our own animated scrolls)
+ * pauses it for [PAUSE_MS]; [resume] ends the pause early ("Back to current verse").
+ */
+@Stable
+class FollowScroll {
+    var paused by mutableStateOf(false)
+        private set
+    private var lastUserScroll = 0L
+
+    val connection = object : NestedScrollConnection {
+        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+            lastUserScroll = android.os.SystemClock.uptimeMillis()
+            if (!paused) paused = true
+            return Offset.Zero
+        }
+    }
+
+    fun msSinceUserScroll(): Long = android.os.SystemClock.uptimeMillis() - lastUserScroll
+    fun expire() { paused = false }
+    fun resume() { paused = false }
+
+    companion object { const val PAUSE_MS = 5_000L }
 }
