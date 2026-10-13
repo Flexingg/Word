@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Splash: the cookie pops in with a spin, the ribbon drops, then the W springs up and fades in. -->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:drawable="@drawable/splash_icon">
+    <target android:name="cookie">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator android:propertyName="scaleX" android:valueFrom="0" android:valueTo="1"
+                    android:duration="520" android:interpolator="@interpolator/word_bounce" />
+                <objectAnimator android:propertyName="scaleY" android:valueFrom="0" android:valueTo="1"
+                    android:duration="520" android:interpolator="@interpolator/word_bounce" />
+                <objectAnimator android:propertyName="rotation" android:valueFrom="-120" android:valueTo="0"
+                    android:duration="700" android:interpolator="@android:interpolator/fast_out_slow_in" />
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="letter">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator android:propertyName="scaleX" android:valueFrom="0.2" android:valueTo="1"
+                    android:startOffset="260" android:duration="480" android:interpolator="@interpolator/word_bounce" />
+                <objectAnimator android:propertyName="scaleY" android:valueFrom="0.2" android:valueTo="1"
+                    android:startOffset="260" android:duration="480" android:interpolator="@interpolator/word_bounce" />
+                <objectAnimator android:propertyName="translateY" android:valueFrom="10" android:valueTo="0"
+                    android:startOffset="260" android:duration="480" android:interpolator="@interpolator/word_bounce" />
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="w">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="fillAlpha" android:valueFrom="0" android:valueTo="1"
+                android:startOffset="260" android:duration="200" />
+        </aapt:attr>
+    </target>
+    <target android:name="ribbon">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="scaleY" android:valueFrom="0" android:valueTo="1"
+                android:startOffset="520" android:duration="380" android:interpolator="@interpolator/word_bounce" />
+        </aapt:attr>
+    </target>
+</animated-vector>

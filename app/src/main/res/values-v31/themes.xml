@@ -1,0 +1,8 @@
+<resources>
+    <style name="Theme.Word" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/word_window_background</item>
+        <item name="android:windowSplashScreenBackground">@color/word_window_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_icon_animated</item>
+        <item name="android:windowSplashScreenAnimationDuration">1000</item>
+    </style>
+</resources>

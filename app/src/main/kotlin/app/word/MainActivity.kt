@@ -9,6 +9,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -45,9 +50,16 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        // Android 12+: drop the system splash at once; the Compose intro starts on the identical frame.
+        if (Build.VERSION.SDK_INT >= 31) splashScreen.setOnExitAnimationListener { it.remove() }
+        val playIntro = savedInstanceState == null && intent.action == Intent.ACTION_MAIN
         setContent {
             WordTheme {
-                WordApp()
+                var intro by rememberSaveable { mutableStateOf(playIntro) }
+                Box {
+                    WordApp()
+                    if (intro) WordIntro(onDone = { intro = false })
+                }
             }
         }
     }
