@@ -2,12 +2,14 @@ package app.word.core.media
 
 import android.app.PendingIntent
 import android.content.Intent
+import android.os.Looper
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.PlayerMessage
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
@@ -113,6 +115,42 @@ class PlaybackService : MediaLibraryService() {
             }
         }
         scope.launch { trackLoop() }
+        scope.launch {
+            deps.loops().state.distinctUntilChanged { a, b -> a == null && b == null || a != null && a.sameRange(b) }
+                .collect { armLoop(it) }
+        }
+    }
+
+    // ---------------------------------------------------------------- verse loop
+
+    private var loopMessage: PlayerMessage? = null
+
+    private fun indexOfChapter(ref: ChapterRef): Int? =
+        (0 until player.mediaItemCount).firstOrNull { refOf(player.getMediaItemAt(it)) == ref }
+
+    /** (Re)creates the player message that fires exactly when playback reaches the end of the looped range. */
+    private fun armLoop(loop: VerseLoopState?) {
+        loopMessage?.cancel()
+        loopMessage = null
+        if (loop == null) return
+        val index = indexOfChapter(loop.chapter) ?: return
+        loopMessage = player.createMessage { _, _ -> onLoopEnd() }
+            .setLooper(Looper.getMainLooper())
+            .setPosition(index, if (loop.endMs == VerseLoopState.END_OF_CHAPTER) C.TIME_END_OF_SOURCE else loop.endMs)
+            .setDeleteAfterDelivery(false)
+            .send()
+    }
+
+    private fun onLoopEnd() {
+        val loops = deps.loops()
+        val loop = loops.state.value ?: return
+        val index = indexOfChapter(loop.chapter) ?: return
+        val next = loop.afterPass()
+        loops.set(next)
+        if (next != null) {
+            player.seekTo(index, loop.startMs)
+            player.play()
+        }
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session
@@ -175,7 +213,12 @@ class PlaybackService : MediaLibraryService() {
     // ---------------------------------------------------------------- player callbacks
 
     private inner class PlayerListener : Player.Listener {
+        override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
+            deps.loops().state.value?.let(::armLoop)
+        }
+
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            deps.loops().state.value?.let { if (refOf(mediaItem) != it.chapter) deps.loops().set(null) }
             val prev = trackedRef
             val next = refOf(mediaItem)
             val auto = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO

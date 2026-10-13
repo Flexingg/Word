@@ -22,6 +22,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -58,12 +62,16 @@ class PlaybackController @Inject constructor(
     private val progressRepo: ListeningProgressRepository,
     private val events: PlaybackEvents,
     val sleepTimer: SleepTimerController,
+    private val loops: VerseLoopStore,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val _state = MutableStateFlow(PlayerState())
     val state: StateFlow<PlayerState> = _state.asStateFlow()
     private val _progress = MutableStateFlow(PlayerProgress())
     val progress: StateFlow<PlayerProgress> = _progress.asStateFlow()
+
+    /** The verse loop being repeated (enforced by the playback service), or null. */
+    val loop: StateFlow<VerseLoopState?> = loops.state
 
     private var controller: MediaController? = null
     private var connecting = false
@@ -86,11 +94,19 @@ class PlaybackController @Inject constructor(
             refresh()
             pending.toList().also { pending.clear() }.forEach { it(c) }
         }, MoreExecutors.directExecutor())
+        // Poll the position (~4 Hz) only while something is playing AND the UI is observing [progress].
         scope.launch {
-            while (true) {
-                delay(250)
-                controller?.let { if (it.isPlaying || it.playbackState == Player.STATE_BUFFERING) updateProgress(it) }
-            }
+            combine(
+                _progress.subscriptionCount.map { it > 0 },
+                _state.map { it.isPlaying || it.isBuffering },
+            ) { observed, playing -> observed && playing }
+                .distinctUntilChanged()
+                .collectLatest { active ->
+                    while (active) {
+                        controller?.let(::updateProgress)
+                        delay(250)
+                    }
+                }
         }
     }
 
@@ -144,12 +160,31 @@ class PlaybackController @Inject constructor(
             }
             maybeRequestNotificationPermission()
             withController { c ->
-                c.setMediaItems(listOf(MediaItems.stub(chapter, explicit = false)), 0, positionMs)
-                c.prepare()
-                c.play()
+                if (ChapterRef.fromMediaId(c.currentMediaItem?.mediaId) == chapter) {
+                    // Already loaded: just seek, no reload.
+                    if (c.playbackState == Player.STATE_IDLE) c.prepare()
+                    c.seekTo(positionMs)
+                    c.play()
+                    updateProgress(c)
+                } else {
+                    c.setMediaItems(listOf(MediaItems.stub(chapter, explicit = false)), 0, positionMs)
+                    c.prepare()
+                    c.play()
+                }
             }
         }
     }
+
+    /**
+     * Repeats a verse range of [chapter] (from [startMs] to [endMs], or to the chapter end when
+     * [VerseLoopState.END_OF_CHAPTER]) [repeats] times, or until cancelled when 0.
+     */
+    fun loopVerses(chapter: ChapterRef, firstVerse: Int, lastVerse: Int, startMs: Long, endMs: Long, repeats: Int) {
+        loops.set(VerseLoopState(chapter, firstVerse, lastVerse, startMs, endMs, repeats))
+        playChapter(chapter, startMs)
+    }
+
+    fun cancelLoop() { loops.set(null) }
 
     /**
      * Plays exactly [chapters] in order starting at [startIndex] (e.g. a plan day in Phase 7). Chapters without
@@ -217,6 +252,7 @@ class PlaybackController @Inject constructor(
     }
 
     fun stop() {
+        loops.set(null)
         controller?.run { pause(); clearMediaItems() }
     }
 }

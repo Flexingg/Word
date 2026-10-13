@@ -19,4 +19,5 @@ interface MediaEntryPoint {
     fun sleepTimer(): SleepTimerController
     fun events(): PlaybackEvents
     fun downloads(): AudioDownloads
+    fun loops(): VerseLoopStore
 }
