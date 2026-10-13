@@ -8,3 +8,4 @@ audio-opus/
 audio-src/
 tools/pipeline/.cache/
 __pycache__/
+audio-opus-truncated/
