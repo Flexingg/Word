@@ -16,13 +16,18 @@ plugins {
 
 /**
  * Copies tools/audio/manifest.json (committed copy of audio-opus/manifest.json) into a generated assets directory as
- * audio_manifest.json. A missing file is not an error: an empty manifest `[]` is written instead and the app
- * falls back to "unknown" durations and sizes.
+ * audio_manifest.json, and tools/audio/timings.json as audio_timings.json. A missing file is not an error: an empty
+ * manifest `[]` (or timings `{}`) is written instead and the app falls back to "unknown" durations and sizes, and
+ * to approximate verse offsets.
  */
 abstract class CopyAudioManifestTask : DefaultTask() {
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.NONE)
     abstract val source: ConfigurableFileCollection
+
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val timingsSource: ConfigurableFileCollection
 
     @get:OutputDirectory
     abstract val outputDir: DirectoryProperty
@@ -39,6 +44,14 @@ abstract class CopyAudioManifestTask : DefaultTask() {
         } else {
             logger.warn("tools/audio/manifest.json not found; bundling an empty audio manifest.")
             dest.writeText("[]")
+        }
+        val tSrc = timingsSource.files.firstOrNull()
+        val tDest = out.resolve("audio_timings.json")
+        if (tSrc != null && tSrc.isFile) {
+            tSrc.copyTo(tDest, overwrite = true)
+        } else {
+            logger.warn("tools/audio/timings.json not found; bundling empty verse timings.")
+            tDest.writeText("{}")
         }
     }
 }
@@ -57,6 +70,7 @@ androidComponents {
     onVariants { variant ->
         val copyTask = tasks.register<CopyAudioManifestTask>("copyAudioManifest${variant.name.replaceFirstChar { it.uppercase() }}") {
             source.from(rootProject.layout.projectDirectory.file("tools/audio/manifest.json"))
+            timingsSource.from(rootProject.layout.projectDirectory.file("tools/audio/timings.json"))
         }
         variant.sources.assets?.addGeneratedSourceDirectory(copyTask, CopyAudioManifestTask::outputDir)
     }

@@ -56,6 +56,7 @@ class ReaderSettingsRepository @Inject constructor(@ReaderStore private val stor
             showVerseNumbers = p[VERSE_NUMBERS] ?: true,
             showHeadings = p[HEADINGS] ?: true,
             strongsTapEnabled = p[STRONGS_TAP] ?: true,
+            followAlong = p[FOLLOW_ALONG] ?: true,
         )
     }
 
@@ -65,8 +66,9 @@ class ReaderSettingsRepository @Inject constructor(@ReaderStore private val stor
     suspend fun setShowVerseNumbers(v: Boolean) = store.edit { it[VERSE_NUMBERS] = v }
     suspend fun setShowHeadings(v: Boolean) = store.edit { it[HEADINGS] = v }
     suspend fun setStrongsTap(v: Boolean) = store.edit { it[STRONGS_TAP] = v }
+    suspend fun setFollowAlong(v: Boolean) = store.edit { it[FOLLOW_ALONG] = v }
     suspend fun reset() = store.edit {
-        it.remove(FONT_SIZE); it.remove(LINE_HEIGHT); it.remove(VERSE_NUMBERS); it.remove(HEADINGS); it.remove(STRONGS_TAP)
+        it.remove(FONT_SIZE); it.remove(LINE_HEIGHT); it.remove(VERSE_NUMBERS); it.remove(HEADINGS); it.remove(STRONGS_TAP); it.remove(FOLLOW_ALONG)
     }
 
     private companion object {
@@ -75,5 +77,6 @@ class ReaderSettingsRepository @Inject constructor(@ReaderStore private val stor
         val VERSE_NUMBERS = booleanPreferencesKey("show_verse_numbers")
         val HEADINGS = booleanPreferencesKey("show_headings")
         val STRONGS_TAP = booleanPreferencesKey("strongs_tap")
+        val FOLLOW_ALONG = booleanPreferencesKey("follow_along")
     }
 }

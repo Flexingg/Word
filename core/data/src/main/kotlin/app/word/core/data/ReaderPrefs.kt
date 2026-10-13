@@ -14,6 +14,8 @@ data class ReaderSettings(
     val showVerseNumbers: Boolean = true,
     val showHeadings: Boolean = true,
     val strongsTapEnabled: Boolean = true,
+    /** Highlight and auto-scroll to the verse being read aloud while its chapter is playing. */
+    val followAlong: Boolean = true,
 ) {
     companion object {
         const val DEFAULT_FONT_SIZE = 19f
