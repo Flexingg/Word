@@ -17,7 +17,10 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import app.word.core.data.AppearanceSettings
+import app.word.core.data.AppearanceSettingsRepository
 import app.word.core.designsystem.WordTheme
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.word.core.media.PlaybackEvent
 import app.word.core.media.PlaybackEvents
 import app.word.nav.WordApp
@@ -28,6 +31,7 @@ import javax.inject.Inject
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     @Inject lateinit var playbackEvents: PlaybackEvents
+    @Inject lateinit var appearance: AppearanceSettingsRepository
 
     private val notificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { /* playback works either way */ }
@@ -54,7 +58,8 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= 31) splashScreen.setOnExitAnimationListener { it.remove() }
         val playIntro = savedInstanceState == null && intent.action == Intent.ACTION_MAIN
         setContent {
-            WordTheme {
+            val look by appearance.settings.collectAsStateWithLifecycle(AppearanceSettings())
+            WordTheme(reduceTransparency = look.reduceTransparency) {
                 var intro by rememberSaveable { mutableStateOf(playIntro) }
                 Box {
                     WordApp()

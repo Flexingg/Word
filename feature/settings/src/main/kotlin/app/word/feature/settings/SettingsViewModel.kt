@@ -2,6 +2,8 @@ package app.word.feature.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.word.core.data.AppearanceSettings
+import app.word.core.data.AppearanceSettingsRepository
 import app.word.core.data.AudioSettings
 import app.word.core.data.AudioSettingsRepository
 import app.word.core.data.HabitRepository
@@ -39,6 +41,7 @@ import javax.inject.Inject
 class SettingsViewModel @Inject constructor(
     private val repo: ReaderSettingsRepository,
     private val audioRepo: AudioSettingsRepository,
+    private val appearanceRepo: AppearanceSettingsRepository,
     private val vaultRepo: VaultSettingsRepository,
     private val scheduler: VaultSyncScheduler,
     private val backup: BackupService,
@@ -100,6 +103,11 @@ class SettingsViewModel @Inject constructor(
 
     val audio: StateFlow<AudioSettings> =
         audioRepo.settings.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AudioSettings())
+
+    val appearance: StateFlow<AppearanceSettings> =
+        appearanceRepo.settings.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppearanceSettings())
+
+    fun setReduceTransparency(v: Boolean) = viewModelScope.launch { appearanceRepo.setReduceTransparency(v) }
 
     fun setContinuousPlay(v: Boolean) = viewModelScope.launch { audioRepo.setContinuousPlay(v) }
     fun setDownloadWifiOnly(v: Boolean) = viewModelScope.launch { audioRepo.setDownloadWifiOnly(v) }

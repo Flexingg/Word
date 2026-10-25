@@ -1,5 +1,10 @@
 package app.word.feature.today
 
+import androidx.compose.foundation.lazy.itemsIndexed
+import app.word.core.designsystem.rememberAppearState
+import app.word.core.designsystem.fluidAppear
+import app.word.core.designsystem.fluidItem
+import app.word.core.designsystem.LocalBottomChromePadding
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -32,19 +37,19 @@ import androidx.compose.material.icons.outlined.Eco
 import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material3.Button
+import app.word.core.designsystem.fluid.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
+import app.word.core.designsystem.fluid.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
+import app.word.core.designsystem.fluid.FilledTonalButton
+import app.word.core.designsystem.fluid.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import app.word.core.designsystem.fluid.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import app.word.core.designsystem.fluid.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -88,19 +93,22 @@ fun TodayScreen(
         return
     }
 
+    val appear = rememberAppearState()
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp + LocalBottomChromePadding.current),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        item(key = "greeting") { Greeting(stats) }
+        // Cards rise in one after another the first time Today opens; n is each card's order on screen.
+        var n = 0
+        fluidItem(appear, "greeting", n++) { Greeting(stats) }
 
         items(stats.unseenMilestones, key = { "ms-" + it.milestone.id }) { m ->
             MilestoneBanner(m, onDismiss = { viewModel.dismissMilestone(m.milestone.id) })
         }
 
         state.target?.let { target ->
-            item(key = "continue") {
+            fluidItem(appear, "continue", n++) {
                 ContinueCard(
                     target = target,
                     bookName = state.bookNames[target.book] ?: "Book ${target.book}",
@@ -111,12 +119,12 @@ fun TodayScreen(
             }
         }
 
-        item(key = "goal") { GoalRingCard(stats.goalProgress) }
+        fluidItem(appear, "goal", n++) { GoalRingCard(stats.goalProgress) }
 
-        item(key = "streak") { StreakCard(stats.streak, stats.weekDots) }
+        fluidItem(appear, "streak", n++) { StreakCard(stats.streak, stats.weekDots) }
 
         state.verse?.let { verse ->
-            item(key = "verse") {
+            fluidItem(appear, "verse", n++) {
                 VerseOfDayCard(
                     verse = verse,
                     onReadInContext = { onOpenReader(verse.ref.book, verse.ref.chapter, verse.ref.verseStart) },
@@ -125,29 +133,32 @@ fun TodayScreen(
         }
 
         if (state.plans.isNotEmpty()) {
-            item(key = "plans-title") {
+            fluidItem(appear, "plans-title", n++) {
                 Text("Today's plan", style = MaterialTheme.typography.titleLarge)
             }
-            items(state.plans, key = { "plan-" + it.subscribed.plan.id }) { reading ->
+            val first = n
+            itemsIndexed(state.plans, key = { _, it -> "plan-" + it.subscribed.plan.id }) { i, reading ->
                 PlanCard(
                     reading = reading,
                     onOpenPlan = { onOpenPlan(reading.subscribed.plan.id) },
                     onRead = { ref -> onOpenReader(ref.book, ref.chapter, null) },
                     onListenAll = { chapters, start -> viewModel.playQueue(chapters, start) },
+                    modifier = Modifier.fluidAppear(appear, "plan-" + reading.subscribed.plan.id, first + i),
                 )
             }
+            n += state.plans.size
         } else if (!state.hasPlanSubscription) {
-            item(key = "plans-invite") { FollowPlanCard(onOpenPlans) }
+            fluidItem(appear, "plans-invite", n++) { FollowPlanCard(onOpenPlans) }
         }
 
-        item(key = "prompt") {
+        fluidItem(appear, "prompt", n++) {
             NotificationPromptCard(
                 enabled = stats.settings.remindersEnabled && !stats.settings.notificationPromptDismissed,
                 onDismiss = viewModel::dismissNotificationPrompt,
             )
         }
 
-        item(key = "progress") { ProgressEntry(stats, onOpenProgress) }
+        fluidItem(appear, "progress", n) { ProgressEntry(stats, onOpenProgress) }
     }
 }
 
@@ -296,6 +307,7 @@ private fun PlanCard(
     onOpenPlan: () -> Unit,
     onRead: (ChapterRef) -> Unit,
     onListenAll: (List<ChapterRef>, Int) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val plan = reading.subscribed.plan
     val complete = reading.dayComplete
@@ -303,7 +315,7 @@ private fun PlanCard(
     val next = reading.nextUndone ?: chapters.firstOrNull()
 
     Card(
-        Modifier.fillMaxWidth(),
+        modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         shape = MaterialTheme.shapes.extraLarge,
     ) {

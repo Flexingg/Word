@@ -16,12 +16,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import app.word.core.designsystem.fluid.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
+import app.word.core.designsystem.fluid.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -87,6 +87,15 @@ fun SettingsScreen(modifier: Modifier = Modifier, viewModel: SettingsViewModel =
         SettingSwitch("Tap words for Strong’s", "Tap a word to open its Hebrew or Greek entry", settings.strongsTapEnabled, viewModel::setStrongsTap)
         SettingSwitch("Follow along", "Highlight and scroll to the verse being read aloud", settings.followAlong, viewModel::setFollowAlong)
         OutlinedButton(onClick = { viewModel.reset() }) { Text("Reset reader settings") }
+
+        val appearance by viewModel.appearance.collectAsStateWithLifecycle()
+        Text("Appearance", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 8.dp))
+        SettingSwitch(
+            "Reduce transparency",
+            "Make the floating bars and player solid instead of glass",
+            appearance.reduceTransparency,
+            viewModel::setReduceTransparency,
+        )
 
         val audio by viewModel.audio.collectAsStateWithLifecycle()
         Text("Listening", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 8.dp))

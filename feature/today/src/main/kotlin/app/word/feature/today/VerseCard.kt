@@ -14,8 +14,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Card
+import app.word.core.designsystem.fluid.AssistChip
+import app.word.core.designsystem.fluid.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme

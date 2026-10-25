@@ -2,6 +2,11 @@
 
 package app.word.feature.notes
 
+import androidx.compose.foundation.lazy.itemsIndexed
+import app.word.core.designsystem.rememberAppearState
+import app.word.core.designsystem.fluidAppear
+import app.word.core.designsystem.FluidSpring
+import app.word.core.designsystem.LocalBottomChromePadding
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -32,24 +37,24 @@ import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.FolderZip
-import androidx.compose.material3.AssistChip
+import app.word.core.designsystem.fluid.AssistChip
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilterChip
+import app.word.core.designsystem.fluid.ExtendedFloatingActionButton
+import app.word.core.designsystem.fluid.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import app.word.core.designsystem.fluid.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SuggestionChip
+import app.word.core.designsystem.fluid.SuggestionChip
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
-import androidx.compose.material3.Surface
+import app.word.core.designsystem.fluid.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
@@ -182,9 +187,9 @@ fun NotesScreen(
             onClick = onNewNote,
             icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
             text = { Text("New note") },
-            modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+            modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = LocalBottomChromePadding.current).padding(16.dp),
         )
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = LocalBottomChromePadding.current))
     }
 }
 
@@ -209,11 +214,12 @@ private fun NotesList(
         EmptyState(if (query.isBlank()) "No notes yet. Select verses in the reader, or tap New note." else "No notes match “$query”.")
         return
     }
+    val appear = rememberAppearState()
     LazyColumn(
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp + LocalBottomChromePadding.current),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        items(notes, key = { it.id }) { note ->
+        itemsIndexed(notes, key = { _, it -> it.id }) { index, note ->
             val dismiss = rememberSwipeToDismissBoxState(
                 confirmValueChange = {
                     if (it == SwipeToDismissBoxValue.EndToStart) { viewModel.deleteNote(note.id); true } else false
@@ -221,6 +227,9 @@ private fun NotesList(
             )
             SwipeToDismissBox(
                 state = dismiss,
+                modifier = Modifier
+                    .animateItem(FluidSpring.gentle(), FluidSpring.morph(), FluidSpring.calm())
+                    .fluidAppear(appear, note.id, index),
                 enableDismissFromStartToEnd = false,
                 backgroundContent = {
                     Box(
@@ -307,7 +316,7 @@ private fun BookmarksList(bookmarks: List<Bookmark>, viewModel: NotesViewModel, 
         EmptyState("No bookmarks yet. Select a verse in the reader and tap the bookmark button.")
         return
     }
-    LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
+    LazyColumn(contentPadding = PaddingValues(bottom = 96.dp + LocalBottomChromePadding.current)) {
         items(bookmarks, key = { it.id }) { b ->
             val id = VerseId(b.verseId)
             Row(
@@ -337,7 +346,7 @@ private fun HighlightsList(groups: List<BookHighlights>, viewModel: NotesViewMod
         EmptyState("No highlights yet. Select verses in the reader and pick a colour.")
         return
     }
-    LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
+    LazyColumn(contentPadding = PaddingValues(bottom = 96.dp + LocalBottomChromePadding.current)) {
         groups.forEach { g ->
             item(key = "book-${g.book}") {
                 Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {

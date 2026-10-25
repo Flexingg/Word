@@ -12,10 +12,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Button
+import app.word.core.designsystem.fluid.OutlinedButton
+import app.word.core.designsystem.fluid.Button
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import app.word.core.designsystem.fluid.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
