@@ -1,11 +1,30 @@
 package app.word.nav
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -16,19 +35,22 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.ShortNavigationBar
-import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -39,8 +61,29 @@ import app.word.feature.audio.CarModeScreen
 import app.word.feature.audio.FullPlayer
 import app.word.feature.audio.MiniPlayer
 import app.word.feature.audio.PlayerViewModel
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavDestination
+import app.word.core.designsystem.FluidEdgeScrim
+import app.word.core.designsystem.FluidNavIsland
+import app.word.core.designsystem.FluidNavItem
+import app.word.core.designsystem.FluidSpring
+import app.word.core.designsystem.GlassLevel
+import app.word.core.designsystem.IslandHeight
+import app.word.core.designsystem.LocalBottomChromePadding
+import app.word.core.designsystem.WordTheme
+import app.word.core.designsystem.fluid.IconButton
+import app.word.core.designsystem.fluidTopAppBarColors
+import app.word.core.designsystem.glassColors
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -103,69 +146,82 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: User
     val ownsTopBar = topLevel == TopLevelDestination.READ || isRouteOf(Search::class) || isRouteOf(Lexicon::class) ||
         isRouteOf(NoteEditor::class) || isRoute(Progress) || isRoute(YearInReview) || isRouteOf(PlanDetail::class) || isRoute(PlanBuilder)
     val showBottomBar = topLevel != null
+    val reduceMotion = WordTheme.fluid.reduceMotion
+    val density = LocalDensity.current
+
+    // The island shrinks while content scrolls down and returns on the way back up (or on a tab change).
+    var chromeCompact by remember { mutableStateOf(false) }
+    LaunchedEffect(topLevel) { chromeCompact = false }
+    val collapseOnScroll = remember {
+        object : NestedScrollConnection {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (consumed.y < -6f) chromeCompact = true else if (consumed.y > 6f) chromeCompact = false
+                return Offset.Zero
+            }
+        }
+    }
+    // Content runs under the floating chrome; screens pad their scroll ends by this much.
+    var miniPlayerHeightPx by remember { mutableIntStateOf(0) }
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val chromePadding = if (showBottomBar) {
+        IslandHeight + ISLAND_GAP * 2 + navBarBottom + with(density) { miniPlayerHeightPx.toDp() }
+    } else 0.dp
+
+    // Fresh per destination, so one screen's scroll position never leaves the next one's bar in its glass state.
+    val topBarState = remember(current?.route) { TopAppBarState(-Float.MAX_VALUE, 0f, 0f) }
+    val topBarScroll = TopAppBarDefaults.pinnedScrollBehavior(topBarState)
 
     SharedTransitionLayout {
+    Box(Modifier.fillMaxSize()) {
     Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHost) },
+        modifier = Modifier.nestedScroll(topBarScroll.nestedScrollConnection),
+        containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = {
+            SnackbarHost(snackbarHost, Modifier.padding(bottom = if (showBottomBar) chromePadding - navBarBottom else 0.dp))
+        },
         topBar = {
             if (!ownsTopBar) {
                 TopAppBar(
-                    title = { Text(topLevel?.label ?: "Settings") },
+                    title = { Text(topLevel?.label ?: "Settings", style = MaterialTheme.typography.titleLarge) },
                     navigationIcon = {
                         if (isSettings) {
-                            IconButton(onClick = { navController.popBackStack() }) {
+                            IconButton(onClick = { navController.popBackStack() }, colors = glassIconButtonColors()) {
                                 Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
                             }
                         }
                     },
                     actions = {
                         if (topLevel != null) {
-                            IconButton(onClick = { navController.navigate(Settings) }) {
+                            IconButton(onClick = { navController.navigate(Settings) }, colors = glassIconButtonColors()) {
                                 Icon(Icons.Outlined.Settings, contentDescription = "Settings")
                             }
                         }
                     },
+                    colors = fluidTopAppBarColors(),
+                    scrollBehavior = topBarScroll,
                 )
             }
         },
-        bottomBar = {
-            if (showBottomBar) {
-              Column {
-                // Mini-player sits directly above the bottom bar on top-level screens.
-                AnimatedVisibility(visible = !playerExpanded) {
-                    MiniPlayer(
-                        onExpand = { playerExpanded = true },
-                        sharedScope = this@SharedTransitionLayout,
-                        visibilityScope = this,
-                    )
-                }
-                ShortNavigationBar {
-                    TopLevelDestination.entries.forEach { d ->
-                        val selected = d == topLevel
-                        ShortNavigationBarItem(
-                            selected = selected,
-                            onClick = { navController.navigateTopLevel(d.route) },
-                            icon = {
-                                Icon(if (selected) d.selectedIcon else d.icon, contentDescription = null)
-                            },
-                            label = { Text(d.label) },
-                        )
-                    }
-                }
-              }
-            }
-        },
     ) { padding ->
-        // Screens with their own top bar handle the status-bar inset themselves.
-        val content = if (ownsTopBar) {
-            val dir = LocalLayoutDirection.current
-            PaddingValues(
-                start = padding.calculateStartPadding(dir),
-                end = padding.calculateEndPadding(dir),
-                bottom = padding.calculateBottomPadding(),
-            )
-        } else padding
-        NavHost(navController, startDestination = Today, modifier = Modifier.padding(content).consumeWindowInsets(content)) {
+        // Screens with their own top bar handle the status-bar inset themselves; with the island showing, the
+        // bottom is left to the floating chrome so content can scroll beneath it.
+        val dir = LocalLayoutDirection.current
+        val content = PaddingValues(
+            start = padding.calculateStartPadding(dir),
+            end = padding.calculateEndPadding(dir),
+            top = if (ownsTopBar) 0.dp else padding.calculateTopPadding(),
+            bottom = if (showBottomBar) 0.dp else padding.calculateBottomPadding(),
+        )
+        CompositionLocalProvider(LocalBottomChromePadding provides chromePadding) {
+        NavHost(
+            navController,
+            startDestination = Today,
+            modifier = Modifier.padding(content).consumeWindowInsets(content).nestedScroll(collapseOnScroll),
+            enterTransition = { if (reduceMotion) fadeIn(tween(150)) else fluidEnter() },
+            exitTransition = { if (reduceMotion) fadeOut(tween(150)) else fluidExit() },
+            popEnterTransition = { if (reduceMotion) fadeIn(tween(150)) else fluidPopEnter() },
+            popExitTransition = { if (reduceMotion) fadeOut(tween(150)) else fluidPopExit() },
+        ) {
             composable<Today>(
                 deepLinks = listOf(navDeepLink<Today>(basePath = "${DEEP_LINK_BASE}today")),
             ) {
@@ -279,6 +335,42 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: User
             }
             composable<Settings> { SettingsScreen() }
         }
+        }
+    }
+
+    // Floating chrome: a progressive fade, the glass mini-player capsule and the nav island.
+    AnimatedVisibility(
+        visible = showBottomBar,
+        modifier = Modifier.align(Alignment.BottomCenter),
+        enter = slideInVertically(FluidSpring.morph()) { it } + fadeIn(FluidSpring.gentle()),
+        exit = slideOutVertically(FluidSpring.morph()) { it } + fadeOut(FluidSpring.calm()),
+    ) {
+        Box(Modifier.fillMaxWidth()) {
+            FluidEdgeScrim(Modifier.matchParentSize())
+            Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = ISLAND_GAP)) {
+                AnimatedVisibility(
+                    visible = !playerExpanded,
+                    // Measured here, not on the player, so the height drops to 0 when there is nothing to play.
+                    modifier = Modifier.onSizeChanged { miniPlayerHeightPx = it.height },
+                    enter = fadeIn(FluidSpring.gentle()),
+                    exit = fadeOut(FluidSpring.calm()),
+                ) {
+                    MiniPlayer(
+                        onExpand = { playerExpanded = true },
+                        sharedScope = this@SharedTransitionLayout,
+                        visibilityScope = this,
+                    )
+                }
+                FluidNavIsland(
+                    items = NAV_ITEMS,
+                    selectedIndex = topLevel?.ordinal ?: -1,
+                    onSelect = { navController.navigateTopLevel(TopLevelDestination.entries[it].route) },
+                    compact = chromeCompact,
+                    modifier = Modifier.padding(top = ISLAND_GAP),
+                )
+            }
+        }
+    }
     }
 
     AnimatedVisibility(visible = playerExpanded) {
@@ -295,6 +387,56 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: User
     }
     if (carMode) CarModeScreen(onExit = { carMode = false })
     }
+}
+
+private val ISLAND_GAP = 12.dp
+
+private val NAV_ITEMS = TopLevelDestination.entries.map { FluidNavItem(it.label, it.icon, it.selectedIcon) }
+
+@Composable
+private fun glassIconButtonColors() = IconButtonDefaults.iconButtonColors(containerColor = glassColors(GlassLevel.Thin).fill)
+
+// ----- page transitions -------------------------------------------------------------------------------------------
+
+/** The tab a destination is the root of, or null for pushed screens (reader passages, editors, details). */
+private fun NavDestination.tabIndex(): Int? =
+    TopLevelDestination.entries.indexOfFirst { d -> hasRoute(d.route::class) }.takeIf { it >= 0 }
+
+/** +1 / -1 when moving between tabs (towards the right / left of the island), null for a push or pop. */
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.tabDirection(): Int? {
+    val from = initialState.destination.tabIndex() ?: return null
+    val to = targetState.destination.tabIndex() ?: return null
+    return if (to > from) 1 else if (to < from) -1 else null
+}
+
+/** Tabs glide sideways in the direction of the island's indicator; pushed pages grow out of the page beneath. */
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.fluidEnter(): EnterTransition {
+    val dir = tabDirection()
+    return if (dir != null) {
+        slideInHorizontally(FluidSpring.morph()) { dir * it / 5 } + fadeIn(FluidSpring.gentle())
+    } else {
+        scaleIn(FluidSpring.morph(), initialScale = 0.92f) + fadeIn(FluidSpring.gentle())
+    }
+}
+
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.fluidExit(): ExitTransition {
+    val dir = tabDirection()
+    return if (dir != null) {
+        slideOutHorizontally(FluidSpring.morph()) { -dir * it / 5 } + fadeOut(FluidSpring.calm())
+    } else {
+        scaleOut(FluidSpring.morph(), targetScale = 0.96f) + fadeOut(FluidSpring.gentle())
+    }
+}
+
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.fluidPopEnter(): EnterTransition {
+    val dir = tabDirection()
+    return if (dir != null) fluidEnter() else scaleIn(FluidSpring.morph(), initialScale = 0.96f) + fadeIn(FluidSpring.gentle())
+}
+
+/** Also what the predictive back gesture scrubs: the page shrinks toward ~0.9 under the finger, then lets go. */
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.fluidPopExit(): ExitTransition {
+    val dir = tabDirection()
+    return if (dir != null) fluidExit() else scaleOut(FluidSpring.morph(), targetScale = 0.9f) + fadeOut(FluidSpring.gentle())
 }
 
 /** Switches bottom-bar tabs the usual way: one copy of each tab, state saved and restored. */

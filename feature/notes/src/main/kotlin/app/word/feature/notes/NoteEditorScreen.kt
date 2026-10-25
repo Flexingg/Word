@@ -3,87 +3,122 @@
 package app.word.feature.notes
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
-import androidx.compose.material.icons.outlined.FormatListNumbered
-import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FormatBold
 import androidx.compose.material.icons.outlined.FormatItalic
+import androidx.compose.material.icons.outlined.FormatListNumbered
 import androidx.compose.material.icons.outlined.FormatQuote
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Title
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.InputChip
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.word.core.designsystem.FluidEdgeScrim
+import app.word.core.designsystem.FluidRadius
+import app.word.core.designsystem.FluidSpring
+import app.word.core.designsystem.GlassLevel
+import app.word.core.designsystem.GlassSurface
+import app.word.core.designsystem.ScriptureFontFamily
+import app.word.core.designsystem.fluid.AssistChip
+import app.word.core.designsystem.fluid.IconButton
+import app.word.core.designsystem.fluid.SuggestionChip
+import app.word.core.designsystem.fluid.TextButton
+import app.word.core.designsystem.fluidPress
+import app.word.core.designsystem.fluidTopAppBarColors
+import app.word.core.designsystem.glassColors
 import app.word.core.markdown.EditState
 import app.word.core.markdown.MarkdownDoc
 import app.word.core.markdown.MarkdownEdit
 import app.word.core.model.BibleRef
 import app.word.core.model.NoteKind
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 /**
- * Markdown note editor: title, formatting toolbar, body, preview toggle, tags, debounced autosave.
- * Deleting pops back; the app shows an Undo snackbar.
+ * Markdown note editor where the writing is the page: a small title and tag line at the top, then a borderless body
+ * that fills the screen, with formatting in a floating glass pill above the keyboard. Preview toggles in place,
+ * autosave is debounced, and deleting pops back (the app shows an Undo snackbar).
  */
 @Composable
 fun NoteEditorScreen(
@@ -99,9 +134,12 @@ fun NoteEditorScreen(
     val leave = { viewModel.flush(); onBack() }
     BackHandler { leave() }
     val openRef: (BibleRef) -> Unit = { r -> viewModel.flush(); onOpenReader(r.book, r.chapter, r.verseStart) }
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    val glassButton = IconButtonDefaults.iconButtonColors(containerColor = glassColors(GlassLevel.Thin).fill)
 
     Scaffold(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 title = {
@@ -111,22 +149,37 @@ fun NoteEditorScreen(
                             NoteKind.CHAPTER -> "Chapter note"
                             NoteKind.FREE -> "Note"
                         },
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = leave) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back") }
+                    IconButton(onClick = leave, colors = glassButton) {
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
+                    }
                 },
                 actions = {
-                    IconButton(onClick = viewModel::togglePreview) {
-                        Icon(
-                            if (state.preview) Icons.Outlined.Edit else Icons.Outlined.Visibility,
-                            contentDescription = if (state.preview) "Edit" else "Preview",
-                        )
+                    IconButton(onClick = viewModel::togglePreview, colors = glassButton) {
+                        AnimatedContent(
+                            state.preview,
+                            transitionSpec = {
+                                (scaleIn(FluidSpring.release(), initialScale = 0.6f) + fadeIn(FluidSpring.gentle()))
+                                    .togetherWith(scaleOut(FluidSpring.calm(), targetScale = 0.6f) + fadeOut(FluidSpring.calm()))
+                            },
+                            label = "previewIcon",
+                        ) { preview ->
+                            Icon(
+                                if (preview) Icons.Outlined.Edit else Icons.Outlined.Visibility,
+                                contentDescription = if (preview) "Edit" else "Preview",
+                            )
+                        }
                     }
-                    IconButton(onClick = { viewModel.delete(); onBack() }) {
+                    IconButton(onClick = { viewModel.delete(); onBack() }, colors = glassButton) {
                         Icon(Icons.Outlined.Delete, contentDescription = "Delete note")
                     }
                 },
+                colors = fluidTopAppBarColors(),
+                scrollBehavior = scrollBehavior,
             )
         },
     ) { padding ->
@@ -147,6 +200,9 @@ fun NoteEditorScreen(
     }
 }
 
+/** Space kept clear under the body so the last lines can scroll above the floating format bar. */
+private val TOOLBAR_CLEARANCE = 96.dp
+
 @Composable
 private fun EditorBody(
     state: EditorUiState,
@@ -159,8 +215,8 @@ private fun EditorBody(
 ) {
     var body by remember(state.loaded) { mutableStateOf(TextFieldValue(state.body, TextRange(state.body.length))) }
     var showLink by remember { mutableStateOf(false) }
+    var bodyFocused by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
-    val scope = rememberCoroutineScope()
     LaunchedEffect(state.isNew, state.loaded) {
         if (state.isNew && state.kind == NoteKind.FREE) { delay(150); runCatching { focus.requestFocus() } }
     }
@@ -172,79 +228,90 @@ private fun EditorBody(
         viewModel.onBody(r.text)
     }
 
-    Column(modifier.fillMaxSize().imePadding()) {
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-            if (state.refLabel != null) {
-                AssistChip(
-                    onClick = {
-                        val s = state.anchorStart ?: return@AssistChip
-                        onOpenReader(s / 1_000_000, s / 1_000 % 1_000, (s % 1_000).takeIf { it > 0 })
-                    },
-                    label = { Text(state.refLabel) },
-                    leadingIcon = { Icon(Icons.Outlined.MenuBook, null, Modifier.size(18.dp)) },
-                )
-                if (state.quote.isNotBlank()) {
-                    Surface(
-                        shape = MaterialTheme.shapes.large,
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                    ) {
-                        Text(
-                            state.quote,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 6,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(12.dp),
-                        )
-                    }
+    val scheme = MaterialTheme.colorScheme
+    val bodyStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 18.sp, lineHeight = 30.sp, color = scheme.onSurface)
+
+    BoxWithConstraints(modifier.fillMaxSize().imePadding()) {
+        val viewport = maxHeight
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp)
+                .padding(bottom = TOOLBAR_CLEARANCE),
+        ) {
+            NoteHeader(state, suggestions, viewModel, onOpenReader, onTitleDone = { runCatching { focus.requestFocus() } })
+
+            AnimatedContent(
+                state.preview,
+                transitionSpec = {
+                    (fadeIn(FluidSpring.gentle()) + scaleIn(FluidSpring.morph(), initialScale = 0.98f))
+                        .togetherWith(fadeOut(FluidSpring.calm()))
+                },
+                label = "editorMode",
+                modifier = Modifier.padding(top = 20.dp),
+            ) { preview ->
+                if (preview) {
+                    MarkdownView(
+                        markdown = state.body,
+                        parser = parser,
+                        onRef = openRef,
+                        onToggleTask = { line ->
+                            val toggled = MarkdownDoc.toggleTask(state.body, line)
+                            viewModel.onBody(toggled)
+                            body = TextFieldValue(toggled)
+                        },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = viewport * 0.6f),
+                    )
+                } else {
+                    BasicTextField(
+                        value = body,
+                        onValueChange = { body = it; viewModel.onBody(it.text) },
+                        textStyle = bodyStyle,
+                        cursorBrush = SolidColor(scheme.primary),
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            // The body is the page: it reaches the bottom of the screen, so a tap anywhere below
+                            // the last line lands in it.
+                            .heightIn(min = viewport * 0.7f)
+                            .focusRequester(focus)
+                            .onFocusChanged { bodyFocused = it.isFocused },
+                        decorationBox = { inner ->
+                            Box {
+                                if (body.text.isEmpty()) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text("Start writing…", style = bodyStyle.copy(color = scheme.onSurfaceVariant.copy(alpha = 0.7f)))
+                                        Text(
+                                            "Markdown works. Link a verse with [[John 3#16]] or just type John 3:16.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = scheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                        )
+                                    }
+                                }
+                                inner()
+                            }
+                        },
+                    )
                 }
-            }
-            OutlinedTextField(
-                value = state.title,
-                onValueChange = viewModel::onTitle,
-                placeholder = { Text("Title") },
-                textStyle = MaterialTheme.typography.titleLarge,
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-            )
-            TagEditor(state.tags, suggestions, viewModel)
-            if (state.preview) {
-                if (state.title.isNotBlank()) {
-                    Text(state.title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp))
-                }
-                MarkdownView(
-                    markdown = state.body,
-                    parser = parser,
-                    onRef = openRef,
-                    onToggleTask = { line -> viewModel.onBody(MarkdownDoc.toggleTask(state.body, line)); body = TextFieldValue(MarkdownDoc.toggleTask(state.body, line)) },
-                    modifier = Modifier.padding(vertical = 12.dp),
-                )
-            } else {
-                OutlinedTextField(
-                    value = body,
-                    onValueChange = { body = it; viewModel.onBody(it.text) },
-                    placeholder = { Text("Write in Markdown. Link a verse with [[John 3#16]] or just type John 3:16.") },
-                    minLines = 8,
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp).focusRequester(focus),
-                )
             }
         }
-        if (!state.preview) {
-            HorizontalDivider()
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                FormatButton(Icons.Outlined.FormatBold, "Bold") { apply(MarkdownEdit::bold) }
-                FormatButton(Icons.Outlined.FormatItalic, "Italic") { apply(MarkdownEdit::italic) }
-                FormatButton(Icons.Outlined.Title, "Heading") { apply(MarkdownEdit::heading) }
-                FormatButton(Icons.AutoMirrored.Outlined.FormatListBulleted, "Bullet list") { apply(MarkdownEdit::bullet) }
-                FormatButton(Icons.Outlined.FormatListNumbered, "Numbered list") { apply(MarkdownEdit::numbered) }
-                FormatButton(Icons.Outlined.Checklist, "Checklist") { apply(MarkdownEdit::checklist) }
-                FormatButton(Icons.Outlined.FormatQuote, "Quote") { apply(MarkdownEdit::quote) }
-                FormatButton(Icons.Outlined.Link, "Link to a verse") { showLink = true }
+
+        // Fade the page under the format bar, then float the bar itself.
+        AnimatedVisibility(
+            visible = !state.preview,
+            modifier = Modifier.align(Alignment.BottomCenter),
+            enter = slideInVertically(FluidSpring.morph()) { it } + fadeIn(FluidSpring.gentle()),
+            exit = slideOutVertically(FluidSpring.morph()) { it } + fadeOut(FluidSpring.calm()),
+        ) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
+                FluidEdgeScrim(Modifier.matchParentSize())
+                FormatBar(
+                    emphasized = bodyFocused,
+                    onFormat = ::apply,
+                    onLink = { showLink = true },
+                    modifier = Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
+                )
             }
         }
     }
@@ -258,45 +325,169 @@ private fun EditorBody(
     }
 }
 
+/** Reference, quote, title and tags: deliberately small so the body below stays the main event. */
 @Composable
-private fun FormatButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
-    IconButton(onClick = onClick) { Icon(icon, contentDescription = label) }
+private fun NoteHeader(
+    state: EditorUiState,
+    suggestions: List<String>,
+    viewModel: NoteEditorViewModel,
+    onOpenReader: (Int, Int, Int?) -> Unit,
+    onTitleDone: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (state.refLabel != null) {
+            AssistChip(
+                onClick = {
+                    val s = state.anchorStart ?: return@AssistChip
+                    onOpenReader(s / 1_000_000, s / 1_000 % 1_000, (s % 1_000).takeIf { it > 0 })
+                },
+                label = { Text(state.refLabel, style = MaterialTheme.typography.labelMedium) },
+                leadingIcon = { Icon(Icons.Outlined.MenuBook, null, Modifier.size(16.dp)) },
+            )
+            if (state.quote.isNotBlank()) QuoteBlock(state.quote)
+        }
+        BasicTextField(
+            value = state.title,
+            onValueChange = viewModel::onTitle,
+            singleLine = true,
+            textStyle = MaterialTheme.typography.titleMedium.copy(color = scheme.onSurface),
+            cursorBrush = SolidColor(scheme.primary),
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
+            keyboardActions = KeyboardActions(onNext = { onTitleDone() }),
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+            decorationBox = { inner ->
+                Box {
+                    if (state.title.isEmpty()) {
+                        Text("Title", style = MaterialTheme.typography.titleMedium, color = scheme.onSurfaceVariant.copy(alpha = 0.6f))
+                    }
+                    inner()
+                }
+            },
+        )
+        TagLine(state.tags, suggestions, viewModel)
+    }
 }
 
+/** The anchored verse text, two lines until tapped. */
 @Composable
-private fun TagEditor(tags: List<String>, suggestions: List<String>, viewModel: NoteEditorViewModel) {
+private fun QuoteBlock(quote: String) {
+    var expanded by remember { mutableStateOf(false) }
+    Text(
+        quote,
+        style = TextStyle(fontFamily = ScriptureFontFamily, fontStyle = FontStyle.Italic, fontSize = 15.sp, lineHeight = 22.sp),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = if (expanded) Int.MAX_VALUE else 2,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier
+            .fillMaxWidth()
+            .animateContentSize(FluidSpring.morph())
+            .clickable(onClickLabel = if (expanded) "Collapse verse" else "Show whole verse") { expanded = !expanded }
+            .padding(vertical = 4.dp),
+    )
+}
+
+/** Tags as small pills on one flowing line, with an inline field to add more; suggestions only while typing a tag. */
+@Composable
+private fun TagLine(tags: List<String>, suggestions: List<String>, viewModel: NoteEditorViewModel) {
     var draft by remember { mutableStateOf("") }
+    var focused by remember { mutableStateOf(false) }
+    val scheme = MaterialTheme.colorScheme
     fun commit() { viewModel.addTag(draft); draft = "" }
-    Column(Modifier.padding(top = 8.dp)) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            tags.forEach { t ->
-                InputChip(
-                    selected = false,
-                    onClick = { viewModel.removeTag(t) },
-                    label = { Text("#$t") },
-                    trailingIcon = { Icon(Icons.Outlined.Close, contentDescription = "Remove tag $t", modifier = Modifier.size(16.dp)) },
-                )
-            }
+    Column {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            tags.forEach { t -> TagPill(t, onRemove = { viewModel.removeTag(t) }) }
+            BasicTextField(
+                value = draft,
+                onValueChange = { v -> if (v.endsWith(",") || v.endsWith(" ")) { draft = v.dropLast(1); commit() } else draft = v },
+                singleLine = true,
+                textStyle = MaterialTheme.typography.labelLarge.copy(color = scheme.onSurface),
+                cursorBrush = SolidColor(scheme.primary),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { commit() }),
+                modifier = Modifier
+                    .widthIn(min = 72.dp)
+                    .padding(vertical = 6.dp)
+                    .onFocusChanged { focused = it.isFocused; if (!it.isFocused && draft.isNotBlank()) commit() },
+                decorationBox = { inner ->
+                    Box {
+                        if (draft.isEmpty()) {
+                            Text("+ tag", style = MaterialTheme.typography.labelLarge, color = scheme.onSurfaceVariant.copy(alpha = 0.7f))
+                        }
+                        inner()
+                    }
+                },
+            )
         }
-        OutlinedTextField(
-            value = draft,
-            onValueChange = { v -> if (v.endsWith(",") || v.endsWith(" ")) { draft = v.dropLast(1); commit() } else draft = v },
-            placeholder = { Text("Add tag") },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { commit() }),
-            trailingIcon = {
-                if (draft.isNotBlank()) IconButton(onClick = { commit() }) { Icon(Icons.Outlined.Add, contentDescription = "Add tag") }
-            },
-            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-        )
         val unused = suggestions.filter { it !in tags && (draft.isBlank() || it.contains(draft.trim(), ignoreCase = true)) }.take(8)
-        if (unused.isNotEmpty()) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+        AnimatedVisibility(
+            visible = focused && unused.isNotEmpty(),
+            enter = fadeIn(FluidSpring.gentle()) + expandVertically(FluidSpring.morph()),
+            exit = fadeOut(FluidSpring.calm()) + shrinkVertically(FluidSpring.morph()),
+        ) {
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 unused.forEach { SuggestionChip(onClick = { viewModel.addTag(it); draft = "" }, label = { Text("#$it") }) }
             }
         }
     }
+}
+
+@Composable
+private fun TagPill(tag: String, onRemove: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        Modifier
+            .fluidPress(source)
+            .heightIn(min = 28.dp)
+            .background(scheme.secondaryContainer, CircleShape)
+            .clickable(source, null, onClickLabel = "Remove tag $tag", onClick = onRemove)
+            .padding(start = 10.dp, end = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text("#$tag", style = MaterialTheme.typography.labelMedium, color = scheme.onSecondaryContainer)
+        Icon(Icons.Outlined.Close, contentDescription = null, tint = scheme.onSecondaryContainer, modifier = Modifier.size(14.dp))
+    }
+}
+
+/** Formatting tools in a floating glass pill; it lifts slightly while the body has focus. */
+@Composable
+private fun FormatBar(
+    emphasized: Boolean,
+    onFormat: ((EditState) -> EditState) -> Unit,
+    onLink: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    GlassSurface(
+        modifier = modifier,
+        shape = RoundedCornerShape(FluidRadius.xl),
+        level = GlassLevel.Regular,
+        elevation = if (emphasized) 18.dp else 10.dp,
+    ) {
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(0.dp),
+        ) {
+            FormatButton(Icons.Outlined.FormatBold, "Bold") { onFormat(MarkdownEdit::bold) }
+            FormatButton(Icons.Outlined.FormatItalic, "Italic") { onFormat(MarkdownEdit::italic) }
+            FormatButton(Icons.Outlined.Title, "Heading") { onFormat(MarkdownEdit::heading) }
+            FormatButton(Icons.AutoMirrored.Outlined.FormatListBulleted, "Bullet list") { onFormat(MarkdownEdit::bullet) }
+            FormatButton(Icons.Outlined.FormatListNumbered, "Numbered list") { onFormat(MarkdownEdit::numbered) }
+            FormatButton(Icons.Outlined.Checklist, "Checklist") { onFormat(MarkdownEdit::checklist) }
+            FormatButton(Icons.Outlined.FormatQuote, "Quote") { onFormat(MarkdownEdit::quote) }
+            FormatButton(Icons.Outlined.Link, "Link to a verse", onLink)
+        }
+    }
+}
+
+@Composable
+private fun FormatButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+    IconButton(onClick = onClick) { Icon(icon, contentDescription = label) }
 }
 
 /** The "reference picker": type a reference, see the verse, insert a `[[John 3#16]]` link. */

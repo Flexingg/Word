@@ -5,7 +5,19 @@ package app.word.feature.audio
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,11 +27,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,12 +41,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.word.core.designsystem.FluidRadius
+import app.word.core.designsystem.FluidSpring
+import app.word.core.designsystem.GlassLevel
+import app.word.core.designsystem.LuminousProgress
+import app.word.core.designsystem.fluid.FilledIconButton
+import app.word.core.designsystem.fluidPress
+import app.word.core.designsystem.glass
+import app.word.core.designsystem.glassColors
 
 /** Shared-element key linking the mini-player and the full player. */
 const val PLAYER_SHARED_KEY = "player-container"
 
 /**
- * Compact player shown above the bottom bar. Renders nothing until something has been loaded.
+ * Compact glass capsule floating above the nav island. Renders nothing until something has been loaded.
  * [sharedScope] / [visibilityScope] drive the container-transform to the full player.
  */
 @Composable
@@ -52,21 +69,21 @@ fun MiniPlayer(
     val progress by viewModel.progress.collectAsStateWithLifecycle()
     if (!state.hasMedia) return
 
+    val glass = glassColors(GlassLevel.Regular)
+    val shape = RoundedCornerShape(FluidRadius.lg)
     with(sharedScope) {
-        Surface(
-            modifier = modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 4.dp)
-                .sharedBounds(rememberSharedContentState(PLAYER_SHARED_KEY), visibilityScope)
-                .clickable(onClickLabel = "Open player", role = Role.Button, onClick = onExpand),
-            shape = MaterialTheme.shapes.extraLarge,
-            color = MaterialTheme.colorScheme.secondaryContainer,
-            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-            tonalElevation = 2.dp,
-        ) {
-            Column {
+        val source = remember { MutableInteractionSource() }
+        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+            Column(
+                modifier
+                    .fillMaxWidth()
+                    .sharedBounds(rememberSharedContentState(PLAYER_SHARED_KEY), visibilityScope)
+                    .fluidPress(source, haptics = false)
+                    .glass(shape, glass, elevation = 12.dp)
+                    .clickable(source, LocalIndication.current, onClickLabel = "Open player", role = Role.Button, onClick = onExpand),
+            ) {
                 Row(
-                    Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
+                    Modifier.padding(start = 18.dp, end = 8.dp, top = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -80,23 +97,33 @@ fun MiniPlayer(
                         Text(
                             "${formatClock(progress.positionMs)} / ${formatClock(progress.durationMs)}",
                             style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                         )
                     }
                     FilledIconButton(onClick = viewModel::togglePlayPause) {
-                        Icon(
-                            if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                            contentDescription = if (state.isPlaying) "Pause" else "Play",
-                        )
+                        AnimatedContent(
+                            state.isPlaying,
+                            transitionSpec = {
+                                (scaleIn(FluidSpring.release(), initialScale = 0.6f) + fadeIn(FluidSpring.gentle()))
+                                    .togetherWith(scaleOut(FluidSpring.calm(), targetScale = 0.6f) + fadeOut(FluidSpring.calm()))
+                            },
+                            label = "playPause",
+                        ) { playing ->
+                            Icon(
+                                if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                contentDescription = if (playing) "Pause" else "Play",
+                            )
+                        }
                     }
                 }
-                LinearProgressIndicator(
+                LuminousProgress(
                     progress = { progress.fraction },
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .padding(bottom = 8.dp)
+                        .padding(horizontal = 18.dp)
+                        .padding(bottom = 6.dp)
                         .semantics { contentDescription = "Playback progress" },
+                    thickness = 3.dp,
                 )
             }
         }

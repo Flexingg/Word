@@ -146,6 +146,18 @@ jobs:
             --title "Nightly (${GITHUB_SHA::7})" \
             --notes "Automated build of \`main\` at ${GITHUB_SHA}. Version ${WORD_VERSION_NAME}."
 
+      # Run the workflow by hand on a branch to share a build for review without merging it.
+      - name: Publish branch preview pre-release
+        if: github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/') && github.ref != 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="preview-$(echo "$GITHUB_REF_NAME" | tr -c 'A-Za-z0-9._-' '-' | sed 's/-*$//')"
+          gh release delete "$tag" --cleanup-tag --yes || true
+          gh release create "$tag" dist/* --prerelease --target "$GITHUB_SHA" \
+            --title "Preview: ${GITHUB_REF_NAME} (${GITHUB_SHA::7})" \
+            --notes "Preview build of branch \`${GITHUB_REF_NAME}\` at ${GITHUB_SHA}. Version ${WORD_VERSION_NAME}. Not a release."
+
       - name: Publish release
         if: startsWith(github.ref, 'refs/tags/v')
         env:

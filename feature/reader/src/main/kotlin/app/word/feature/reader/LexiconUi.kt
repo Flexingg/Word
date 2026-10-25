@@ -2,6 +2,7 @@
 
 package app.word.feature.reader
 
+import app.word.core.designsystem.fluidTopAppBarColors
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,18 +25,18 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
-import androidx.compose.material3.AssistChip
+import app.word.core.designsystem.fluid.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalButton
+import app.word.core.designsystem.fluid.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import app.word.core.designsystem.fluid.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
+import app.word.core.designsystem.fluid.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -102,6 +103,7 @@ fun LexiconScreen(
         modifier = modifier,
         topBar = {
             TopAppBar(
+                colors = fluidTopAppBarColors(),
                 title = { Text(state.strongs ?: "Lexicon") },
                 navigationIcon = {
                     IconButton(onClick = { if (!viewModel.back()) onBack() }) {

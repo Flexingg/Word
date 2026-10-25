@@ -28,7 +28,17 @@ data class ScriptureTypography(
     ),
 )
 
-internal val WordTypography = Typography()
+/** Material type scale with Living Flow weights: medium-weight titles and headlines, slightly roomier body text. */
+internal val WordTypography = Typography().run {
+    copy(
+        headlineLarge = headlineLarge.copy(fontWeight = FontWeight.Medium),
+        headlineMedium = headlineMedium.copy(fontWeight = FontWeight.Medium),
+        headlineSmall = headlineSmall.copy(fontWeight = FontWeight.Medium),
+        titleLarge = titleLarge.copy(fontWeight = FontWeight.Medium),
+        bodyLarge = bodyLarge.copy(lineHeight = 26.sp),
+        bodyMedium = bodyMedium.copy(fontSize = 15.sp, lineHeight = 22.sp),
+    )
+}
 
 /** Scripture body style driven by the user's reader settings (shared by the reader and the settings preview). */
 fun scriptureTextStyle(fontSizeSp: Float, lineHeightMultiplier: Float): TextStyle = TextStyle(

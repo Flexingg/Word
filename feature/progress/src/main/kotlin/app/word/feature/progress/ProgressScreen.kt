@@ -1,5 +1,6 @@
 package app.word.feature.progress
 
+import app.word.core.designsystem.fluidTopAppBarColors
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,12 +21,12 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Eco
 import androidx.compose.material.icons.outlined.Spa
-import androidx.compose.material3.Card
+import app.word.core.designsystem.fluid.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import app.word.core.designsystem.fluid.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
@@ -66,6 +67,7 @@ fun ProgressScreen(
         modifier = modifier,
         topBar = {
             TopAppBar(
+                colors = fluidTopAppBarColors(),
                 title = { Text("Your progress") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {

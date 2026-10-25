@@ -2,6 +2,7 @@
 
 package app.word.feature.plans
 
+import app.word.core.designsystem.fluidTopAppBarColors
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -22,18 +23,18 @@ import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Remove
-import androidx.compose.material3.Button
+import app.word.core.designsystem.fluid.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
+import app.word.core.designsystem.fluid.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import app.word.core.designsystem.fluid.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import app.word.core.designsystem.fluid.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import app.word.core.designsystem.fluid.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
@@ -80,6 +81,7 @@ fun PlanBuilderScreen(
         modifier = modifier,
         topBar = {
             TopAppBar(
+                colors = fluidTopAppBarColors(),
                 title = { Text("Build your own plan") },
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back") }

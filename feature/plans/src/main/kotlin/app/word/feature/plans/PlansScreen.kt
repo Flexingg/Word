@@ -2,6 +2,11 @@
 
 package app.word.feature.plans
 
+import androidx.compose.foundation.lazy.itemsIndexed
+import app.word.core.designsystem.rememberAppearState
+import app.word.core.designsystem.FluidAppear
+import app.word.core.designsystem.FluidSpring
+import app.word.core.designsystem.LocalBottomChromePadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,15 +27,15 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import app.word.core.designsystem.fluid.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
+import app.word.core.designsystem.fluid.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalButton
+import app.word.core.designsystem.fluid.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import app.word.core.designsystem.fluid.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
@@ -38,9 +43,9 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
+import app.word.core.designsystem.fluid.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import app.word.core.designsystem.fluid.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -80,10 +85,11 @@ fun PlansScreen(
         }
     }
 
+    val appear = rememberAppearState()
     Box(modifier.fillMaxSize()) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp + LocalBottomChromePadding.current),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item("tabs") {
@@ -103,7 +109,8 @@ fun PlansScreen(
                         EmptyYourPlans(onBrowse = { tabChoice = 1 })
                     }
                 }
-                items(state.subscribed, key = { "sub-" + it.plan.id }) { sp ->
+                itemsIndexed(state.subscribed, key = { _, it -> "sub-" + it.plan.id }) { i, sp ->
+                    FluidAppear(appear, "sub-" + sp.plan.id, i + 1, Modifier.animateItem(FluidSpring.gentle(), FluidSpring.morph(), FluidSpring.calm())) {
                     SubscribedPlanCard(
                         subscribed = sp,
                         onOpen = { onOpenPlan(sp.plan.id) },
@@ -111,19 +118,22 @@ fun PlansScreen(
                         onSpread = { viewModel.spread(sp.plan.id) },
                         onShift = { viewModel.shift(sp.plan.id) },
                     )
+                    }
                 }
             } else {
                 item("build") { BuildOwnCard(onNewPlan) }
-                items(state.browse, key = { "browse-" + it.plan.id }) { item ->
+                itemsIndexed(state.browse, key = { _, it -> "browse-" + it.plan.id }) { i, item ->
+                    FluidAppear(appear, "browse-" + item.plan.id, i + 2, Modifier.animateItem(FluidSpring.gentle(), FluidSpring.morph(), FluidSpring.calm())) {
                     BrowsePlanCard(
                         item = item,
                         onOpen = { onOpenPlan(item.plan.id) },
                         onDelete = { deleting = item },
                     )
+                    }
                 }
             }
         }
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = LocalBottomChromePadding.current))
     }
 
     deleting?.let { target ->

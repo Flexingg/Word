@@ -2,6 +2,11 @@
 
 package app.word.feature.reader
 
+import app.word.core.designsystem.fluidTopAppBarColors
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.material3.ScaffoldDefaults
+import app.word.core.designsystem.LocalBottomChromePadding
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -51,9 +56,9 @@ import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.AssistChip
+import app.word.core.designsystem.fluid.AssistChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import app.word.core.designsystem.fluid.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -61,7 +66,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
+import app.word.core.designsystem.fluid.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -215,6 +220,7 @@ fun ReaderScreen(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             TopAppBar(
+                colors = fluidTopAppBarColors(),
                 title = {
                     Surface(
                         onClick = { showPicker = true },
@@ -268,7 +274,9 @@ fun ReaderScreen(
                 scrollBehavior = scrollBehavior,
             )
         },
-        snackbarHost = { SnackbarHost(snackbar) },
+        snackbarHost = { SnackbarHost(snackbar, Modifier.padding(bottom = LocalBottomChromePadding.current)) },
+        // The floating chrome owns the bottom inset (LocalBottomChromePadding); content runs beneath it.
+        contentWindowInsets = ScaffoldDefaults.contentWindowInsets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
     ) { padding ->
         Box(
             Modifier.fillMaxSize().padding(padding).pointerInput(Unit) {
@@ -322,7 +330,7 @@ fun ReaderScreen(
             }
             AnimatedVisibility(
                 visible = state.selection.isNotEmpty(),
-                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp),
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = LocalBottomChromePadding.current).padding(16.dp),
                 enter = slideInVertically { it } + fadeIn(),
                 exit = slideOutVertically { it } + fadeOut(),
             ) {
@@ -452,7 +460,7 @@ private fun ReaderList(
         modifier = Modifier.fillMaxSize()
             .onGloballyPositioned { listTop = it.positionInWindow().y; listHeight = it.size.height }
             .nestedScroll(followScroll.connection),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 12.dp + LocalBottomChromePadding.current),
     ) {
         items(state.items, key = { it.key }, contentType = { it::class }) { item ->
             when (item) {
