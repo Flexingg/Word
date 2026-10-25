@@ -1,5 +1,13 @@
 package app.word.feature.progress
 
+import app.word.core.designsystem.FluidSpring
+import app.word.core.designsystem.FluidAppear
+import app.word.core.designsystem.rememberAppearState
+import app.word.core.designsystem.fluidItem
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.material3.TopAppBarDefaults
+import app.word.core.designsystem.FluidTopBar
+import app.word.core.designsystem.FluidScaffold
 import app.word.core.designsystem.fluidTopAppBarColors
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -27,10 +35,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import app.word.core.designsystem.fluid.IconButton
-import androidx.compose.material3.LinearWavyProgressIndicator
+import app.word.core.designsystem.fluid.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -63,30 +70,35 @@ fun ProgressScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val stats = state.stats
 
-    Scaffold(
-        modifier = modifier,
+    val topBarScroll = TopAppBarDefaults.pinnedScrollBehavior()
+    FluidScaffold(
+        modifier = modifier.nestedScroll(topBarScroll.nestedScrollConnection),
         topBar = {
-            TopAppBar(
-                colors = fluidTopAppBarColors(),
-                title = { Text("Your progress") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
-                    }
-                },
-            )
+            FluidTopBar(topBarScroll) {
+                TopAppBar(
+                    colors = fluidTopAppBarColors(),
+                    title = { Text("Your progress") },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
+                        }
+                    },
+                    scrollBehavior = topBarScroll,
+                )
+            }
         },
     ) { inner ->
         if (stats == null) {
             Box(Modifier.fillMaxSize().padding(inner), contentAlignment = Alignment.Center) {
                 LoadingIndicator(Modifier.size(56.dp))
             }
-            return@Scaffold
+            return@FluidScaffold
         }
 
         val otBooks = remember(stats.coverage) { stats.coverage.books.filter { !it.book.isNewTestament } }
         val ntBooks = remember(stats.coverage) { stats.coverage.books.filter { it.book.isNewTestament } }
 
+        val appear = rememberAppearState()
         LazyColumn(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -96,11 +108,11 @@ fun ProgressScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            item(key = "totals") { TotalsCard(stats) }
-            item(key = "heatmap") { HeatmapCard(stats.heatmap) }
-            item(key = "year") { YearInReviewEntry(onOpenYearInReview) }
+            fluidItem(appear, "totals") { TotalsCard(stats) }
+            fluidItem(appear, "heatmap") { HeatmapCard(stats.heatmap) }
+            fluidItem(appear, "year") { YearInReviewEntry(onOpenYearInReview) }
 
-            item(key = "coverage-title") {
+            fluidItem(appear, "coverage-title") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Across the Bible", style = MaterialTheme.typography.headlineSmall)
                     Text(
@@ -111,14 +123,18 @@ fun ProgressScreen(
                     CoverageLegend()
                 }
             }
-            item(key = "ot-header") { TestamentHeader("Old Testament", stats.coverage.oldTestament) }
-            items(otBooks, key = { "b-" + it.book.id }) { BookCoverageRow(it, onOpenReader) }
-            item(key = "nt-header") { TestamentHeader("New Testament", stats.coverage.newTestament) }
-            items(ntBooks, key = { "b-" + it.book.id }) { BookCoverageRow(it, onOpenReader) }
+            fluidItem(appear, "ot-header") { TestamentHeader("Old Testament", stats.coverage.oldTestament) }
+            items(otBooks, key = { "b-" + it.book.id }) {
+                FluidAppear(appear, "b-" + it.book.id, -1, Modifier.animateItem(FluidSpring.gentle(), FluidSpring.morph(), FluidSpring.calm())) { BookCoverageRow(it, onOpenReader) }
+            }
+            fluidItem(appear, "nt-header") { TestamentHeader("New Testament", stats.coverage.newTestament) }
+            items(ntBooks, key = { "b-" + it.book.id }) {
+                FluidAppear(appear, "b-" + it.book.id, -1, Modifier.animateItem(FluidSpring.gentle(), FluidSpring.morph(), FluidSpring.calm())) { BookCoverageRow(it, onOpenReader) }
+            }
 
-            item(key = "streaks") { StreakHistoryCard(stats) }
-            item(key = "milestones") { MilestonesCard(stats.milestones) }
-            item(key = "week") { WeekCard(stats, state.bookNames) }
+            fluidItem(appear, "streaks") { StreakHistoryCard(stats) }
+            fluidItem(appear, "milestones") { MilestonesCard(stats.milestones) }
+            fluidItem(appear, "week") { WeekCard(stats, state.bookNames) }
         }
     }
 }

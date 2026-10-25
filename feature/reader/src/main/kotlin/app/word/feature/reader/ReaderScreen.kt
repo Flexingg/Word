@@ -2,6 +2,24 @@
 
 package app.word.feature.reader
 
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.scaleIn
+import dev.chrisbanes.haze.rememberHazeState
+import app.word.core.designsystem.glassSource
+import app.word.core.designsystem.FluidSpring
+import app.word.core.designsystem.LocalHazeState
+import app.word.core.designsystem.GlassLevel
+import app.word.core.designsystem.GlassSurface
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.runtime.CompositionLocalProvider
+import app.word.core.designsystem.LocalTopChromePadding
+import app.word.core.designsystem.FluidTopBar
+import app.word.core.designsystem.FluidScaffold
 import app.word.core.designsystem.fluidTopAppBarColors
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -51,9 +69,7 @@ import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FloatingToolbarDefaults
-import androidx.compose.material3.HorizontalFloatingToolbar
-import androidx.compose.material3.DropdownMenu
+import app.word.core.designsystem.fluid.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import app.word.core.designsystem.fluid.AssistChip
@@ -62,9 +78,8 @@ import app.word.core.designsystem.fluid.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
+import app.word.core.designsystem.fluid.ModalBottomSheet
+import app.word.core.designsystem.fluid.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import app.word.core.designsystem.fluid.Surface
 import androidx.compose.material3.Text
@@ -216,92 +231,108 @@ fun ReaderScreen(
         }.collect { (first, offset, last) -> viewModel.onScrolled(first, offset, last) }
     }
 
-    Scaffold(
+    FluidScaffold(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            TopAppBar(
-                colors = fluidTopAppBarColors(),
-                title = {
-                    Surface(
-                        onClick = { showPicker = true },
-                        shape = MaterialTheme.shapes.extraLarge,
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    ) {
-                        Row(
-                            Modifier.padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+            FluidTopBar(scrollBehavior) {
+                TopAppBar(
+                    colors = fluidTopAppBarColors(),
+                    title = {
+                        Surface(
+                            onClick = { showPicker = true },
+                            shape = MaterialTheme.shapes.extraLarge,
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                         ) {
-                            Text(
-                                state.title.ifEmpty { "Read" },
-                                style = MaterialTheme.typography.titleMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Icon(Icons.Outlined.ArrowDropDown, contentDescription = "Choose book and chapter")
+                            Row(
+                                Modifier.padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    state.title.ifEmpty { "Read" },
+                                    style = MaterialTheme.typography.titleMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Icon(Icons.Outlined.ArrowDropDown, contentDescription = "Choose book and chapter")
+                            }
                         }
-                    }
-                },
-                actions = {
-                    IconButton(onClick = viewModel::listenToCurrentChapter) {
-                        Icon(Icons.Outlined.Headphones, contentDescription = "Listen to this chapter")
-                    }
-                    IconButton(onClick = onOpenSearch) { Icon(Icons.Outlined.Search, contentDescription = "Search") }
-                    Box {
-                        IconButton(onClick = { showMenu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = "More") }
-                        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                            val chapterNotes = state.annotations.chapterNoteCount(state.currentBook, state.currentChapter)
-                            DropdownMenuItem(
-                                text = { Text("Add chapter note") },
-                                leadingIcon = { Icon(Icons.Outlined.NoteAdd, contentDescription = null) },
-                                onClick = { showMenu = false; viewModel.addChapterNote() },
-                            )
-                            if (chapterNotes > 0) {
+                    },
+                    actions = {
+                        IconButton(onClick = viewModel::listenToCurrentChapter) {
+                            Icon(Icons.Outlined.Headphones, contentDescription = "Listen to this chapter")
+                        }
+                        IconButton(onClick = onOpenSearch) { Icon(Icons.Outlined.Search, contentDescription = "Search") }
+                        Box {
+                            IconButton(onClick = { showMenu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = "More") }
+                            DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                                val chapterNotes = state.annotations.chapterNoteCount(state.currentBook, state.currentChapter)
                                 DropdownMenuItem(
-                                    text = { Text("Chapter notes ($chapterNotes)") },
-                                    leadingIcon = { Icon(Icons.AutoMirrored.Outlined.Notes, contentDescription = null) },
-                                    onClick = { showMenu = false; viewModel.openChapterNotes() },
+                                    text = { Text("Add chapter note") },
+                                    leadingIcon = { Icon(Icons.Outlined.NoteAdd, contentDescription = null) },
+                                    onClick = { showMenu = false; viewModel.addChapterNote() },
+                                )
+                                if (chapterNotes > 0) {
+                                    DropdownMenuItem(
+                                        text = { Text("Chapter notes ($chapterNotes)") },
+                                        leadingIcon = { Icon(Icons.AutoMirrored.Outlined.Notes, contentDescription = null) },
+                                        onClick = { showMenu = false; viewModel.openChapterNotes() },
+                                    )
+                                }
+                                DropdownMenuItem(
+                                    text = { Text("Settings") },
+                                    leadingIcon = { Icon(Icons.Outlined.Settings, contentDescription = null) },
+                                    onClick = { showMenu = false; onOpenSettings() },
                                 )
                             }
-                            DropdownMenuItem(
-                                text = { Text("Settings") },
-                                leadingIcon = { Icon(Icons.Outlined.Settings, contentDescription = null) },
-                                onClick = { showMenu = false; onOpenSettings() },
-                            )
                         }
-                    }
-                },
-                scrollBehavior = scrollBehavior,
-            )
+                    },
+                    scrollBehavior = scrollBehavior,
+                )
+            }
         },
         snackbarHost = { SnackbarHost(snackbar, Modifier.padding(bottom = LocalBottomChromePadding.current)) },
         // The floating chrome owns the bottom inset (LocalBottomChromePadding); content runs beneath it.
         contentWindowInsets = ScaffoldDefaults.contentWindowInsets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
     ) { padding ->
+        // The page scrolls beneath the frosted top bar; only the list and the floating chips are inset by it.
+        // The verses are also the blur source for the glass selection island and palette.
+        val dir = LocalLayoutDirection.current
+        val pageGlass = rememberHazeState()
         Box(
-            Modifier.fillMaxSize().padding(padding).pointerInput(Unit) {
-                // Observe every touch without consuming it, to know the reader is being used.
-                awaitPointerEventScope {
-                    while (true) {
-                        awaitPointerEvent(PointerEventPass.Initial)
-                        viewModel.onInteraction()
+            Modifier.fillMaxSize()
+                .padding(start = padding.calculateStartPadding(dir), end = padding.calculateEndPadding(dir))
+                .pointerInput(Unit) {
+                    // Observe every touch without consuming it, to know the reader is being used.
+                    awaitPointerEventScope {
+                        while (true) {
+                            awaitPointerEvent(PointerEventPass.Initial)
+                            viewModel.onInteraction()
+                        }
                     }
-                }
-            },
+                },
         ) {
-            ReaderList(
-                state, settings, viewModel, listState, onFootnote = { m, t -> footnote = m to t }, lexiconViewModel,
-                follow = follow,
-                autoScroll = settings.followAlong && follow != null && follow!!.book == state.currentBook &&
-                    kotlin.math.abs(follow!!.chapter - state.currentChapter) <= 1,
-                followScroll = followScroll,
-            )
+            CompositionLocalProvider(LocalTopChromePadding provides padding.calculateTopPadding()) {
+                Box(Modifier.fillMaxSize().glassSource(pageGlass)) {
+                ReaderList(
+                    state, settings, viewModel, listState, onFootnote = { m, t -> footnote = m to t }, lexiconViewModel,
+                    follow = follow,
+                    autoScroll = settings.followAlong && follow != null && follow!!.book == state.currentBook &&
+                        kotlin.math.abs(follow!!.chapter - state.currentChapter) <= 1,
+                    followScroll = followScroll,
+                )
+                }
+            }
+            CompositionLocalProvider(LocalHazeState provides pageGlass) {
             Column(
-                Modifier.align(Alignment.TopCenter).padding(top = 8.dp),
+                Modifier.align(Alignment.TopCenter).padding(top = padding.calculateTopPadding() + 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                AnimatedVisibility(visible = followScroll.paused && follow != null && settings.followAlong, enter = fadeIn(), exit = fadeOut()) {
+                AnimatedVisibility(visible = followScroll.paused && follow != null && settings.followAlong,
+                    enter = scaleIn(FluidSpring.release(), initialScale = 0.8f) + fadeIn(FluidSpring.gentle()),
+                    exit = scaleOut(FluidSpring.calm(), targetScale = 0.9f) + fadeOut(FluidSpring.calm()),
+                ) {
                     AssistChip(
                         onClick = followScroll::resume,
                         label = { Text("Back to current verse") },
@@ -331,11 +362,15 @@ fun ReaderScreen(
             AnimatedVisibility(
                 visible = state.selection.isNotEmpty(),
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = LocalBottomChromePadding.current).padding(16.dp),
-                enter = slideInVertically { it } + fadeIn(),
-                exit = slideOutVertically { it } + fadeOut(),
+                enter = slideInVertically(FluidSpring.morph()) { it / 2 } + scaleIn(FluidSpring.release(), initialScale = 0.85f) + fadeIn(FluidSpring.gentle()),
+                exit = slideOutVertically(FluidSpring.morph()) { it / 2 } + scaleOut(FluidSpring.calm(), targetScale = 0.9f) + fadeOut(FluidSpring.calm()),
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (showColors) {
+                    AnimatedVisibility(
+                        visible = showColors,
+                        enter = scaleIn(FluidSpring.release(), initialScale = 0.6f) + fadeIn(FluidSpring.gentle()),
+                        exit = scaleOut(FluidSpring.calm(), targetScale = 0.8f) + fadeOut(FluidSpring.calm()),
+                    ) {
                         HighlightPalette(
                             onPick = { viewModel.highlightSelection(it); showColors = false },
                         )
@@ -356,6 +391,7 @@ fun ReaderScreen(
                         onClose = viewModel::clearSelection,
                     )
                 }
+            }
             }
         }
     }
@@ -460,7 +496,7 @@ private fun ReaderList(
         modifier = Modifier.fillMaxSize()
             .onGloballyPositioned { listTop = it.positionInWindow().y; listHeight = it.size.height }
             .nestedScroll(followScroll.connection),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 12.dp + LocalBottomChromePadding.current),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp + LocalTopChromePadding.current, bottom = 12.dp + LocalBottomChromePadding.current),
     ) {
         items(state.items, key = { it.key }, contentType = { it::class }) { item ->
             when (item) {
@@ -581,81 +617,76 @@ private fun SelectionToolbar(
 ) {
     var more by remember { mutableStateOf(false) }
     var loopChoices by remember { mutableStateOf(false) }
-    HorizontalFloatingToolbar(
-        expanded = true,
-        floatingActionButton = {
-            FloatingToolbarDefaults.VibrantFloatingActionButton(onClick = onClose) {
-                Icon(Icons.Outlined.Close, contentDescription = "Clear selection ($count)")
-            }
-        },
-        content = {
-            IconButton(onClick = onHighlight) {
-                Icon(
-                    Icons.Outlined.Brush,
-                    contentDescription = "Highlight",
-                    tint = if (highlightOpen) MaterialTheme.colorScheme.primary else LocalContentColor.current,
-                )
-            }
-            IconButton(onClick = onNote) { Icon(Icons.Outlined.NoteAdd, contentDescription = "Add note") }
-            IconButton(onClick = onBookmark) {
-                Icon(
-                    if (allBookmarked) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder,
-                    contentDescription = if (allBookmarked) "Remove bookmark" else "Bookmark",
-                )
-            }
-            Box {
-                IconButton(onClick = { more = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = "More actions") }
-                DropdownMenu(expanded = more, onDismissRequest = { more = false; loopChoices = false }) {
-                    if (loopChoices) {
-                        Text(
-                            "Loop these verses",
-                            style = MaterialTheme.typography.labelLarge,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        )
-                        VerseLoopState.CHOICES.forEach { n ->
-                            DropdownMenuItem(
-                                text = { Text(if (n == 0) "Until stopped (\u221E)" else "$n times") },
-                                leadingIcon = { Icon(Icons.Outlined.Repeat, null) },
-                                onClick = { more = false; loopChoices = false; onLoop(n) },
-                            )
-                        }
-                        return@DropdownMenu
-                    }
-                    DropdownMenuItem(
-                        text = { Text("Copy") }, leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) },
-                        onClick = { more = false; onCopy() },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Share") }, leadingIcon = { Icon(Icons.Outlined.Share, null) },
-                        onClick = { more = false; onShare() },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Cross-references") }, leadingIcon = { Icon(Icons.Outlined.Link, null) },
-                        onClick = { more = false; onCrossRefs() },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Listen from here") }, leadingIcon = { Icon(Icons.Outlined.Headphones, null) },
-                        onClick = { more = false; onListen() },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Loop these verses") }, leadingIcon = { Icon(Icons.Outlined.Repeat, null) },
-                        onClick = { loopChoices = true },
+    // A glass island of actions with the close button floating beside it, like the nav island.
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        GlassSurface(shape = CircleShape, elevation = 16.dp) {
+            Row(Modifier.padding(horizontal = 6.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onHighlight) {
+                    Icon(
+                        Icons.Outlined.Brush,
+                        contentDescription = "Highlight",
+                        tint = if (highlightOpen) MaterialTheme.colorScheme.primary else LocalContentColor.current,
                     )
                 }
+                IconButton(onClick = onNote) { Icon(Icons.Outlined.NoteAdd, contentDescription = "Add note") }
+                IconButton(onClick = onBookmark) {
+                    Icon(
+                        if (allBookmarked) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder,
+                        contentDescription = if (allBookmarked) "Remove bookmark" else "Bookmark",
+                    )
+                }
+                Box {
+                    IconButton(onClick = { more = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = "More actions") }
+                    DropdownMenu(expanded = more, onDismissRequest = { more = false; loopChoices = false }) {
+                        if (loopChoices) {
+                            Text(
+                                "Loop these verses",
+                                style = MaterialTheme.typography.labelLarge,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            )
+                            VerseLoopState.CHOICES.forEach { n ->
+                                DropdownMenuItem(
+                                    text = { Text(if (n == 0) "Until stopped (\u221E)" else "$n times") },
+                                    leadingIcon = { Icon(Icons.Outlined.Repeat, null) },
+                                    onClick = { more = false; loopChoices = false; onLoop(n) },
+                                )
+                            }
+                            return@DropdownMenu
+                        }
+                        DropdownMenuItem(
+                            text = { Text("Copy") }, leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) },
+                            onClick = { more = false; onCopy() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Share") }, leadingIcon = { Icon(Icons.Outlined.Share, null) },
+                            onClick = { more = false; onShare() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Cross-references") }, leadingIcon = { Icon(Icons.Outlined.Link, null) },
+                            onClick = { more = false; onCrossRefs() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Listen from here") }, leadingIcon = { Icon(Icons.Outlined.Headphones, null) },
+                            onClick = { more = false; onListen() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Loop these verses") }, leadingIcon = { Icon(Icons.Outlined.Repeat, null) },
+                            onClick = { loopChoices = true },
+                        )
+                    }
+                }
             }
-        },
-    )
+        }
+        GlassSurface(shape = CircleShape, level = GlassLevel.Thick, elevation = 16.dp) {
+            IconButton(onClick = onClose) { Icon(Icons.Outlined.Close, contentDescription = "Clear selection ($count)") }
+        }
+    }
 }
 
 /** Colour row shown above the toolbar: clear, then the six highlight colours. */
 @Composable
 private fun HighlightPalette(onPick: (HighlightColor?) -> Unit) {
-    Surface(
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        tonalElevation = 3.dp,
-        shadowElevation = 3.dp,
-    ) {
+    GlassSurface(shape = CircleShape, elevation = 12.dp) {
         Row(
             Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -664,11 +695,17 @@ private fun HighlightPalette(onPick: (HighlightColor?) -> Unit) {
             IconButton(onClick = { onPick(null) }) {
                 Icon(Icons.Outlined.FormatColorReset, contentDescription = "Clear highlight")
             }
-            HighlightColor.entries.forEach { c ->
+            HighlightColor.entries.forEachIndexed { i, c ->
+                // Swatches pop in one after another, each with a small overshoot.
+                val pop = remember { Animatable(0f) }
+                LaunchedEffect(Unit) { delay(i * 28L); pop.animateTo(1f, FluidSpring.release()) }
                 IconButton(onClick = { onPick(c) }, modifier = Modifier.semantics { contentDescription = "${c.label} highlight" }) {
                     Box(
-                        Modifier.size(28.dp).clip(CircleShape).background(c.container())
-                            .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outline), CircleShape),
+                        Modifier.size(28.dp)
+                            .graphicsLayer { scaleX = pop.value; scaleY = pop.value; alpha = pop.value.coerceIn(0f, 1f) }
+                            .shadow(6.dp, CircleShape, ambientColor = c.container(), spotColor = c.container())
+                            .clip(CircleShape).background(c.container())
+                            .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.6f)), CircleShape),
                     )
                 }
             }

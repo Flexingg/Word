@@ -2,6 +2,20 @@
 
 package app.word.feature.settings
 
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedContent
+import app.word.core.designsystem.fluidAppear
+import app.word.core.designsystem.FluidSpring
+import app.word.core.designsystem.FluidSectionHeader
+import app.word.core.designsystem.FluidGroupDivider
+import app.word.core.designsystem.FluidGroup
+import app.word.core.designsystem.AppearState
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -12,14 +26,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
+import app.word.core.designsystem.fluid.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import app.word.core.designsystem.fluid.FilterChip
 import androidx.compose.material3.MaterialTheme
-import app.word.core.designsystem.fluid.Surface
 import androidx.compose.material3.Text
 import app.word.core.designsystem.fluid.TextButton
 import androidx.compose.material3.TimePicker
@@ -47,7 +59,7 @@ private val TIME = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
 
 /** Settings > Daily habit: goal, what counts as a streak day, reminders and the weekly summary. */
 @Composable
-internal fun HabitSection(viewModel: SettingsViewModel) {
+internal fun HabitSection(viewModel: SettingsViewModel, appear: AppearState) {
     val s by viewModel.habitSettings.collectAsStateWithLifecycle()
     val learned by viewModel.learnedReminder.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -60,10 +72,10 @@ internal fun HabitSection(viewModel: SettingsViewModel) {
         ) askPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
-    Text("Daily habit", style = MaterialTheme.typography.titleLarge)
+    FluidSectionHeader("Daily habit", Modifier.fluidAppear(appear, "habit", 0))
 
-    // ----- goal
-    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+    // ----- goal and what counts as a streak day
+    FluidGroup(Modifier.fluidAppear(appear, "goal", 1)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Daily goal", style = MaterialTheme.typography.titleMedium)
             Text(
@@ -75,68 +87,78 @@ internal fun HabitSection(viewModel: SettingsViewModel) {
                 FilterChip(s.goal.type == GoalType.CHAPTERS, { viewModel.setGoalType(GoalType.CHAPTERS) }, label = { Text("Chapters") })
                 FilterChip(s.goal.type == GoalType.PLAN, { viewModel.setGoalType(GoalType.PLAN) }, label = { Text("Today’s plan reading") })
             }
-            when (s.goal.type) {
-                GoalType.MINUTES -> ValueChips(HabitSettings.MINUTE_CHOICES, s.goal.value, "min", viewModel::setGoalValue)
-                GoalType.CHAPTERS -> ValueChips(HabitSettings.CHAPTER_CHOICES, s.goal.value, "ch", viewModel::setGoalValue)
-                GoalType.PLAN -> Text(
-                    "The goal is met when you have read or listened to everything your plans ask for today. " +
-                        "With no plan, any time in the Word meets it.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-    }
-
-    SettingSwitch(
-        "Streak counts any time in the Word",
-        if (s.streakRule == StreakRule.ANY_ACTIVITY) "A day counts when you read or listen for a minute or finish a chapter. Gentle."
-        else "A day counts only when you reach your daily goal.",
-        s.streakRule == StreakRule.ANY_ACTIVITY,
-    ) { viewModel.setStreakRule(if (it) StreakRule.ANY_ACTIVITY else StreakRule.GOAL_MET) }
-
-    // ----- reminders
-    SettingSwitch("Daily reminder", "A gentle nudge, only when you have not been in the Word yet today", s.remindersEnabled) {
-        viewModel.setRemindersEnabled(it)
-        if (it) ensureNotificationPermission()
-    }
-    if (s.remindersEnabled) {
-        var picking by remember { mutableStateOf(false) }
-        Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Reminder time", style = MaterialTheme.typography.titleMedium)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(s.reminderMode == ReminderTimeMode.AUTO, { viewModel.setReminderMode(ReminderTimeMode.AUTO) }, label = { Text("Learn from my habits") })
-                    FilterChip(s.reminderMode == ReminderTimeMode.FIXED, { viewModel.setReminderMode(ReminderTimeMode.FIXED) }, label = { Text("Fixed time") })
-                }
-                if (s.reminderMode == ReminderTimeMode.AUTO) {
-                    Text(
-                        if (learned.learned) "Around ${learned.time.format(TIME)}, when you usually start (last 14 days)."
-                        else "${learned.time.format(TIME)} for now. It adjusts once there are a few days of history.",
+            AnimatedContent(s.goal.type, transitionSpec = { fadeIn(FluidSpring.gentle()) togetherWith fadeOut(FluidSpring.calm()) using SizeTransform() }, label = "goalValue") { type ->
+                when (type) {
+                    GoalType.MINUTES -> ValueChips(HabitSettings.MINUTE_CHOICES, s.goal.value, "min", viewModel::setGoalValue)
+                    GoalType.CHAPTERS -> ValueChips(HabitSettings.CHAPTER_CHOICES, s.goal.value, "ch", viewModel::setGoalValue)
+                    GoalType.PLAN -> Text(
+                        "The goal is met when you have read or listened to everything your plans ask for today. " +
+                            "With no plan, any time in the Word meets it.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                } else {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = { picking = true }) { Text(s.fixedReminder.format(TIME)) }
+                }
+            }
+        }
+        FluidGroupDivider()
+        SettingSwitch(
+            "Streak counts any time in the Word",
+            if (s.streakRule == StreakRule.ANY_ACTIVITY) "A day counts when you read or listen for a minute or finish a chapter. Gentle."
+            else "A day counts only when you reach your daily goal.",
+            s.streakRule == StreakRule.ANY_ACTIVITY,
+        ) { viewModel.setStreakRule(if (it) StreakRule.ANY_ACTIVITY else StreakRule.GOAL_MET) }
+    }
+
+    // ----- reminders and the weekly note
+    var picking by remember { mutableStateOf(false) }
+    FluidGroup(Modifier.fluidAppear(appear, "reminders", 2)) {
+        SettingSwitch("Daily reminder", "A gentle nudge, only when you have not been in the Word yet today", s.remindersEnabled) {
+            viewModel.setRemindersEnabled(it)
+            if (it) ensureNotificationPermission()
+        }
+        AnimatedVisibility(
+            visible = s.remindersEnabled,
+            enter = fadeIn(FluidSpring.gentle()) + expandVertically(FluidSpring.morph()),
+            exit = fadeOut(FluidSpring.calm()) + shrinkVertically(FluidSpring.morph()),
+        ) {
+            Column {
+                FluidGroupDivider()
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Reminder time", style = MaterialTheme.typography.titleMedium)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(s.reminderMode == ReminderTimeMode.AUTO, { viewModel.setReminderMode(ReminderTimeMode.AUTO) }, label = { Text("Learn from my habits") })
+                        FilterChip(s.reminderMode == ReminderTimeMode.FIXED, { viewModel.setReminderMode(ReminderTimeMode.FIXED) }, label = { Text("Fixed time") })
+                    }
+                    if (s.reminderMode == ReminderTimeMode.AUTO) {
+                        Text(
+                            if (learned.learned) "Around ${learned.time.format(TIME)}, when you usually start (last 14 days)."
+                            else "${learned.time.format(TIME)} for now. It adjusts once there are a few days of history.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(onClick = { picking = true }) { Text(s.fixedReminder.format(TIME)) }
+                        }
                     }
                 }
             }
         }
-        if (picking) {
-            val state = rememberTimePickerState(s.fixedReminder.hour, s.fixedReminder.minute, is24Hour = false)
-            AlertDialog(
-                onDismissRequest = { picking = false },
-                title = { Text("Reminder time") },
-                text = { TimePicker(state) },
-                confirmButton = {
-                    TextButton(onClick = { viewModel.setFixedReminder(LocalTime.of(state.hour, state.minute)); picking = false }) { Text("Set") }
-                },
-                dismissButton = { TextButton(onClick = { picking = false }) { Text("Cancel") } },
-            )
+        FluidGroupDivider()
+        SettingSwitch("Weekly summary", "A short note on Sunday evening about your week in the Word", s.weeklySummary) {
+            viewModel.setWeeklySummary(it)
+            if (it) ensureNotificationPermission()
         }
     }
-    SettingSwitch("Weekly summary", "A short note on Sunday evening about your week in the Word", s.weeklySummary) {
-        viewModel.setWeeklySummary(it)
-        if (it) ensureNotificationPermission()
+    if (picking) {
+        val state = rememberTimePickerState(s.fixedReminder.hour, s.fixedReminder.minute, is24Hour = false)
+        AlertDialog(
+            onDismissRequest = { picking = false },
+            title = { Text("Reminder time") },
+            text = { TimePicker(state) },
+            confirmButton = {
+                TextButton(onClick = { viewModel.setFixedReminder(LocalTime.of(state.hour, state.minute)); picking = false }) { Text("Set") }
+            },
+            dismissButton = { TextButton(onClick = { picking = false }) { Text("Cancel") } },
+        )
     }
 }
 

@@ -1,10 +1,10 @@
 package app.word.feature.today
 
+import app.word.core.designsystem.FluidSpring
 import android.provider.Settings
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.animateFloat
@@ -89,7 +89,10 @@ fun GoalRingCard(goal: GoalProgress, modifier: Modifier = Modifier) {
     val animate = remember { animationsEnabled(context) }
 
     val shown = remember { Animatable(0f) }
-    LaunchedEffect(goal.fraction) { shown.animateTo(goal.fraction, tween(if (animate) 900 else 0)) }
+    // The ring fills on a slow, soft spring: it eases in, and lands without a hard stop.
+    LaunchedEffect(goal.fraction) {
+        if (animate) shown.animateTo(goal.fraction, spring(dampingRatio = 0.85f, stiffness = 60f)) else shown.snapTo(goal.fraction)
+    }
 
     val pulse = remember { Animatable(1f) }
     val burst = remember { Animatable(0f) }
@@ -105,8 +108,8 @@ fun GoalRingCard(goal: GoalProgress, modifier: Modifier = Modifier) {
                     burst.snapTo(0f)
                 }
                 launch {
-                    pulse.animateTo(1.08f, tween(250))
-                    pulse.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
+                    pulse.animateTo(1.08f, FluidSpring.press())
+                    pulse.animateTo(1f, FluidSpring.release())
                 }
             }
         }

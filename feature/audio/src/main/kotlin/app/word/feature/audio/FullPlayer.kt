@@ -2,6 +2,27 @@
 
 package app.word.feature.audio
 
+import kotlinx.coroutines.launch
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.AnimatedContent
+import app.word.core.designsystem.LivingGlow
+import app.word.core.designsystem.FluidSpring
+import app.word.core.designsystem.FluidRadius
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
@@ -53,9 +74,9 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
+import app.word.core.designsystem.fluid.ModalBottomSheet
+import app.word.core.designsystem.fluid.OutlinedTextField
+import app.word.core.designsystem.fluid.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -100,13 +121,45 @@ fun FullPlayer(
     var showSpeed by remember { mutableStateOf(false) }
     var showSleep by remember { mutableStateOf(false) }
 
+    // Swipe down to dismiss: the player follows the finger (rubber-banding upward), shrinks and rounds as it goes,
+    // and either springs back or collapses depending on distance and release velocity.
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val drag = remember { Animatable(0f) }
+    val dismissAt = with(density) { 160.dp.toPx() }
+    val dragState = rememberDraggableState { delta ->
+        val next = drag.value + delta
+        scope.launch { drag.snapTo(if (next < 0f) next * 0.3f else next) }
+    }
+
     with(sharedScope) {
         Surface(
             modifier = modifier
                 .fillMaxSize()
-                .sharedBounds(rememberSharedContentState(PLAYER_SHARED_KEY), visibilityScope),
+                .sharedBounds(rememberSharedContentState(PLAYER_SHARED_KEY), visibilityScope)
+                .graphicsLayer {
+                    val pull = (drag.value / dismissAt).coerceIn(0f, 1f)
+                    translationY = drag.value
+                    scaleX = 1f - 0.08f * pull
+                    scaleY = 1f - 0.08f * pull
+                    shape = RoundedCornerShape(FluidRadius.xl * pull)
+                    clip = pull > 0f
+                }
+                .draggable(
+                    dragState,
+                    Orientation.Vertical,
+                    onDragStopped = { velocity ->
+                        if (drag.value > dismissAt || velocity > 2_000f) {
+                            onCollapse()
+                            drag.snapTo(0f)
+                        } else {
+                            drag.animateTo(0f, FluidSpring.release(), initialVelocity = velocity)
+                        }
+                    },
+                ),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
+            LivingGlow(active = state.isPlaying)
             Column(
                 Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 24.dp, vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -153,8 +206,18 @@ fun FullPlayer(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp),
                 )
-                verse?.let { v ->
-                    Text(
+                // Each new verse flows up into place as the previous one drifts away.
+                AnimatedContent(
+                    verse,
+                    transitionSpec = {
+                        (slideInVertically(FluidSpring.morph()) { it / 2 } + fadeIn(FluidSpring.gentle()))
+                            .togetherWith(slideOutVertically(FluidSpring.morph()) { -it / 2 } + fadeOut(FluidSpring.calm()))
+                            .using(SizeTransform(clip = false))
+                    },
+                    contentKey = { it?.number },
+                    label = "verse",
+                ) { v ->
+                    if (v != null) Text(
                         "v. ${v.number}" + if (v.text.isNotBlank()) " \u2014 ${v.text}" else "",
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.primary,
@@ -330,11 +393,20 @@ private fun Transport(
         customItem(
             buttonGroupContent = {
                 FilledIconButton(onClick = onPlayPause, interactionSource = sources[2], modifier = Modifier.height(72.dp).animateWidth(sources[2])) {
-                    Icon(
-                        if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                        contentDescription = if (isPlaying) "Pause" else "Play",
-                        modifier = Modifier.size(36.dp),
-                    )
+                    AnimatedContent(
+                        isPlaying,
+                        transitionSpec = {
+                            (scaleIn(FluidSpring.release(), initialScale = 0.5f) + fadeIn(FluidSpring.gentle()))
+                                .togetherWith(scaleOut(FluidSpring.calm(), targetScale = 0.5f) + fadeOut(FluidSpring.calm()))
+                        },
+                        label = "playPause",
+                    ) { playing ->
+                        Icon(
+                            if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                            contentDescription = if (playing) "Pause" else "Play",
+                            modifier = Modifier.size(36.dp),
+                        )
+                    }
                 }
             },
             menuContent = { state -> OverflowAction(if (isPlaying) "Pause" else "Play", state, onPlayPause) },

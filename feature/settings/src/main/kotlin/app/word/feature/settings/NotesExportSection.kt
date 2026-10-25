@@ -2,6 +2,10 @@
 
 package app.word.feature.settings
 
+import app.word.core.designsystem.fluid.FilledTonalButton
+import app.word.core.designsystem.FluidSectionHeader
+import app.word.core.designsystem.FluidGroupDivider
+import app.word.core.designsystem.FluidGroup
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -9,10 +13,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
+import app.word.core.designsystem.fluid.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
-import app.word.core.designsystem.fluid.OutlinedButton
 import app.word.core.designsystem.fluid.Button
 import androidx.compose.material3.Text
 import app.word.core.designsystem.fluid.TextButton
@@ -57,38 +60,49 @@ internal fun NotesExportSection(viewModel: SettingsViewModel) {
         if (uri != null) viewModel.inspectBackup(uri)
     }
 
-    Text("Notes & export", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 8.dp))
-    SettingSwitch(
-        title = "Sync notes to a folder",
-        subtitle = if (vault.configured) {
-            "One-way: Word writes Markdown files into ${folderName(vault.treeUri)}"
-        } else "Choose a folder first (a Syncthing, Drive or Obsidian vault works well)",
-        checked = vault.enabled && vault.configured,
-        onChange = { on -> if (!vault.configured) pickFolder.launch(null) else viewModel.setVaultEnabled(on) },
-    )
-    if (vault.configured) {
-        Text(
-            buildString {
-                append(if (vault.lastSyncMs == 0L) "Not synced yet" else "Last sync: " +
-                    WHEN.format(Instant.ofEpochMilli(vault.lastSyncMs).atZone(ZoneId.systemDefault())))
-                if (vault.lastStatus.isNotBlank()) append(" · ").append(vault.lastStatus)
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+    FluidSectionHeader("Notes & export")
+    FluidGroup {
+        SettingSwitch(
+            title = "Sync notes to a folder",
+            subtitle = if (vault.configured) {
+                "One-way: Word writes Markdown files into ${folderName(vault.treeUri)}"
+            } else "Choose a folder first (a Syncthing, Drive or Obsidian vault works well)",
+            checked = vault.enabled && vault.configured,
+            onChange = { on -> if (!vault.configured) pickFolder.launch(null) else viewModel.setVaultEnabled(on) },
         )
-    }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = { pickFolder.launch(null) }) { Text(if (vault.configured) "Change folder" else "Choose folder") }
-        if (vault.configured) {
-            OutlinedButton(onClick = viewModel::syncNow) { Text("Sync now") }
-            TextButton(onClick = viewModel::forgetVault) { Text("Disconnect") }
+        FluidGroupDivider()
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (vault.configured) {
+                Text(
+                    buildString {
+                        append(if (vault.lastSyncMs == 0L) "Not synced yet" else "Last sync: " +
+                            WHEN.format(Instant.ofEpochMilli(vault.lastSyncMs).atZone(ZoneId.systemDefault())))
+                        if (vault.lastStatus.isNotBlank()) append(" · ").append(vault.lastStatus)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { pickFolder.launch(null) }) { Text(if (vault.configured) "Change folder" else "Choose folder") }
+                if (vault.configured) {
+                    FilledTonalButton(onClick = viewModel::syncNow) { Text("Sync now") }
+                    TextButton(onClick = viewModel::forgetVault) { Text("Disconnect") }
+                }
+            }
         }
     }
-    Text("Export and backup", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 4.dp))
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = { zip.launch("word-export.zip") }) { Text("Export everything (.zip)") }
-        OutlinedButton(onClick = { saveBackup.launch("word-backup.json") }) { Text("Back up (.json)") }
-        OutlinedButton(onClick = { openBackup.launch(arrayOf("application/json", "text/*", "*/*")) }) { Text("Restore…") }
+    FluidSectionHeader("Export and backup")
+    FluidGroup {
+        FlowRow(
+            Modifier.padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            FilledTonalButton(onClick = { zip.launch("word-export.zip") }) { Text("Export everything (.zip)") }
+            FilledTonalButton(onClick = { saveBackup.launch("word-backup.json") }) { Text("Back up (.json)") }
+            FilledTonalButton(onClick = { openBackup.launch(arrayOf("application/json", "text/*", "*/*")) }) { Text("Restore…") }
+        }
     }
 
     pending?.let { p -> RestoreDialog(p, viewModel) }

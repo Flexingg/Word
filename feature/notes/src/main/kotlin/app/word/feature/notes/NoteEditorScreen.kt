@@ -2,6 +2,14 @@
 
 package app.word.feature.notes
 
+import app.word.core.designsystem.fluidSharedBounds
+import androidx.compose.ui.unit.Dp
+import androidx.compose.runtime.CompositionLocalProvider
+import dev.chrisbanes.haze.rememberHazeState
+import app.word.core.designsystem.glassSource
+import app.word.core.designsystem.LocalHazeState
+import app.word.core.designsystem.FluidTopBar
+import app.word.core.designsystem.FluidScaffold
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -56,15 +64,14 @@ import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Title
 import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material3.AlertDialog
+import app.word.core.designsystem.fluid.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
+import app.word.core.designsystem.fluid.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -95,7 +102,6 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.word.core.designsystem.FluidEdgeScrim
 import app.word.core.designsystem.FluidRadius
 import app.word.core.designsystem.FluidSpring
 import app.word.core.designsystem.GlassLevel
@@ -118,13 +124,15 @@ import kotlinx.coroutines.delay
 /**
  * Markdown note editor where the writing is the page: a small title and tag line at the top, then a borderless body
  * that fills the screen, with formatting in a floating glass pill above the keyboard. Preview toggles in place,
- * autosave is debounced, and deleting pops back (the app shows an Undo snackbar).
+ * autosave is debounced, and deleting pops back (the app shows an Undo snackbar). [sharedKey] matches the note card
+ * this editor grows out of.
  */
 @Composable
 fun NoteEditorScreen(
     onBack: () -> Unit,
     onOpenReader: (book: Int, chapter: Int, verse: Int?) -> Unit,
     modifier: Modifier = Modifier,
+    sharedKey: Any? = null,
     viewModel: NoteEditorViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -137,66 +145,75 @@ fun NoteEditorScreen(
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val glassButton = IconButtonDefaults.iconButtonColors(containerColor = glassColors(GlassLevel.Thin).fill)
 
-    Scaffold(
-        modifier = modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
+    FluidScaffold(
+        modifier = modifier
+            .then(if (sharedKey != null) Modifier.fluidSharedBounds(sharedKey) else Modifier)
+            .fillMaxSize()
+            .nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        when (state.kind) {
-                            NoteKind.VERSE -> "Verse note"
-                            NoteKind.CHAPTER -> "Chapter note"
-                            NoteKind.FREE -> "Note"
-                        },
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = leave, colors = glassButton) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                actions = {
-                    IconButton(onClick = viewModel::togglePreview, colors = glassButton) {
-                        AnimatedContent(
-                            state.preview,
-                            transitionSpec = {
-                                (scaleIn(FluidSpring.release(), initialScale = 0.6f) + fadeIn(FluidSpring.gentle()))
-                                    .togetherWith(scaleOut(FluidSpring.calm(), targetScale = 0.6f) + fadeOut(FluidSpring.calm()))
+            FluidTopBar(scrollBehavior) {
+                TopAppBar(
+                    title = {
+                        Text(
+                            when (state.kind) {
+                                NoteKind.VERSE -> "Verse note"
+                                NoteKind.CHAPTER -> "Chapter note"
+                                NoteKind.FREE -> "Note"
                             },
-                            label = "previewIcon",
-                        ) { preview ->
-                            Icon(
-                                if (preview) Icons.Outlined.Edit else Icons.Outlined.Visibility,
-                                contentDescription = if (preview) "Edit" else "Preview",
-                            )
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = leave, colors = glassButton) {
+                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
                         }
-                    }
-                    IconButton(onClick = { viewModel.delete(); onBack() }, colors = glassButton) {
-                        Icon(Icons.Outlined.Delete, contentDescription = "Delete note")
-                    }
-                },
-                colors = fluidTopAppBarColors(),
-                scrollBehavior = scrollBehavior,
-            )
+                    },
+                    actions = {
+                        IconButton(onClick = viewModel::togglePreview, colors = glassButton) {
+                            AnimatedContent(
+                                state.preview,
+                                transitionSpec = {
+                                    (scaleIn(FluidSpring.release(), initialScale = 0.6f) + fadeIn(FluidSpring.gentle()))
+                                        .togetherWith(scaleOut(FluidSpring.calm(), targetScale = 0.6f) + fadeOut(FluidSpring.calm()))
+                                },
+                                label = "previewIcon",
+                            ) { preview ->
+                                Icon(
+                                    if (preview) Icons.Outlined.Edit else Icons.Outlined.Visibility,
+                                    contentDescription = if (preview) "Edit" else "Preview",
+                                )
+                            }
+                        }
+                        IconButton(onClick = { viewModel.delete(); onBack() }, colors = glassButton) {
+                            Icon(Icons.Outlined.Delete, contentDescription = "Delete note")
+                        }
+                    },
+                    colors = fluidTopAppBarColors(),
+                    scrollBehavior = scrollBehavior,
+                )
+            }
         },
     ) { padding ->
         if (!state.loaded) {
             Column(Modifier.fillMaxSize().padding(padding), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                 LoadingIndicator()
             }
-            return@Scaffold
+            return@FluidScaffold
         }
         if (state.missing) {
             Column(Modifier.fillMaxSize().padding(padding).padding(24.dp), verticalArrangement = Arrangement.Center) {
                 Text("This note no longer exists.", style = MaterialTheme.typography.bodyLarge)
                 TextButton(onClick = onBack) { Text("Back") }
             }
-            return@Scaffold
+            return@FluidScaffold
         }
-        EditorBody(state, parser, suggestions, viewModel, openRef, onOpenReader, Modifier.padding(padding))
+        EditorBody(
+            state, parser, suggestions, viewModel, openRef, onOpenReader,
+            topInset = padding.calculateTopPadding(),
+            modifier = Modifier.padding(bottom = padding.calculateBottomPadding()),
+        )
     }
 }
 
@@ -211,8 +228,11 @@ private fun EditorBody(
     viewModel: NoteEditorViewModel,
     openRef: (BibleRef) -> Unit,
     onOpenReader: (Int, Int, Int?) -> Unit,
+    topInset: Dp,
     modifier: Modifier = Modifier,
 ) {
+    // The writing scrolls beneath the frosted top bar and format bar; this source is what the format bar blurs.
+    val pageGlass = rememberHazeState()
     var body by remember(state.loaded) { mutableStateOf(TextFieldValue(state.body, TextRange(state.body.length))) }
     var showLink by remember { mutableStateOf(false) }
     var bodyFocused by remember { mutableStateOf(false) }
@@ -236,7 +256,9 @@ private fun EditorBody(
         Column(
             Modifier
                 .fillMaxSize()
+                .glassSource(pageGlass)
                 .verticalScroll(rememberScrollState())
+                .padding(top = topInset)
                 .padding(horizontal = 24.dp)
                 .padding(bottom = TOOLBAR_CLEARANCE),
         ) {
@@ -297,7 +319,7 @@ private fun EditorBody(
             }
         }
 
-        // Fade the page under the format bar, then float the bar itself.
+        // The format bar floats over the page, frosting the text that scrolls beneath it.
         AnimatedVisibility(
             visible = !state.preview,
             modifier = Modifier.align(Alignment.BottomCenter),
@@ -305,13 +327,14 @@ private fun EditorBody(
             exit = slideOutVertically(FluidSpring.morph()) { it } + fadeOut(FluidSpring.calm()),
         ) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
-                FluidEdgeScrim(Modifier.matchParentSize())
+                CompositionLocalProvider(LocalHazeState provides pageGlass) {
                 FormatBar(
                     emphasized = bodyFocused,
                     onFormat = ::apply,
                     onLink = { showLink = true },
                     modifier = Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
                 )
+                }
             }
         }
     }

@@ -3,7 +3,7 @@
 package app.word.feature.plans
 
 import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
+import app.word.core.designsystem.fluid.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import app.word.core.designsystem.fluid.TextButton

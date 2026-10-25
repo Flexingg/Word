@@ -2,6 +2,8 @@
 
 package app.word.feature.plans
 
+import app.word.core.designsystem.fluidSharedBounds
+import app.word.core.designsystem.LocalTopChromePadding
 import androidx.compose.foundation.lazy.itemsIndexed
 import app.word.core.designsystem.rememberAppearState
 import app.word.core.designsystem.FluidAppear
@@ -26,7 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Headphones
-import androidx.compose.material3.AlertDialog
+import app.word.core.designsystem.fluid.AlertDialog
 import app.word.core.designsystem.fluid.Button
 import androidx.compose.material3.ButtonDefaults
 import app.word.core.designsystem.fluid.Card
@@ -36,12 +38,12 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import app.word.core.designsystem.fluid.FilledTonalButton
 import androidx.compose.material3.Icon
 import app.word.core.designsystem.fluid.IconButton
-import androidx.compose.material3.LinearWavyProgressIndicator
+import app.word.core.designsystem.fluid.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
+import app.word.core.designsystem.fluid.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.SnackbarHost
+import app.word.core.designsystem.fluid.SingleChoiceSegmentedButtonRow
+import app.word.core.designsystem.fluid.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import app.word.core.designsystem.fluid.Surface
 import androidx.compose.material3.Text
@@ -89,7 +91,7 @@ fun PlansScreen(
     Box(modifier.fillMaxSize()) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp + LocalBottomChromePadding.current),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp + LocalTopChromePadding.current, bottom = 16.dp + LocalBottomChromePadding.current),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item("tabs") {
@@ -190,7 +192,7 @@ private fun SubscribedPlanCard(
     val plan = subscribed.plan
     val total = plan.totalDays.coerceAtLeast(1)
     val dayNow = subscribed.todayDay.coerceIn(1, total)
-    Card(onClick = onOpen, modifier = Modifier.fillMaxWidth()) {
+    Card(onClick = onOpen, modifier = Modifier.fluidSharedBounds("plan-${subscribed.plan.id}").fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 PlanIconBadge(planIcon(plan.icon))
@@ -263,7 +265,7 @@ private fun BuildOwnCard(onNewPlan: () -> Unit) {
 @Composable
 private fun BrowsePlanCard(item: BrowsePlan, onOpen: () -> Unit, onDelete: () -> Unit) {
     val plan = item.plan
-    Card(onClick = onOpen, modifier = Modifier.fillMaxWidth()) {
+    Card(onClick = onOpen, modifier = Modifier.fluidSharedBounds("plan-${plan.id}").fillMaxWidth()) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.Top) {
             PlanIconBadge(planIcon(plan.icon))
             Spacer(Modifier.width(12.dp))

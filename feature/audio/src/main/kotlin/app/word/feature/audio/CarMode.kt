@@ -26,7 +26,7 @@ import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material.icons.outlined.SkipPrevious
 import androidx.compose.material3.Icon
 import app.word.core.designsystem.fluid.IconButton
-import androidx.compose.material3.LinearProgressIndicator
+import app.word.core.designsystem.fluid.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable

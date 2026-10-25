@@ -2,6 +2,8 @@
 
 package app.word.feature.notes
 
+import app.word.core.designsystem.fluidSharedBounds
+import app.word.core.designsystem.LocalTopChromePadding
 import androidx.compose.foundation.lazy.itemsIndexed
 import app.word.core.designsystem.rememberAppearState
 import app.word.core.designsystem.fluidAppear
@@ -38,7 +40,7 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.FolderZip
 import app.word.core.designsystem.fluid.AssistChip
-import androidx.compose.material3.DropdownMenu
+import app.word.core.designsystem.fluid.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -48,8 +50,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import app.word.core.designsystem.fluid.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SnackbarHost
+import app.word.core.designsystem.fluid.OutlinedTextField
+import app.word.core.designsystem.fluid.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import app.word.core.designsystem.fluid.SuggestionChip
 import androidx.compose.material3.SwipeToDismissBox
@@ -116,7 +118,7 @@ fun NotesScreen(
     val openRef: (BibleRef) -> Unit = { r -> onOpenReader(r.book, r.chapter, r.verseStart) }
 
     Box(modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().padding(top = LocalTopChromePadding.current)) {
             Row(
                 Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -261,7 +263,8 @@ private fun NoteCard(
         onClick = onClick,
         shape = RoundedCornerShape(24.dp),
         color = scheme.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth(),
+        // The card grows into the editor when opened and shrinks back on return.
+        modifier = Modifier.fluidSharedBounds("note-${note.id}").fillMaxWidth(),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -316,9 +319,11 @@ private fun BookmarksList(bookmarks: List<Bookmark>, viewModel: NotesViewModel, 
         EmptyState("No bookmarks yet. Select a verse in the reader and tap the bookmark button.")
         return
     }
+    val appear = rememberAppearState()
     LazyColumn(contentPadding = PaddingValues(bottom = 96.dp + LocalBottomChromePadding.current)) {
         items(bookmarks, key = { it.id }) { b ->
             val id = VerseId(b.verseId)
+            Column(Modifier.animateItem(FluidSpring.gentle(), FluidSpring.morph(), FluidSpring.calm()).fluidAppear(appear, "bm-${b.id}")) {
             Row(
                 Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -335,7 +340,8 @@ private fun BookmarksList(bookmarks: List<Bookmark>, viewModel: NotesViewModel, 
                     Icon(Icons.Outlined.Bookmark, contentDescription = "Remove bookmark", tint = MaterialTheme.colorScheme.tertiary)
                 }
             }
-            HorizontalDivider()
+            HorizontalDivider(Modifier.padding(start = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            }
         }
     }
 }
@@ -346,6 +352,7 @@ private fun HighlightsList(groups: List<BookHighlights>, viewModel: NotesViewMod
         EmptyState("No highlights yet. Select verses in the reader and pick a colour.")
         return
     }
+    val appear = rememberAppearState()
     LazyColumn(contentPadding = PaddingValues(bottom = 96.dp + LocalBottomChromePadding.current)) {
         groups.forEach { g ->
             item(key = "book-${g.book}") {
@@ -358,7 +365,11 @@ private fun HighlightsList(groups: List<BookHighlights>, viewModel: NotesViewMod
                     )
                 }
             }
-            items(g.items, key = { "hl-${it.id}" }) { h -> HighlightRow(h, viewModel, onOpenReader) }
+            items(g.items, key = { "hl-${it.id}" }) { h ->
+                Box(Modifier.animateItem(FluidSpring.gentle(), FluidSpring.morph(), FluidSpring.calm()).fluidAppear(appear, "hl-${h.id}")) {
+                    HighlightRow(h, viewModel, onOpenReader)
+                }
+            }
         }
     }
 }

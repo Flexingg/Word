@@ -2,6 +2,12 @@
 
 package app.word.feature.reader
 
+import androidx.compose.runtime.CompositionLocalProvider
+import app.word.core.designsystem.LocalTopChromePadding
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.material3.TopAppBarDefaults
+import app.word.core.designsystem.FluidTopBar
+import app.word.core.designsystem.FluidScaffold
 import app.word.core.designsystem.fluidTopAppBarColors
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -34,8 +40,7 @@ import androidx.compose.material3.Icon
 import app.word.core.designsystem.fluid.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Scaffold
+import app.word.core.designsystem.fluid.ModalBottomSheet
 import app.word.core.designsystem.fluid.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -99,20 +104,25 @@ fun LexiconScreen(
     viewModel: LexiconViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    Scaffold(
-        modifier = modifier,
+    val topBarScroll = TopAppBarDefaults.pinnedScrollBehavior()
+    FluidScaffold(
+        modifier = modifier.nestedScroll(topBarScroll.nestedScrollConnection),
         topBar = {
-            TopAppBar(
-                colors = fluidTopAppBarColors(),
-                title = { Text(state.strongs ?: "Lexicon") },
-                navigationIcon = {
-                    IconButton(onClick = { if (!viewModel.back()) onBack() }) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
-                    }
-                },
-            )
+            FluidTopBar(topBarScroll) {
+                TopAppBar(
+                    colors = fluidTopAppBarColors(),
+                    title = { Text(state.strongs ?: "Lexicon") },
+                    navigationIcon = {
+                        IconButton(onClick = { if (!viewModel.back()) onBack() }) {
+                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
+                        }
+                    },
+                    scrollBehavior = topBarScroll,
+                )
+            }
         },
     ) { padding ->
+        CompositionLocalProvider(LocalTopChromePadding provides padding.calculateTopPadding()) {
         LexiconPane(
             state = state,
             onLink = viewModel::openLink,
@@ -120,8 +130,9 @@ fun LexiconScreen(
             onBack = { viewModel.back() },
             onLoadMore = viewModel::loadMore,
             onOccurrenceClick = onOccurrenceClick,
-            modifier = Modifier.padding(padding),
+            modifier = Modifier.padding(bottom = padding.calculateBottomPadding()),
         )
+        }
     }
 }
 
@@ -136,11 +147,11 @@ fun LexiconPane(
     modifier: Modifier = Modifier,
 ) {
     when {
-        state.loading -> Box(modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) {
+        state.loading -> Box(modifier.padding(top = LocalTopChromePadding.current).fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) {
             LoadingIndicator()
         }
         state.showOccurrences -> OccurrenceList(state, onBack, onLoadMore, onOccurrenceClick, modifier)
-        state.entry == null -> Box(modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) {
+        state.entry == null -> Box(modifier.padding(top = LocalTopChromePadding.current).fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) {
             Text("No lexicon entry for ${state.strongs}", style = MaterialTheme.typography.bodyLarge)
         }
         else -> EntryContent(state.entry, state.count, onLink, onShowOccurrences, modifier)
@@ -157,7 +168,7 @@ private fun EntryContent(
 ) {
     LazyColumn(
         modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 8.dp),
+        contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 8.dp + LocalTopChromePadding.current, bottom = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
@@ -238,7 +249,7 @@ private fun OccurrenceList(
 ) {
     val listState = rememberLazyListState()
     EndReached(listState, onLoadMore)
-    Column(modifier.fillMaxWidth()) {
+    Column(modifier.padding(top = LocalTopChromePadding.current).fillMaxWidth()) {
         Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) {
                 Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back to entry")

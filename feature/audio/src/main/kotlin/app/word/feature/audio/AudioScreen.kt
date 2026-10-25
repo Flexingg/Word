@@ -2,6 +2,11 @@
 
 package app.word.feature.audio
 
+import app.word.core.designsystem.FluidSpring
+import app.word.core.designsystem.FluidAppear
+import app.word.core.designsystem.rememberAppearState
+import app.word.core.designsystem.fluidItem
+import app.word.core.designsystem.LocalTopChromePadding
 import app.word.core.designsystem.LocalBottomChromePadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -28,14 +33,14 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import app.word.core.designsystem.fluid.FilterChip
 import androidx.compose.material3.Icon
 import app.word.core.designsystem.fluid.IconButton
-import androidx.compose.material3.LinearProgressIndicator
+import app.word.core.designsystem.fluid.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import app.word.core.designsystem.fluid.OutlinedButton
-import androidx.compose.material3.SegmentedButton
+import app.word.core.designsystem.fluid.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import app.word.core.designsystem.fluid.SingleChoiceSegmentedButtonRow
 import app.word.core.designsystem.fluid.Surface
-import androidx.compose.material3.Switch
+import app.word.core.designsystem.fluid.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -73,12 +78,13 @@ fun AudioScreen(modifier: Modifier = Modifier, viewModel: AudioViewModel = hiltV
     LaunchedEffect(completedCount) { viewModel.refreshStorage() }
     val rows = remember(books, downloads) { viewModel.rows(downloads) }
 
+    val appear = rememberAppearState()
     LazyColumn(
         modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp + LocalBottomChromePadding.current),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp + LocalTopChromePadding.current, bottom = 16.dp + LocalBottomChromePadding.current),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        item("continue") {
+        fluidItem(appear, "continue") {
             ContinueCard(
                 title = last?.chapter?.let(viewModel::title),
                 positionMs = last?.positionMs ?: 0,
@@ -86,7 +92,7 @@ fun AudioScreen(modifier: Modifier = Modifier, viewModel: AudioViewModel = hiltV
                 onContinue = viewModel::resume,
             )
         }
-        item("tabs") {
+        fluidItem(appear, "tabs") {
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 listOf("Books", "Downloads").forEachIndexed { i, label ->
                     SegmentedButton(
@@ -98,7 +104,7 @@ fun AudioScreen(modifier: Modifier = Modifier, viewModel: AudioViewModel = hiltV
             }
         }
         if (tab == 0) {
-            item("testaments") {
+            fluidItem(appear, "testaments") {
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                     listOf("Old Testament", "New Testament").forEachIndexed { i, label ->
                         SegmentedButton(
@@ -111,6 +117,7 @@ fun AudioScreen(modifier: Modifier = Modifier, viewModel: AudioViewModel = hiltV
             }
             val shown = rows.filter { (it.book.testament == Testament.OT) == (testament == 0) }
             items(shown, key = { it.book.id }) { row ->
+                FluidAppear(appear, "book-${row.book.id}", -1, Modifier.animateItem(FluidSpring.gentle(), FluidSpring.morph(), FluidSpring.calm())) {
                 BookCard(
                     row = row,
                     expanded = expanded == row.book.id,
@@ -119,9 +126,10 @@ fun AudioScreen(modifier: Modifier = Modifier, viewModel: AudioViewModel = hiltV
                     listened = listened,
                     downloads = downloads,
                 )
+                }
             }
         } else {
-            item("notice") {
+            fluidItem(appear, "notice") {
                 val notice by viewModel.downloadNotice.collectAsStateWithLifecycle()
                 notice?.let { n ->
                     Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
@@ -132,10 +140,10 @@ fun AudioScreen(modifier: Modifier = Modifier, viewModel: AudioViewModel = hiltV
                     }
                 }
             }
-            item("storage") {
+            fluidItem(appear, "storage") {
                 StorageCard(storage, onClearCache = viewModel::clearStreamCache)
             }
-            item("wifi") {
+            fluidItem(appear, "wifi") {
                 Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
                     Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
@@ -150,7 +158,7 @@ fun AudioScreen(modifier: Modifier = Modifier, viewModel: AudioViewModel = hiltV
                     }
                 }
             }
-            item("all") {
+            fluidItem(appear, "all") {
                 val total = viewModel.manifest.totals()
                 val size = formatBytes(total.bytes)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -163,7 +171,7 @@ fun AudioScreen(modifier: Modifier = Modifier, viewModel: AudioViewModel = hiltV
             }
             val withDownloads = rows.filter { it.downloaded + it.active > 0 }
             if (withDownloads.isEmpty()) {
-                item("none") {
+                fluidItem(appear, "none") {
                     Text(
                         "No downloads yet. Downloaded chapters play offline.",
                         style = MaterialTheme.typography.bodyMedium,
@@ -172,7 +180,9 @@ fun AudioScreen(modifier: Modifier = Modifier, viewModel: AudioViewModel = hiltV
                 }
             }
             items(withDownloads, key = { "dl" + it.book.id }) { row ->
-                DownloadRow(row, onDelete = { viewModel.removeBook(row.book) })
+                FluidAppear(appear, "dl" + row.book.id, -1, Modifier.animateItem(FluidSpring.gentle(), FluidSpring.morph(), FluidSpring.calm())) {
+                    DownloadRow(row, onDelete = { viewModel.removeBook(row.book) })
+                }
             }
         }
     }
