@@ -41,7 +41,14 @@ data class EditorUiState(
 )
 
 /** A reference typed into the verse-link dialog, resolved. */
-data class RefCandidate(val ref: BibleRef, val label: String, val text: String, val wikilink: String)
+data class RefCandidate(
+    val ref: BibleRef,
+    val label: String,
+    val text: String,
+    val wikilink: String,
+    /** The verse text to paste: one verse plain, several as "[16] text [17] text"; empty for a whole chapter. */
+    val quote: String = "",
+)
 
 @OptIn(FlowPreview::class)
 @HiltViewModel
@@ -163,13 +170,21 @@ class NoteEditorViewModel @Inject constructor(
     /** Resolves typed text such as "Jn 3:16-18" to a candidate with its verse text and the wikilink to insert. */
     suspend fun resolve(input: String): RefCandidate? {
         val p = parser.value ?: return null
-        val ref = p.parse(input) ?: return null
+        return p.parse(input)?.let { candidate(it) }
+    }
+
+    /** The verse text, label and wikilink for [ref]. */
+    suspend fun candidate(ref: BibleRef): RefCandidate {
         val books = bible.books()
         val names = books.associate { it.id to it.name }
         val start = if (ref.verseStart == null) VerseId.of(ref.book, ref.chapter, 0) else ref.startId
         val end = ref.verseEnd?.let { VerseId.of(ref.book, ref.chapter, it) }
         val label = RefText.label(start.value, end?.value) { names[it] ?: "?" }
         val text = if (ref.verseStart == null) "" else bible.snippet(start, end ?: start).text
-        return RefCandidate(ref, label, text, RefText.wikilink(start.value, end?.value) { names[it] ?: "?" })
+        val quote = if (ref.verseStart == null) "" else {
+            val (verses, truncated) = bible.verseRange(start, end ?: start)
+            RefText.quoteText(verses, truncated)
+        }
+        return RefCandidate(ref, label, text, RefText.wikilink(start.value, end?.value) { names[it] ?: "?" }, quote)
     }
 }

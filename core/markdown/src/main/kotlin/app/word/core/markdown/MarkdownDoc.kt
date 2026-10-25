@@ -35,12 +35,12 @@ sealed interface MdBlock {
  * scripture and plain references ("John 3:16") become [MdSpan.Wiki] / [MdSpan.Ref] with a resolved [BibleRef].
  */
 object MarkdownDoc {
-    private val HEADING = Regex("^(#{1,6})\\s+(.*?)\\s*#*\\s*$")
-    private val RULE = Regex("^\\s*([-*_])(\\s*\\1){2,}\\s*$")
-    private val TASK = Regex("^(\\s*)[-*+]\\s+\\[([ xX])]\\s+(.*)$")
-    private val BULLET = Regex("^(\\s*)[-*+•]\\s+(.*)$")
-    private val NUMBERED = Regex("^(\\s*)(\\d{1,4})[.)]\\s+(.*)$")
-    private val QUOTE = Regex("^\\s{0,3}>\\s?(.*)$")
+    internal val HEADING = Regex("^(#{1,6})\\s+(.*?)\\s*#*\\s*$")
+    internal val RULE = Regex("^\\s*([-*_])(\\s*\\1){2,}\\s*$")
+    internal val TASK = Regex("^(\\s*)[-*+]\\s+\\[([ xX])]\\s+(.*)$")
+    internal val BULLET = Regex("^(\\s*)[-*+•]\\s+(.*)$")
+    internal val NUMBERED = Regex("^(\\s*)(\\d{1,4})[.)]\\s+(.*)$")
+    internal val QUOTE = Regex("^\\s{0,3}>\\s?(.*)$")
 
     fun parse(md: String, parser: ReferenceParser? = null): List<MdBlock> {
         val blocks = ArrayList<MdBlock>()
@@ -106,7 +106,7 @@ object MarkdownDoc {
 
     private fun depth(indent: String) = indent.replace("\t", "    ").length / 2
 
-    private val TOKEN = Regex(
+    internal val TOKEN = Regex(
         "\\[\\[([^\\]|\\n]+)(?:\\|([^\\]\\n]+))?]]" + // 1 target, 2 label
             "|\\[([^\\]\\n]+)]\\(([^)\\s]+)\\)" + // 3 label, 4 url
             "|`([^`\\n]+)`" + // 5 code

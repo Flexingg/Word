@@ -159,6 +159,13 @@ class BibleRepository @Inject constructor(
         VerseSnippet(start, end, label(name, start, end), verses.joinToString(" ") { it.text })
     }
 
+    /** Verse texts of a range as (verse id, text), at most [limit]; the flag is true when more verses follow. */
+    suspend fun verseRange(start: VerseId, end: VerseId = start, limit: Int = 30): Pair<List<Pair<Int, String>>, Boolean> =
+        withContext(io) {
+            val rows = verseDao.rangeLimited(start.value, end.value, limit + 1)
+            rows.take(limit).map { it.id to it.text } to (rows.size > limit)
+        }
+
     /**
      * Lookups for the Markdown exporter. [ExportContext.verses] blocks (runBlocking), so only call the
      * exporter from a background thread (the sync worker / export coroutine on Dispatchers.IO).

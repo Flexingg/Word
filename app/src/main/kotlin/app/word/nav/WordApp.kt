@@ -196,7 +196,10 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: User
     CompositionLocalProvider(LocalSharedTransitionScope provides this) {
     Box(Modifier.fillMaxSize()) {
     FluidScaffold(
-        modifier = Modifier.nestedScroll(topBarScroll.nestedScrollConnection),
+        // Only while the shell's own bar is composed: with no bar to set its height limit, this behavior swallows
+        // every scroll-down gesture before the screen's list sees it (screens with their own bar, like the note
+        // editor and the reader, could not scroll down).
+        modifier = if (ownsTopBar) Modifier else Modifier.nestedScroll(topBarScroll.nestedScrollConnection),
         hazeState = haze,
         snackbarHost = {
             SnackbarHost(snackbarHost, Modifier.padding(bottom = if (showBottomBar) chromePadding - navBarBottom else 0.dp))
