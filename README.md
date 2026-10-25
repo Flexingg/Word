@@ -38,7 +38,7 @@ GitHub Actions (`.github/workflows/build.yml`) builds `bible.db` from WordWideWe
 
 - **Push to `main`:** the rolling **nightly** pre-release is replaced with a fresh APK.
 - **Tag `vX.Y.Z`** (`git tag v0.2.0 && git push origin v0.2.0`): a versioned release with the APK and `SHA256SUMS`.
-- **Tag `vX.Y.Z-label`** (e.g. `v0.2.0-preview.1`): the same, published as a pre-release, for preview builds of a branch.
 - **Pull requests:** build and test only.
+- **Manual run on a branch** (Actions > Build > Run workflow): a `preview-<branch>` pre-release with that branch's APK, replaced on each run.
 
 Release signing uses the repo secrets `WORD_KEYSTORE_BASE64`, `WORD_KEYSTORE_PASSWORD`, `WORD_KEY_ALIAS` and `WORD_KEY_PASSWORD`. Without them, CI publishes a debug-signed APK. To build a signed release locally, export `WORD_KEYSTORE_FILE` plus the same variables, then run `./gradlew :app:assembleRelease`.
