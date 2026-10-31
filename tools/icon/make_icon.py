@@ -1,82 +1,213 @@
-"""Generates the launcher icon, themed icon, splash and word-mark vectors from Source Serif 4.
+"""Generates the launcher icon, themed icon, splash and word-mark vectors ("Living Water").
 
-Usage: python3 tools/icon/make_icon.py <dir containing fontTools> core/designsystem/src/main/res/font/source_serif_4_semibold.ttf app/src/main/res <scratch dir>
+The mark is one flowing stroke that reads as a W and as a wave, gold into parchment, inside a frosted glass orb on
+deep teal. Everything is drawn in the 108-unit adaptive-icon viewport; the orb (r 30) sits inside both the 66dp safe
+zone and the splash screen's 2/3 icon circle.
+
+Usage: python3 tools/icon/make_icon.py app/src/main/res
 """
-import sys, math, os
-sys.path.insert(0, sys.argv[1])
-from fontTools.ttLib import TTFont
-from fontTools.pens.svgPathPen import SVGPathPen
-from fontTools.pens.transformPen import TransformPen
-FONT, RES = sys.argv[2], sys.argv[3]
-TEAL, PARCH, GOLD = "#0F5C62", "#FBF8F1", "#E0A526"
+import os
+import sys
 
-def w_path(cx, cy, width):
-    f = TTFont(FONT); gs = f.getGlyphSet(); g = gs[f.getBestCmap()[ord('W')]]
-    x0, y0, x1, y1 = 12, -5, 965, 664
-    s = width / (x1 - x0)
-    h = (y1 - y0) * s
-    pen = SVGPathPen(gs, ntos=lambda v: ("%.2f" % v).rstrip('0').rstrip('.'))
-    # font y-up -> view y-down, centred on (cx, cy)
-    g.draw(TransformPen(pen, (s, 0, 0, -s, cx - (x0 + x1) / 2 * s, cy + (y0 + y1) / 2 * s)))
-    return pen.getCommands()
+RES = sys.argv[1]
 
-def cookie(cx, cy, r, lobes=9, depth=0.075, n=216):
-    # soft scalloped "cookie" (Material 3 Expressive shape family)
-    pts = []
-    for i in range(n):
-        t = 2 * math.pi * i / n
-        rr = r * (1 - depth + depth * math.cos(lobes * t))
-        pts.append((cx + rr * math.sin(t), cy - rr * math.cos(t)))
-    return "M" + " L".join("%.2f,%.2f" % p for p in pts) + " Z"
+PARCH, GOLD, GOLD_LIGHT, AQUA = "#FBF8F1", "#E0A526", "#F7CB5E", "#BFEFF1"
+SPLASH_BG = "#0B464B"  # the splash and intro background (also the middle of the icon's gradient)
 
-C = cookie(54, 54, 33, lobes=10, depth=0.05)
-W = w_path(54, 55, 36)
-open(os.path.join(sys.argv[4], "paths.txt"), "w").write(C + "\n" + W)
+# One continuous W: rounded valleys and a soft middle crest, so it also reads as moving water.
+FLOW = ("M32,45 C35.5,45 37,48.5 38.5,53 L43,66 Q45,71 47,66 L51.8,52.5 Q54,47 56.2,52.5 "
+        "L61,66 Q63,71 65,66 L69.5,53 C71,48.5 72.5,45 76,45")
+ORB = "M54,24 A30,30 0 1,1 54,84 A30,30 0 1,1 54,24 Z"
+RING = "M54,24.6 A29.4,29.4 0 1,1 54,83.4 A29.4,29.4 0 1,1 54,24.6 Z"
+
+AAPT = 'xmlns:aapt="http://schemas.android.com/aapt"'
+NS = 'xmlns:android="http://schemas.android.com/apk/res/android"'
+
 
 def write(name, body):
-    open(os.path.join(RES, "drawable", name), "w").write(body)
+    with open(os.path.join(RES, "drawable", name), "w") as f:
+        f.write(body)
 
-write("ic_launcher_foreground.xml", f'''<vector xmlns:android="http://schemas.android.com/apk/res/android"
+
+def stroke_gradient():
+    return f'''<aapt:attr name="android:strokeColor">
+                <gradient android:type="linear" android:startX="32" android:startY="0" android:endX="76" android:endY="0">
+                    <item android:offset="0" android:color="{GOLD_LIGHT}" />
+                    <item android:offset="0.55" android:color="{PARCH}" />
+                    <item android:offset="1" android:color="{AQUA}" />
+                </gradient>
+            </aapt:attr>'''
+
+
+def glass_fill():
+    return '''<aapt:attr name="android:fillColor">
+                <gradient android:type="radial" android:centerX="46" android:centerY="42" android:gradientRadius="48">
+                    <item android:offset="0" android:color="#38FFFFFF" />
+                    <item android:offset="1" android:color="#0AFFFFFF" />
+                </gradient>
+            </aapt:attr>'''
+
+
+def ring_stroke():
+    # Contour glow: bright at the top edge, fading, with a cool tint at the bottom.
+    return '''<aapt:attr name="android:strokeColor">
+                <gradient android:type="linear" android:startX="54" android:startY="24" android:endX="64" android:endY="84">
+                    <item android:offset="0" android:color="#F2FFFFFF" />
+                    <item android:offset="0.5" android:color="#33FFFFFF" />
+                    <item android:offset="1" android:color="#999FE3E6" />
+                </gradient>
+            </aapt:attr>'''
+
+
+def mark(names=False, trim="1", fill_alpha="1", stroke_alpha="1"):
+    """The orb, its contour, the gold glow under the stroke, and the stroke. [names] adds animation targets."""
+    n = (lambda s: f' android:name="{s}"') if names else (lambda s: "")
+    return f'''    <group{n("orb")} android:pivotX="54" android:pivotY="54"{' android:scaleX="1.35" android:scaleY="1.35"' if names else ""}>
+        <path{n("glass")} android:pathData="{ORB}" android:fillAlpha="{fill_alpha}">
+            {glass_fill()}
+        </path>
+        <path{n("ring")} android:pathData="{RING}" android:strokeWidth="1.2" android:strokeAlpha="{stroke_alpha}">
+            {ring_stroke()}
+        </path>
+    </group>
+    <!-- Soft gold glow under the stroke. Vectors cannot blur, so three faint bands step the light down; any stronger
+         and the edge reads as an outline rather than a glow. -->
+    <path{n("glowWide")} android:pathData="{FLOW}" android:strokeColor="{GOLD_LIGHT}" android:strokeAlpha="0.06"
+        android:strokeWidth="14" android:strokeLineCap="round" android:strokeLineJoin="round" android:trimPathEnd="{trim}" />
+    <path{n("glowMid")} android:pathData="{FLOW}" android:strokeColor="{GOLD_LIGHT}" android:strokeAlpha="0.10"
+        android:strokeWidth="11" android:strokeLineCap="round" android:strokeLineJoin="round" android:trimPathEnd="{trim}" />
+    <path{n("glow")} android:pathData="{FLOW}" android:strokeColor="{GOLD_LIGHT}" android:strokeAlpha="0.16"
+        android:strokeWidth="8.5" android:strokeLineCap="round" android:strokeLineJoin="round" android:trimPathEnd="{trim}" />
+    <path{n("flow")} android:pathData="{FLOW}" android:strokeWidth="6" android:strokeLineCap="round"
+        android:strokeLineJoin="round" android:trimPathEnd="{trim}">
+            {stroke_gradient()}
+    </path>
+'''
+
+
+write("ic_launcher_background.xml", f'''<vector {NS} {AAPT}
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <!-- parchment "cookie" (Material Expressive shape) with a serif W from Source Serif 4, inside the 66dp safe zone -->
-    <path android:fillColor="{PARCH}" android:pathData="{C}" />
-    <path android:fillColor="{TEAL}" android:pathData="{W}" />
-    <!-- gold bookmark ribbon -->
-    <path android:fillColor="{GOLD}" android:pathData="M65,21 L71.5,21 L71.5,33 L68.25,30.25 L65,33 Z" />
+    <!-- Deep teal, lit from just above the centre. -->
+    <path android:pathData="M0,0 H108 V108 H0 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="radial" android:centerX="54" android:centerY="43" android:gradientRadius="97">
+                <item android:offset="0" android:color="#16666D" />
+                <item android:offset="0.6" android:color="{SPLASH_BG}" />
+                <item android:offset="1" android:color="#052A2C" />
+            </gradient>
+        </aapt:attr>
+    </path>
 </vector>
 ''')
 
-write("ic_launcher_monochrome.xml", f'''<vector xmlns:android="http://schemas.android.com/apk/res/android"
+write("ic_launcher_foreground.xml", f'''<vector {NS} {AAPT}
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <!-- themed icon: the cookie with the W cut out -->
-    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="{C} {W}" />
+    <!-- Living Water: a glass orb holding one flowing stroke that reads as a W. Generated by tools/icon/make_icon.py. -->
+{mark()}</vector>
+''')
+
+write("ic_launcher_monochrome.xml", f'''<vector {NS}
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Themed icon: the orb's outline and the stroke. -->
+    <path android:pathData="M54,25 A29,29 0 1,1 54,83 A29,29 0 1,1 54,25 Z" android:strokeColor="#FFFFFFFF" android:strokeWidth="2.2" />
+    <path android:pathData="{FLOW}" android:strokeColor="#FFFFFFFF" android:strokeWidth="7"
+        android:strokeLineCap="round" android:strokeLineJoin="round" />
 </vector>
 ''')
 
-# Splash: 288dp icon area without an icon background; content stays inside the 192dp circle.
-write("splash_icon.xml", f'''<vector xmlns:android="http://schemas.android.com/apk/res/android"
+# Splash: 288dp icon area without an icon background; the orb stays inside the 192dp circle. Starts empty: the stroke
+# draws itself, then the orb condenses around it and a ripple runs outward (see splash_icon_animated.xml).
+write("splash_icon.xml", f'''<vector {NS} {AAPT}
     android:width="288dp" android:height="288dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <group android:name="cookie" android:pivotX="54" android:pivotY="54" android:scaleX="0" android:scaleY="0">
-        <path android:fillColor="{TEAL}" android:pathData="{C}" />
+    <group android:name="ripple" android:pivotX="54" android:pivotY="54">
+        <path android:name="rippleRing" android:pathData="{ORB}" android:strokeColor="{AQUA}" android:strokeWidth="0.8"
+            android:strokeAlpha="0" />
     </group>
-    <group android:name="ribbon" android:pivotX="68.25" android:pivotY="21" android:scaleY="0">
-        <path android:fillColor="{GOLD}" android:pathData="M65,21 L71.5,21 L71.5,33 L68.25,30.25 L65,33 Z" />
-    </group>
-    <group android:name="letter" android:pivotX="54" android:pivotY="55" android:scaleX="0.2" android:scaleY="0.2">
-        <path android:name="w" android:fillColor="{PARCH}" android:fillAlpha="0" android:pathData="{W}" />
-    </group>
-</vector>
+{mark(names=True, trim="0", fill_alpha="0", stroke_alpha="0")}</vector>
 ''')
 
-write("word_mark.xml", f'''<vector xmlns:android="http://schemas.android.com/apk/res/android"
+write("word_mark.xml", f'''<vector {NS} {AAPT}
     android:width="288dp" android:height="288dp"
     android:viewportWidth="108" android:viewportHeight="108">
     <!-- The splash icon's final frame, used by the in-app intro so the hand-off is seamless. -->
-    <path android:fillColor="{TEAL}" android:pathData="{C}" />
-    <path android:fillColor="{GOLD}" android:pathData="M65,21 L71.5,21 L71.5,33 L68.25,30.25 L65,33 Z" />
-    <path android:fillColor="{PARCH}" android:pathData="{W}" />
-</vector>
+{mark()}</vector>
+''')
+
+write("splash_icon_animated.xml", '''<?xml version="1.0" encoding="utf-8"?>
+<!-- Splash: the stroke draws itself with its glow trailing, the glass orb condenses around it with a small overshoot,
+     and one ripple runs outward. Generated by tools/icon/make_icon.py. -->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:drawable="@drawable/splash_icon">
+    <target android:name="flow">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="trimPathEnd" android:valueFrom="0" android:valueTo="1"
+                android:duration="560" android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+    <target android:name="glow">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="trimPathEnd" android:valueFrom="0" android:valueTo="1"
+                android:startOffset="60" android:duration="560" android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+    <target android:name="glowMid">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="trimPathEnd" android:valueFrom="0" android:valueTo="1"
+                android:startOffset="90" android:duration="560" android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+    <target android:name="glowWide">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="trimPathEnd" android:valueFrom="0" android:valueTo="1"
+                android:startOffset="120" android:duration="560" android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+    <target android:name="orb">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator android:propertyName="scaleX" android:valueFrom="1.35" android:valueTo="1"
+                    android:startOffset="380" android:duration="460" android:interpolator="@interpolator/word_bounce" />
+                <objectAnimator android:propertyName="scaleY" android:valueFrom="1.35" android:valueTo="1"
+                    android:startOffset="380" android:duration="460" android:interpolator="@interpolator/word_bounce" />
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="glass">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="fillAlpha" android:valueFrom="0" android:valueTo="1"
+                android:startOffset="380" android:duration="300" />
+        </aapt:attr>
+    </target>
+    <target android:name="ring">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="strokeAlpha" android:valueFrom="0" android:valueTo="1"
+                android:startOffset="380" android:duration="300" />
+        </aapt:attr>
+    </target>
+    <target android:name="ripple">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator android:propertyName="scaleX" android:valueFrom="1" android:valueTo="1.5"
+                    android:startOffset="620" android:duration="420" android:interpolator="@android:interpolator/decelerate_cubic" />
+                <objectAnimator android:propertyName="scaleY" android:valueFrom="1" android:valueTo="1.5"
+                    android:startOffset="620" android:duration="420" android:interpolator="@android:interpolator/decelerate_cubic" />
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="rippleRing">
+        <aapt:attr name="android:animation">
+            <set android:ordering="sequentially">
+                <objectAnimator android:propertyName="strokeAlpha" android:valueFrom="0" android:valueTo="0.8"
+                    android:startOffset="620" android:duration="60" />
+                <objectAnimator android:propertyName="strokeAlpha" android:valueFrom="0.8" android:valueTo="0"
+                    android:duration="360" />
+            </set>
+        </aapt:attr>
+    </target>
+</animated-vector>
 ''')
