@@ -1,8 +1,8 @@
 package app.word.feature.reader
 
+import app.word.core.designsystem.FluidSpring
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.draw.drawWithContent
@@ -219,10 +219,10 @@ fun ParagraphText(
     val numberSlack = with(LocalDensity.current) { 5.dp.toPx() }
 
     val myFollow = following?.takeIf { it in item.verses }
-    val fade by animateFloatAsState(if (myFollow != null) 1f else 0f, tween(300), label = "followFade")
+    val fade by animateFloatAsState(if (myFollow != null) 1f else 0f, FluidSpring.gentle(), label = "followFade")
     val enter = remember { Animatable(1f) }
     LaunchedEffect(myFollow) {
-        if (myFollow != null) { enter.snapTo(0f); enter.animateTo(1f, tween(450)) }
+        if (myFollow != null) { enter.snapTo(0f); enter.animateTo(1f, FluidSpring.morph()) }
     }
     val lastFollow = remember { arrayOfNulls<VerseId>(1) }
     if (myFollow != null) lastFollow[0] = myFollow

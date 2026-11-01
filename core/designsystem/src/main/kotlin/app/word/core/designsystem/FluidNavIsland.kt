@@ -125,12 +125,11 @@ fun FluidNavIsland(
         }
     }
 
-    val glass = glassColors(GlassLevel.Thin)
     Box(
         modifier
             .fillMaxWidth()
             .height(height)
-            .glass(CircleShape, glass, elevation = 16.dp)
+            .fluidGlass(CircleShape, GlassLevel.Thin, elevation = 16.dp)
             .onSizeChanged { widthPx = it.width }
             .drawBehind {
                 if (!placed || shown.value <= 0f || items.isEmpty()) return@drawBehind
@@ -275,7 +274,8 @@ fun LuminousProgress(
     trackColor: Color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f),
 ) {
     Canvas(modifier.fillMaxWidth().height(thickness * 3)) {
-        val t = thickness.toPx()
+        // An explicit, thinner height on the modifier wins over the default thickness.
+        val t = minOf(thickness.toPx(), size.height)
         val y = size.height / 2
         val p = progress().coerceIn(0f, 1f)
         drawLine(trackColor, Offset(t / 2, y), Offset(size.width - t / 2, y), t, StrokeCap.Round)

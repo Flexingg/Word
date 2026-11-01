@@ -2,6 +2,13 @@
 
 package app.word.feature.search
 
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.itemsIndexed
+import app.word.core.designsystem.rememberAppearState
+import app.word.core.designsystem.fluidAppear
+import app.word.core.designsystem.glassColors
+import app.word.core.designsystem.GlassLevel
+import app.word.core.designsystem.FluidSpring
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -15,7 +22,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
@@ -24,7 +30,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.DropdownMenu
+import app.word.core.designsystem.fluid.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -108,24 +114,38 @@ fun SearchScreen(
             },
             expanded = false,
             onExpandedChange = {},
+            shape = CircleShape,
+            colors = SearchBarDefaults.colors(containerColor = glassColors(GlassLevel.Thin).fill),
             modifier = Modifier.align(Alignment.CenterHorizontally).padding(horizontal = 12.dp),
         ) {}
 
         FilterRow(state, viewModel)
 
         Box(Modifier.fillMaxSize()) {
+            val appear = rememberAppearState()
             LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
                 state.reference?.let { r ->
-                    item(key = "ref") { ReferenceCard(r.label) { onGoToPassage(r.ref.book, r.ref.chapter, r.ref.verseStart) } }
+                    item(key = "ref") {
+                        Box(Modifier.animateItem(FluidSpring.gentle(), FluidSpring.morph(), FluidSpring.calm()).fluidAppear(appear, "ref-" + r.label, 0)) {
+                            ReferenceCard(r.label) { onGoToPassage(r.ref.book, r.ref.chapter, r.ref.verseStart) }
+                        }
+                    }
                 }
                 state.strongs?.let { h ->
                     item(key = "strongs") {
                         StrongsCard(h) { onOpenLexicon(h.code) }
                     }
                 }
-                items(state.results, key = { it.verseId.value }) { row ->
-                    ResultItem(row, onClick = { onGoToPassage(row.verseId.book, row.verseId.chapter, row.verseId.verse) })
-                    HorizontalDivider(Modifier.padding(horizontal = 24.dp))
+                // Results rise in as they arrive and glide into place as the query narrows.
+                itemsIndexed(state.results, key = { _, it -> it.verseId.value }) { i, row ->
+                    Column(
+                        Modifier
+                            .animateItem(FluidSpring.gentle(), FluidSpring.morph(), FluidSpring.calm())
+                            .fluidAppear(appear, row.verseId.value, i),
+                    ) {
+                        ResultItem(row, onClick = { onGoToPassage(row.verseId.book, row.verseId.chapter, row.verseId.verse) })
+                        HorizontalDivider(Modifier.padding(horizontal = 24.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    }
                 }
                 if (state.searched && !state.loading && state.results.isEmpty() && state.reference == null) {
                     item(key = "empty") {

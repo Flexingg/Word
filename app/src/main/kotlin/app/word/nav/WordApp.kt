@@ -37,13 +37,12 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
+import app.word.core.designsystem.fluid.SnackbarHost
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarState
 import androidx.compose.runtime.Composable
@@ -73,7 +72,24 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDestination
-import app.word.core.designsystem.FluidEdgeScrim
+import app.word.core.designsystem.FluidPage
+import app.word.core.designsystem.FluidScaffold
+import app.word.core.designsystem.FluidTopBar
+import app.word.core.designsystem.LocalHazeState
+import app.word.core.designsystem.LocalSharedTransitionScope
+import app.word.core.designsystem.LocalTopChromePadding
+import app.word.core.designsystem.fluidGlass
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.navigation.NavDeepLink
+import androidx.navigation.NavGraphBuilder
+import dev.chrisbanes.haze.HazeProgressive
+import dev.chrisbanes.haze.rememberHazeState
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import app.word.core.designsystem.FluidNavIsland
 import app.word.core.designsystem.FluidNavItem
 import app.word.core.designsystem.FluidSpring
@@ -167,52 +183,68 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: User
         IslandHeight + ISLAND_GAP * 2 + navBarBottom + with(density) { miniPlayerHeightPx.toDp() }
     } else 0.dp
 
-    // Fresh per destination, so one screen's scroll position never leaves the next one's bar in its glass state.
+    // Fresh per destination, so one screen's scroll position never leaves the next one's bar collapsed or frosted.
     val topBarState = remember(current?.route) { TopAppBarState(-Float.MAX_VALUE, 0f, 0f) }
-    val topBarScroll = TopAppBarDefaults.pinnedScrollBehavior(topBarState)
+    val topBarScroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(topBarState)
+    val haze = rememberHazeState()
+    // Today's large title is a greeting, with the date beneath it.
+    val isToday = topLevel == TopLevelDestination.TODAY
+    val greeting = remember(isToday) { greetingFor(LocalTime.now()) }
+    val date = remember(isToday) { LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.getDefault())) }
 
     SharedTransitionLayout {
+    CompositionLocalProvider(LocalSharedTransitionScope provides this) {
     Box(Modifier.fillMaxSize()) {
-    Scaffold(
-        modifier = Modifier.nestedScroll(topBarScroll.nestedScrollConnection),
-        containerColor = MaterialTheme.colorScheme.background,
+    FluidScaffold(
+        // Only while the shell's own bar is composed: with no bar to set its height limit, this behavior swallows
+        // every scroll-down gesture before the screen's list sees it (screens with their own bar, like the note
+        // editor and the reader, could not scroll down).
+        modifier = if (ownsTopBar) Modifier else Modifier.nestedScroll(topBarScroll.nestedScrollConnection),
+        hazeState = haze,
         snackbarHost = {
             SnackbarHost(snackbarHost, Modifier.padding(bottom = if (showBottomBar) chromePadding - navBarBottom else 0.dp))
         },
         topBar = {
             if (!ownsTopBar) {
-                TopAppBar(
-                    title = { Text(topLevel?.label ?: "Settings", style = MaterialTheme.typography.titleLarge) },
-                    navigationIcon = {
-                        if (isSettings) {
-                            IconButton(onClick = { navController.popBackStack() }, colors = glassIconButtonColors()) {
-                                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
+                FluidTopBar(topBarScroll) {
+                    LargeFlexibleTopAppBar(
+                        title = { Text(if (isToday) greeting else topLevel?.label ?: "Settings") },
+                        subtitle = if (isToday) {
+                            { Text(date, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        } else null,
+                        navigationIcon = {
+                            if (isSettings) {
+                                IconButton(onClick = { navController.popBackStack() }, colors = glassIconButtonColors()) {
+                                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
+                                }
                             }
-                        }
-                    },
-                    actions = {
-                        if (topLevel != null) {
-                            IconButton(onClick = { navController.navigate(Settings) }, colors = glassIconButtonColors()) {
-                                Icon(Icons.Outlined.Settings, contentDescription = "Settings")
+                        },
+                        actions = {
+                            if (topLevel != null) {
+                                IconButton(onClick = { navController.navigate(Settings) }, colors = glassIconButtonColors()) {
+                                    Icon(Icons.Outlined.Settings, contentDescription = "Settings")
+                                }
                             }
-                        }
-                    },
-                    colors = fluidTopAppBarColors(),
-                    scrollBehavior = topBarScroll,
-                )
+                        },
+                        colors = fluidTopAppBarColors(),
+                        scrollBehavior = topBarScroll,
+                    )
+                }
             }
         },
     ) { padding ->
-        // Screens with their own top bar handle the status-bar inset themselves; with the island showing, the
-        // bottom is left to the floating chrome so content can scroll beneath it.
+        // Content runs beneath both the top bar and the floating chrome: the bars report their size through
+        // LocalTopChromePadding / LocalBottomChromePadding and each screen pads its scroll ends instead.
         val dir = LocalLayoutDirection.current
         val content = PaddingValues(
             start = padding.calculateStartPadding(dir),
             end = padding.calculateEndPadding(dir),
-            top = if (ownsTopBar) 0.dp else padding.calculateTopPadding(),
             bottom = if (showBottomBar) 0.dp else padding.calculateBottomPadding(),
         )
-        CompositionLocalProvider(LocalBottomChromePadding provides chromePadding) {
+        CompositionLocalProvider(
+            LocalBottomChromePadding provides chromePadding,
+            LocalTopChromePadding provides if (ownsTopBar) 0.dp else padding.calculateTopPadding(),
+        ) {
         NavHost(
             navController,
             startDestination = Today,
@@ -222,7 +254,7 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: User
             popEnterTransition = { if (reduceMotion) fadeIn(tween(150)) else fluidPopEnter() },
             popExitTransition = { if (reduceMotion) fadeOut(tween(150)) else fluidPopExit() },
         ) {
-            composable<Today>(
+            fluidComposable<Today>(
                 deepLinks = listOf(navDeepLink<Today>(basePath = "${DEEP_LINK_BASE}today")),
             ) {
                 TodayScreen(
@@ -233,7 +265,7 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: User
                     onOpenPlan = { navController.navigate(PlanDetail(it)) },
                 )
             }
-            composable<Progress>(
+            fluidComposable<Progress>(
                 deepLinks = listOf(navDeepLink<Progress>(basePath = "${DEEP_LINK_BASE}progress")),
             ) {
                 ProgressScreen(
@@ -242,12 +274,12 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: User
                     onOpenYearInReview = { navController.navigate(YearInReview) },
                 )
             }
-            composable<YearInReview>(
+            fluidComposable<YearInReview>(
                 deepLinks = listOf(navDeepLink<YearInReview>(basePath = "${DEEP_LINK_BASE}year")),
             ) {
                 YearInReviewScreen(onBack = { navController.popBackStack() })
             }
-            composable<Continue>(
+            fluidComposable<Continue>(
                 deepLinks = listOf(navDeepLink<Continue>(basePath = "${DEEP_LINK_BASE}continue")),
             ) {
                 ContinueHandler(
@@ -259,7 +291,7 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: User
                     },
                 )
             }
-            composable<Read> {
+            fluidComposable<Read> {
                 ReaderScreen(
                     onOpenSearch = { navController.navigate(Search()) },
                     onOpenSettings = { navController.navigate(Settings) },
@@ -269,7 +301,7 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: User
                     },
                 )
             }
-            composable<Reader>(
+            fluidComposable<Reader>(
                 deepLinks = listOf(navDeepLink<Reader>(basePath = "${DEEP_LINK_BASE}reader")),
             ) {
                 ReaderScreen(
@@ -281,7 +313,7 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: User
                     },
                 )
             }
-            composable<Lexicon>(
+            fluidComposable<Lexicon>(
                 deepLinks = listOf(navDeepLink<Lexicon>(basePath = "${DEEP_LINK_BASE}lexicon")),
             ) {
                 LexiconScreen(
@@ -289,7 +321,7 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: User
                     onOccurrenceClick = { id -> navController.navigate(Reader(id.book, id.chapter, id.verse)) },
                 )
             }
-            composable<Search>(
+            fluidComposable<Search>(
                 deepLinks = listOf(navDeepLink<Search>(basePath = "${DEEP_LINK_BASE}search")),
             ) {
                 SearchScreen(
@@ -298,34 +330,35 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: User
                     onOpenLexicon = { navController.navigate(Lexicon(it)) },
                 )
             }
-            composable<Listen> { AudioScreen() }
-            composable<Notes> {
+            fluidComposable<Listen> { AudioScreen() }
+            fluidComposable<Notes> {
                 NotesScreen(
                     onOpenNote = { navController.navigate(NoteEditor(noteId = it)) },
                     onNewNote = { navController.navigate(NoteEditor(kind = "free")) },
                     onOpenReader = { book, chapter, verse -> navController.navigate(Reader(book, chapter, verse)) },
                 )
             }
-            composable<NoteEditor> {
+            fluidComposable<NoteEditor> { entry ->
                 NoteEditorScreen(
+                    sharedKey = entry.toRoute<NoteEditor>().noteId?.let { "note-$it" },
                     onBack = { navController.popBackStack() },
                     onOpenReader = { book, chapter, verse -> navController.navigate(Reader(book, chapter, verse)) },
                 )
             }
-            composable<Plans> {
+            fluidComposable<Plans> {
                 PlansScreen(
                     onOpenPlan = { navController.navigate(PlanDetail(it)) },
                     onNewPlan = { navController.navigate(PlanBuilder) },
                 )
             }
-            composable<PlanDetail> { entry ->
+            fluidComposable<PlanDetail> { entry ->
                 PlanDetailScreen(
                     planId = entry.toRoute<PlanDetail>().planId,
                     onBack = { navController.popBackStack() },
                     onOpenReader = { book, chapter -> navController.navigate(Reader(book, chapter)) },
                 )
             }
-            composable<PlanBuilder> {
+            fluidComposable<PlanBuilder> {
                 PlanBuilderScreen(
                     onBack = { navController.popBackStack() },
                     onSaved = { id ->
@@ -333,12 +366,14 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: User
                     },
                 )
             }
-            composable<Settings> { SettingsScreen() }
+            fluidComposable<Settings> { SettingsScreen() }
         }
         }
     }
 
-    // Floating chrome: a progressive fade, the glass mini-player capsule and the nav island.
+    // Floating chrome over the page: a band of blur that ramps up toward the bottom edge, then the glass
+    // mini-player capsule and nav island, all frosting the page beneath them.
+    CompositionLocalProvider(LocalHazeState provides haze) {
     AnimatedVisibility(
         visible = showBottomBar,
         modifier = Modifier.align(Alignment.BottomCenter),
@@ -346,7 +381,15 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: User
         exit = slideOutVertically(FluidSpring.morph()) { it } + fadeOut(FluidSpring.calm()),
     ) {
         Box(Modifier.fillMaxWidth()) {
-            FluidEdgeScrim(Modifier.matchParentSize())
+            Box(
+                Modifier.matchParentSize().fluidGlass(
+                    RectangleShape,
+                    GlassLevel.Thin,
+                    progressive = HazeProgressive.verticalGradient(startIntensity = 0f, endIntensity = 1f),
+                    mask = Brush.verticalGradient(0f to Color.Transparent, 0.45f to Color.Black),
+                    contour = false,
+                ),
+            )
             Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = ISLAND_GAP)) {
                 AnimatedVisibility(
                     visible = !playerExpanded,
@@ -372,8 +415,9 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: User
         }
     }
     }
+    }
 
-    AnimatedVisibility(visible = playerExpanded) {
+    AnimatedVisibility(visible = playerExpanded, enter = fadeIn(FluidSpring.gentle()), exit = fadeOut(FluidSpring.calm())) {
         FullPlayer(
             onCollapse = { playerExpanded = false },
             onCarMode = { carMode = true },
@@ -387,6 +431,21 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: User
     }
     if (carMode) CarModeScreen(onExit = { carMode = false })
     }
+    }
+}
+
+private fun greetingFor(now: LocalTime): String = when (now.hour) {
+    in 5..11 -> "Good morning"
+    in 12..16 -> "Good afternoon"
+    else -> "Good evening"
+}
+
+/** A route drawn as a [FluidPage]: opaque, corners rounding while it moves, shared-element scopes provided. */
+private inline fun <reified T : Any> NavGraphBuilder.fluidComposable(
+    deepLinks: List<NavDeepLink> = emptyList(),
+    noinline content: @Composable (NavBackStackEntry) -> Unit,
+) {
+    composable<T>(deepLinks = deepLinks) { entry -> FluidPage { content(entry) } }
 }
 
 private val ISLAND_GAP = 12.dp

@@ -54,7 +54,8 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        // Android 12+: drop the system splash at once; the Compose intro starts on the identical frame.
+        // Android 12+: the system splash is a plain teal frame with no icon, identical to the intro's first frame, so drop it
+        // at once and let WordIntro be the only launch animation.
         if (Build.VERSION.SDK_INT >= 31) splashScreen.setOnExitAnimationListener { it.remove() }
         val playIntro = savedInstanceState == null && intent.action == Intent.ACTION_MAIN
         setContent {

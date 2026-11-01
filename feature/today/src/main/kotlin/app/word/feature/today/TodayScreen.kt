@@ -1,5 +1,8 @@
 package app.word.feature.today
 
+import app.word.core.designsystem.FluidSpring
+import app.word.core.designsystem.fluidSharedBounds
+import app.word.core.designsystem.LocalTopChromePadding
 import androidx.compose.foundation.lazy.itemsIndexed
 import app.word.core.designsystem.rememberAppearState
 import app.word.core.designsystem.fluidAppear
@@ -68,9 +71,6 @@ import app.word.core.data.LastMode
 import app.word.core.data.TodayPlanReading
 import app.word.core.data.AchievedMilestone
 import app.word.core.model.ChapterRef
-import java.time.LocalTime
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -96,12 +96,11 @@ fun TodayScreen(
     val appear = rememberAppearState()
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp + LocalBottomChromePadding.current),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp + LocalTopChromePadding.current, bottom = 16.dp + LocalBottomChromePadding.current),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         // Cards rise in one after another the first time Today opens; n is each card's order on screen.
         var n = 0
-        fluidItem(appear, "greeting", n++) { Greeting(stats) }
 
         items(stats.unseenMilestones, key = { "ms-" + it.milestone.id }) { m ->
             MilestoneBanner(m, onDismiss = { viewModel.dismissMilestone(m.milestone.id) })
@@ -162,32 +161,12 @@ fun TodayScreen(
     }
 }
 
-// ----- greeting ---------------------------------------------------------------------------------------------------
-
-@Composable
-private fun Greeting(stats: HabitStats) {
-    val hello = remember(stats.today) {
-        when (LocalTime.now().hour) {
-            in 5..11 -> "Good morning"
-            in 12..16 -> "Good afternoon"
-            else -> "Good evening"
-        }
-    }
-    val date = remember(stats.today) {
-        stats.today.format(DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.getDefault()))
-    }
-    Column(Modifier.padding(horizontal = 4.dp)) {
-        Text(hello, style = MaterialTheme.typography.headlineMedium)
-        Text(date, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
 // ----- milestones -------------------------------------------------------------------------------------------------
 
 @Composable
 private fun MilestoneBanner(m: AchievedMilestone, onDismiss: () -> Unit) {
     val visible = remember { MutableTransitionState(false).apply { targetState = true } }
-    AnimatedVisibility(visibleState = visible, enter = fadeIn() + expandVertically()) {
+    AnimatedVisibility(visibleState = visible, enter = fadeIn(FluidSpring.gentle()) + expandVertically(FluidSpring.morph())) {
         Card(
             Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
@@ -315,7 +294,7 @@ private fun PlanCard(
     val next = reading.nextUndone ?: chapters.firstOrNull()
 
     Card(
-        modifier.fillMaxWidth(),
+        modifier.fluidSharedBounds("plan-${plan.id}").fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         shape = MaterialTheme.shapes.extraLarge,
     ) {

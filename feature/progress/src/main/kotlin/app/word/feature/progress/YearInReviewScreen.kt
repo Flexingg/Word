@@ -1,5 +1,11 @@
 package app.word.feature.progress
 
+import app.word.core.designsystem.rememberAppearState
+import app.word.core.designsystem.fluidItem
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.material3.TopAppBarDefaults
+import app.word.core.designsystem.FluidTopBar
+import app.word.core.designsystem.FluidScaffold
 import app.word.core.designsystem.fluidTopAppBarColors
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,7 +30,6 @@ import androidx.compose.material3.Icon
 import app.word.core.designsystem.fluid.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -49,18 +54,22 @@ fun YearInReviewScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val summary = state.summary
 
-    Scaffold(
-        modifier = modifier,
+    val topBarScroll = TopAppBarDefaults.pinnedScrollBehavior()
+    FluidScaffold(
+        modifier = modifier.nestedScroll(topBarScroll.nestedScrollConnection),
         topBar = {
-            TopAppBar(
-                colors = fluidTopAppBarColors(),
-                title = { Text("Year in review") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
-                    }
-                },
-            )
+            FluidTopBar(topBarScroll) {
+                TopAppBar(
+                    colors = fluidTopAppBarColors(),
+                    title = { Text("Year in review") },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
+                        }
+                    },
+                    scrollBehavior = topBarScroll,
+                )
+            }
         },
     ) { inner ->
         if (state.loading || summary == null) {
@@ -68,9 +77,10 @@ fun YearInReviewScreen(
                 if (state.loading) LoadingIndicator(Modifier.size(56.dp))
                 else Text("Nothing to look back on yet.", style = MaterialTheme.typography.bodyLarge)
             }
-            return@Scaffold
+            return@FluidScaffold
         }
 
+        val appear = rememberAppearState()
         LazyColumn(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -81,7 +91,7 @@ fun YearInReviewScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             if (state.years.size > 1) {
-                item(key = "years") {
+                fluidItem(appear, "years") {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(state.years, key = { it }) { y ->
                             FilterChip(selected = y == state.selectedYear, onClick = { viewModel.selectYear(y) }, label = { Text(y.toString()) })
@@ -90,7 +100,7 @@ fun YearInReviewScreen(
                 }
             }
             if (summary.isEmpty) {
-                item(key = "empty") {
+                fluidItem(appear, "empty") {
                     Text(
                         "${summary.year} is open to you. Whatever you read or hear will gather here.",
                         style = MaterialTheme.typography.bodyLarge,
@@ -98,8 +108,8 @@ fun YearInReviewScreen(
                     )
                 }
             } else {
-                item(key = "hero") { HeroCard(summary) }
-                item(key = "chapters") {
+                fluidItem(appear, "hero") { HeroCard(summary) }
+                fluidItem(appear, "chapters") {
                     StatCard(
                         "Chapters and verses",
                         listOf(
@@ -108,7 +118,7 @@ fun YearInReviewScreen(
                         ),
                     )
                 }
-                item(key = "highlights") {
+                fluidItem(appear, "highlights") {
                     val book = summary.topBook?.let { state.bookNames[it] }
                     StatCard(
                         "Highlights",

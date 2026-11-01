@@ -6,6 +6,15 @@
 
 package app.word.feature.plans
 
+import app.word.core.designsystem.rememberAppearState
+import app.word.core.designsystem.fluidItem
+import app.word.core.designsystem.fluidSharedBounds
+import androidx.compose.runtime.CompositionLocalProvider
+import app.word.core.designsystem.LocalTopChromePadding
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.material3.TopAppBarDefaults
+import app.word.core.designsystem.FluidTopBar
+import app.word.core.designsystem.FluidScaffold
 import app.word.core.designsystem.fluidTopAppBarColors
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -40,12 +49,12 @@ import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Remove
-import androidx.compose.material3.AlertDialog
+import app.word.core.designsystem.fluid.AlertDialog
 import app.word.core.designsystem.fluid.Button
 import androidx.compose.material3.ButtonDefaults
 import app.word.core.designsystem.fluid.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
+import app.word.core.designsystem.fluid.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -53,13 +62,12 @@ import app.word.core.designsystem.fluid.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import app.word.core.designsystem.fluid.IconButton
-import androidx.compose.material3.LinearWavyProgressIndicator
+import app.word.core.designsystem.fluid.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import app.word.core.designsystem.fluid.ModalBottomSheet
 import app.word.core.designsystem.fluid.OutlinedButton
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
+import app.word.core.designsystem.fluid.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import app.word.core.designsystem.fluid.SuggestionChip
 import app.word.core.designsystem.fluid.Surface
@@ -116,39 +124,44 @@ fun PlanDetailScreen(
         }
     }
 
-    Scaffold(
-        modifier = modifier,
+    val topBarScroll = TopAppBarDefaults.pinnedScrollBehavior()
+    FluidScaffold(
+        modifier = modifier.fluidSharedBounds("plan-$planId").nestedScroll(topBarScroll.nestedScrollConnection),
         topBar = {
-            TopAppBar(
-                colors = fluidTopAppBarColors(),
-                title = { Text(state.plan?.name ?: "Plan", maxLines = 1) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                actions = {
-                    if (state.subscribed != null) {
-                        Box {
-                            IconButton(onClick = { menuOpen = true }) {
-                                Icon(Icons.Outlined.MoreVert, contentDescription = "More options")
-                            }
-                            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                                DropdownMenuItem(
-                                    text = { Text("Stop following this plan") },
-                                    onClick = { menuOpen = false; confirmStop = true },
-                                )
+            FluidTopBar(topBarScroll) {
+                TopAppBar(
+                    colors = fluidTopAppBarColors(),
+                    title = { Text(state.plan?.name ?: "Plan", maxLines = 1) },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
+                        }
+                    },
+                    actions = {
+                        if (state.subscribed != null) {
+                            Box {
+                                IconButton(onClick = { menuOpen = true }) {
+                                    Icon(Icons.Outlined.MoreVert, contentDescription = "More options")
+                                }
+                                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                    DropdownMenuItem(
+                                        text = { Text("Stop following this plan") },
+                                        onClick = { menuOpen = false; confirmStop = true },
+                                    )
+                                }
                             }
                         }
-                    }
-                },
-            )
+                    },
+                    scrollBehavior = topBarScroll,
+                )
+            }
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         val plan = state.plan
         val subscribed = state.subscribed
-        Box(Modifier.fillMaxSize().padding(padding)) {
+        CompositionLocalProvider(LocalTopChromePadding provides padding.calculateTopPadding()) {
+        Box(Modifier.fillMaxSize().padding(bottom = padding.calculateBottomPadding())) {
             when {
                 state.loading -> LoadingIndicator(Modifier.align(Alignment.Center))
                 plan == null -> Text(
@@ -172,6 +185,7 @@ fun PlanDetailScreen(
                     onStart = viewModel::subscribe,
                 )
             }
+        }
         }
     }
 
@@ -202,12 +216,13 @@ private fun PreviewContent(
     var showPicker by rememberSaveable { mutableStateOf(false) }
     val days = if (showAll) plan.days else plan.days.take(PREVIEW_DAYS)
 
+    val appear = rememberAppearState()
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp + LocalTopChromePadding.current, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item("intro") {
+        fluidItem(appear, "intro") {
             Row(verticalAlignment = Alignment.Top) {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
@@ -223,17 +238,17 @@ private fun PreviewContent(
                 )
             }
         }
-        item("stats") {
+        fluidItem(appear, "stats") {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatTile(lengthLabelShort(plan), "length", Modifier.weight(1f))
                 StatTile("$totalChapters", "chapters", Modifier.weight(1f))
                 StatTile(minutesPerDay?.let { "$it min" } ?: "-", "a day", Modifier.weight(1f))
             }
         }
-        item("start") {
+        fluidItem(appear, "start") {
             Button(onClick = { showStartSheet = true }, modifier = Modifier.fillMaxWidth()) { Text("Start this plan") }
         }
-        item("daysTitle") {
+        fluidItem(appear, "daysTitle") {
             Text("What you will read", style = MaterialTheme.typography.titleMedium)
         }
         items(days, key = { "preview-" + it.day }) { d ->
@@ -255,7 +270,7 @@ private fun PreviewContent(
             }
         }
         if (plan.days.size > PREVIEW_DAYS) {
-            item("more") {
+            fluidItem(appear, "more") {
                 TextButton(onClick = { showAll = !showAll }) {
                     Icon(
                         if (showAll) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
@@ -334,7 +349,7 @@ private fun SubscribedContent(
         columns = GridCells.Adaptive(48.dp),
         state = gridState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp + LocalTopChromePadding.current, bottom = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {

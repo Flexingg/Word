@@ -1,4 +1,4 @@
 <resources>
-    <color name="word_window_background">#FBF8F1</color>
-    <color name="ic_launcher_background">#0F5C62</color>
+    <!-- Deep teal of the splash and intro (the middle of the launcher icon's gradient), in light and dark alike. -->
+    <color name="word_window_background">#0B464B</color>
 </resources>

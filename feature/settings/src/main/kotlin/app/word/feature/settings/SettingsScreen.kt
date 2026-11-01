@@ -2,9 +2,22 @@
 
 package app.word.feature.settings
 
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.layout.heightIn
+import app.word.core.designsystem.fluid.FilledTonalButton
+import app.word.core.designsystem.rememberAppearState
+import app.word.core.designsystem.fluidAppear
+import app.word.core.designsystem.FluidSectionHeader
+import app.word.core.designsystem.FluidGroupDivider
+import app.word.core.designsystem.FluidGroup
+import app.word.core.designsystem.LocalTopChromePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.material3.SnackbarHost
+import app.word.core.designsystem.fluid.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.layout.Column
@@ -16,13 +29,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
-import app.word.core.designsystem.fluid.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import app.word.core.designsystem.fluid.OutlinedTextField
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.material3.Slider
+import app.word.core.designsystem.fluid.Slider
 import app.word.core.designsystem.fluid.Surface
-import androidx.compose.material3.Switch
+import app.word.core.designsystem.fluid.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -56,64 +68,82 @@ fun SettingsScreen(modifier: Modifier = Modifier, viewModel: SettingsViewModel =
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(viewModel) { viewModel.messages.collect { snackbar.showSnackbar(it) } }
     Box(modifier.fillMaxSize()) {
+    val appear = rememberAppearState()
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .padding(top = LocalTopChromePadding.current).padding(horizontal = 16.dp).padding(bottom = 24.dp)
+            .navigationBarsPadding(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        HabitSection(viewModel)
+        HabitSection(viewModel, appear)
 
-        Text("Reader", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 8.dp))
-
+        FluidSectionHeader("Reader", Modifier.fluidAppear(appear, "reader", 3))
         ReaderPreview(fontSize, lineHeight, settings)
-
-        SettingSlider(
-            label = "Text size",
-            valueText = "${fontSize.toInt()} sp",
-            value = fontSize,
-            range = ReaderSettings.FONT_SIZE_RANGE,
-            onChange = { fontSize = it },
-            onFinished = { viewModel.setFontSize(fontSize) },
-        )
-        SettingSlider(
-            label = "Line height",
-            valueText = "%.1f×".format(lineHeight),
-            value = lineHeight,
-            range = ReaderSettings.LINE_HEIGHT_RANGE,
-            onChange = { lineHeight = it },
-            onFinished = { viewModel.setLineHeight(lineHeight) },
-        )
-        SettingSwitch("Verse numbers", "Small superscript numbers inline", settings.showVerseNumbers, viewModel::setShowVerseNumbers)
-        SettingSwitch("Section headings", "Titles such as “The New Birth”", settings.showHeadings, viewModel::setShowHeadings)
-        SettingSwitch("Tap words for Strong’s", "Tap a word to open its Hebrew or Greek entry", settings.strongsTapEnabled, viewModel::setStrongsTap)
-        SettingSwitch("Follow along", "Highlight and scroll to the verse being read aloud", settings.followAlong, viewModel::setFollowAlong)
-        OutlinedButton(onClick = { viewModel.reset() }) { Text("Reset reader settings") }
+        FluidGroup {
+            SettingSlider(
+                label = "Text size",
+                valueText = "${fontSize.toInt()} sp",
+                value = fontSize,
+                range = ReaderSettings.FONT_SIZE_RANGE,
+                onChange = { fontSize = it },
+                onFinished = { viewModel.setFontSize(fontSize) },
+            )
+            FluidGroupDivider()
+            SettingSlider(
+                label = "Line height",
+                valueText = "%.1f×".format(lineHeight),
+                value = lineHeight,
+                range = ReaderSettings.LINE_HEIGHT_RANGE,
+                onChange = { lineHeight = it },
+                onFinished = { viewModel.setLineHeight(lineHeight) },
+            )
+        }
+        FluidGroup {
+            SettingSwitch("Verse numbers", "Small superscript numbers inline", settings.showVerseNumbers, viewModel::setShowVerseNumbers)
+            FluidGroupDivider()
+            SettingSwitch("Section headings", "Titles such as “The New Birth”", settings.showHeadings, viewModel::setShowHeadings)
+            FluidGroupDivider()
+            SettingSwitch("Tap words for Strong’s", "Tap a word to open its Hebrew or Greek entry", settings.strongsTapEnabled, viewModel::setStrongsTap)
+            FluidGroupDivider()
+            SettingSwitch("Follow along", "Highlight and scroll to the verse being read aloud", settings.followAlong, viewModel::setFollowAlong)
+        }
+        FilledTonalButton(onClick = { viewModel.reset() }, modifier = Modifier.padding(start = 4.dp)) { Text("Reset reader settings") }
 
         val appearance by viewModel.appearance.collectAsStateWithLifecycle()
-        Text("Appearance", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 8.dp))
-        SettingSwitch(
-            "Reduce transparency",
-            "Make the floating bars and player solid instead of glass",
-            appearance.reduceTransparency,
-            viewModel::setReduceTransparency,
-        )
+        FluidSectionHeader("Appearance")
+        FluidGroup {
+            SettingSwitch(
+                "Reduce transparency",
+                "Make the floating bars, sheets and player solid instead of glass",
+                appearance.reduceTransparency,
+                viewModel::setReduceTransparency,
+            )
+        }
 
         val audio by viewModel.audio.collectAsStateWithLifecycle()
-        Text("Listening", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 8.dp))
-        SettingSwitch("Continuous play", "Keep playing into the next chapter and book", audio.continuousPlay, viewModel::setContinuousPlay)
-        SettingSwitch("Download on Wi-Fi only", "Wait for an unmetered network before downloading audio", audio.downloadWifiOnly, viewModel::setDownloadWifiOnly)
-        Text("Advanced", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 4.dp))
-        OverrideField(
-            label = "Audio base URL",
-            hint = "Empty uses the built-in default",
-            value = audio.baseUrlOverride,
-            onCommit = viewModel::setAudioBaseUrl,
-        )
-        OverrideField(
-            label = "Preferred audio format",
-            hint = "opus (default); mp3 is the automatic fallback",
-            value = audio.extensionOverride,
-            onCommit = viewModel::setAudioExtension,
-        )
+        FluidSectionHeader("Listening")
+        FluidGroup {
+            SettingSwitch("Continuous play", "Keep playing into the next chapter and book", audio.continuousPlay, viewModel::setContinuousPlay)
+            FluidGroupDivider()
+            SettingSwitch("Download on Wi-Fi only", "Wait for an unmetered network before downloading audio", audio.downloadWifiOnly, viewModel::setDownloadWifiOnly)
+        }
+        FluidSectionHeader("Advanced audio")
+        FluidGroup {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OverrideField(
+                    label = "Audio base URL",
+                    hint = "Empty uses the built-in default",
+                    value = audio.baseUrlOverride,
+                    onCommit = viewModel::setAudioBaseUrl,
+                )
+                OverrideField(
+                    label = "Preferred audio format",
+                    hint = "opus (default); mp3 is the automatic fallback",
+                    value = audio.extensionOverride,
+                    onCommit = viewModel::setAudioExtension,
+                )
+            }
+        }
 
         NotesExportSection(viewModel)
     }
@@ -171,7 +201,7 @@ private fun SettingSlider(
     onChange: (Float) -> Unit,
     onFinished: () -> Unit,
 ) {
-    Column {
+    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 2.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(label, style = MaterialTheme.typography.titleMedium)
             Text(valueText, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
@@ -180,21 +210,27 @@ private fun SettingSlider(
     }
 }
 
+/** A row of a settings group: the whole row toggles, with the switch as its visible state. */
 @Composable
 internal fun SettingSwitch(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Surface(
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        onClick = { onChange(!checked) },
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleMedium)
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val haptics = LocalHapticFeedback.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .toggleable(checked, role = Role.Switch) {
+                haptics.performHapticFeedback(if (it) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
+                onChange(it)
             }
-            Switch(checked = checked, onCheckedChange = onChange)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        // The row handles the toggle; the switch only shows it.
+        Switch(checked = checked, onCheckedChange = null)
     }
 }
 

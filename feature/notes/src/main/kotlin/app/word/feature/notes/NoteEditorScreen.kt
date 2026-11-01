@@ -2,6 +2,19 @@
 
 package app.word.feature.notes
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.style.LineHeightStyle
+import app.word.core.markdown.VerseInsert
+import app.word.core.designsystem.fluidSharedBounds
+import androidx.compose.ui.unit.Dp
+import androidx.compose.runtime.CompositionLocalProvider
+import dev.chrisbanes.haze.rememberHazeState
+import app.word.core.designsystem.glassSource
+import app.word.core.designsystem.LocalHazeState
+import app.word.core.designsystem.FluidTopBar
+import app.word.core.designsystem.FluidScaffold
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -56,15 +69,14 @@ import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Title
 import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material3.AlertDialog
+import app.word.core.designsystem.fluid.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
+import app.word.core.designsystem.fluid.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -95,7 +107,6 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.word.core.designsystem.FluidEdgeScrim
 import app.word.core.designsystem.FluidRadius
 import app.word.core.designsystem.FluidSpring
 import app.word.core.designsystem.GlassLevel
@@ -118,13 +129,15 @@ import kotlinx.coroutines.delay
 /**
  * Markdown note editor where the writing is the page: a small title and tag line at the top, then a borderless body
  * that fills the screen, with formatting in a floating glass pill above the keyboard. Preview toggles in place,
- * autosave is debounced, and deleting pops back (the app shows an Undo snackbar).
+ * autosave is debounced, and deleting pops back (the app shows an Undo snackbar). [sharedKey] matches the note card
+ * this editor grows out of.
  */
 @Composable
 fun NoteEditorScreen(
     onBack: () -> Unit,
     onOpenReader: (book: Int, chapter: Int, verse: Int?) -> Unit,
     modifier: Modifier = Modifier,
+    sharedKey: Any? = null,
     viewModel: NoteEditorViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -137,66 +150,75 @@ fun NoteEditorScreen(
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val glassButton = IconButtonDefaults.iconButtonColors(containerColor = glassColors(GlassLevel.Thin).fill)
 
-    Scaffold(
-        modifier = modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
+    FluidScaffold(
+        modifier = modifier
+            .then(if (sharedKey != null) Modifier.fluidSharedBounds(sharedKey) else Modifier)
+            .fillMaxSize()
+            .nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        when (state.kind) {
-                            NoteKind.VERSE -> "Verse note"
-                            NoteKind.CHAPTER -> "Chapter note"
-                            NoteKind.FREE -> "Note"
-                        },
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = leave, colors = glassButton) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                actions = {
-                    IconButton(onClick = viewModel::togglePreview, colors = glassButton) {
-                        AnimatedContent(
-                            state.preview,
-                            transitionSpec = {
-                                (scaleIn(FluidSpring.release(), initialScale = 0.6f) + fadeIn(FluidSpring.gentle()))
-                                    .togetherWith(scaleOut(FluidSpring.calm(), targetScale = 0.6f) + fadeOut(FluidSpring.calm()))
+            FluidTopBar(scrollBehavior) {
+                TopAppBar(
+                    title = {
+                        Text(
+                            when (state.kind) {
+                                NoteKind.VERSE -> "Verse note"
+                                NoteKind.CHAPTER -> "Chapter note"
+                                NoteKind.FREE -> "Note"
                             },
-                            label = "previewIcon",
-                        ) { preview ->
-                            Icon(
-                                if (preview) Icons.Outlined.Edit else Icons.Outlined.Visibility,
-                                contentDescription = if (preview) "Edit" else "Preview",
-                            )
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = leave, colors = glassButton) {
+                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
                         }
-                    }
-                    IconButton(onClick = { viewModel.delete(); onBack() }, colors = glassButton) {
-                        Icon(Icons.Outlined.Delete, contentDescription = "Delete note")
-                    }
-                },
-                colors = fluidTopAppBarColors(),
-                scrollBehavior = scrollBehavior,
-            )
+                    },
+                    actions = {
+                        IconButton(onClick = viewModel::togglePreview, colors = glassButton) {
+                            AnimatedContent(
+                                state.preview,
+                                transitionSpec = {
+                                    (scaleIn(FluidSpring.release(), initialScale = 0.6f) + fadeIn(FluidSpring.gentle()))
+                                        .togetherWith(scaleOut(FluidSpring.calm(), targetScale = 0.6f) + fadeOut(FluidSpring.calm()))
+                                },
+                                label = "previewIcon",
+                            ) { preview ->
+                                Icon(
+                                    if (preview) Icons.Outlined.Edit else Icons.Outlined.Visibility,
+                                    contentDescription = if (preview) "Edit" else "Preview",
+                                )
+                            }
+                        }
+                        IconButton(onClick = { viewModel.delete(); onBack() }, colors = glassButton) {
+                            Icon(Icons.Outlined.Delete, contentDescription = "Delete note")
+                        }
+                    },
+                    colors = fluidTopAppBarColors(),
+                    scrollBehavior = scrollBehavior,
+                )
+            }
         },
     ) { padding ->
         if (!state.loaded) {
             Column(Modifier.fillMaxSize().padding(padding), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                 LoadingIndicator()
             }
-            return@Scaffold
+            return@FluidScaffold
         }
         if (state.missing) {
             Column(Modifier.fillMaxSize().padding(padding).padding(24.dp), verticalArrangement = Arrangement.Center) {
                 Text("This note no longer exists.", style = MaterialTheme.typography.bodyLarge)
                 TextButton(onClick = onBack) { Text("Back") }
             }
-            return@Scaffold
+            return@FluidScaffold
         }
-        EditorBody(state, parser, suggestions, viewModel, openRef, onOpenReader, Modifier.padding(padding))
+        EditorBody(
+            state, parser, suggestions, viewModel, openRef, onOpenReader,
+            topInset = padding.calculateTopPadding(),
+            modifier = Modifier.padding(bottom = padding.calculateBottomPadding()),
+        )
     }
 }
 
@@ -211,8 +233,11 @@ private fun EditorBody(
     viewModel: NoteEditorViewModel,
     openRef: (BibleRef) -> Unit,
     onOpenReader: (Int, Int, Int?) -> Unit,
+    topInset: Dp,
     modifier: Modifier = Modifier,
 ) {
+    // The writing scrolls beneath the frosted top bar and format bar; this source is what the format bar blurs.
+    val pageGlass = rememberHazeState()
     var body by remember(state.loaded) { mutableStateOf(TextFieldValue(state.body, TextRange(state.body.length))) }
     var showLink by remember { mutableStateOf(false) }
     var bodyFocused by remember { mutableStateOf(false) }
@@ -229,14 +254,47 @@ private fun EditorBody(
     }
 
     val scheme = MaterialTheme.colorScheme
-    val bodyStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 18.sp, lineHeight = 30.sp, color = scheme.onSurface)
+    val bodyStyle = MaterialTheme.typography.bodyLarge.copy(
+        fontSize = 18.sp,
+        lineHeight = 30.sp,
+        color = scheme.onSurface,
+        // Headings render larger than the body inside the same lines: centre them rather than trim their ascent.
+        lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
+    )
+
+    // The note renders as you write: styled text, with the syntax hidden on every line but the one being edited.
+    val liveStyles = rememberLiveStyles()
+    val editing = editingLines(body, bodyFocused)
+    val live = remember(parser, editing, liveStyles) { LiveMarkdownTransformation(parser, editing, liveStyles) }
+
+    // A verse reference typed right at the cursor offers to paste its text.
+    val typed = remember(body.text, body.selection, parser) {
+        if (parser == null || !body.selection.collapsed) null
+        else VerseInsert.typedReferenceAt(body.text, body.selection.start, parser)
+    }
+    val candidate by produceState<RefCandidate?>(null, typed?.ref) {
+        val ref = typed?.ref
+        value = if (ref == null) null else { delay(250); viewModel.candidate(ref) }
+    }
+    val offer = typed?.takeIf { bodyFocused && candidate?.ref == it.ref && candidate?.quote?.isNotBlank() == true }
+    // Kept while the card animates out, after the offer itself has gone.
+    var lastOffer by remember { mutableStateOf<Pair<VerseInsert.Typed, RefCandidate>?>(null) }
+    LaunchedEffect(offer, candidate) { if (offer != null) lastOffer = offer to candidate!! }
+    val haptics = LocalHapticFeedback.current
+    fun insertVerse(t: VerseInsert.Typed, c: RefCandidate) {
+        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+        val quote = VerseInsert.quote(c.quote, if (t.wholeLine) null else c.wikilink)
+        apply { VerseInsert.insertBelow(it.text, t, quote) }
+    }
 
     BoxWithConstraints(modifier.fillMaxSize().imePadding()) {
         val viewport = maxHeight
         Column(
             Modifier
                 .fillMaxSize()
+                .glassSource(pageGlass)
                 .verticalScroll(rememberScrollState())
+                .padding(top = topInset)
                 .padding(horizontal = 24.dp)
                 .padding(bottom = TOOLBAR_CLEARANCE),
         ) {
@@ -269,6 +327,7 @@ private fun EditorBody(
                         onValueChange = { body = it; viewModel.onBody(it.text) },
                         textStyle = bodyStyle,
                         cursorBrush = SolidColor(scheme.primary),
+                        visualTransformation = live,
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -283,7 +342,7 @@ private fun EditorBody(
                                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Text("Start writing…", style = bodyStyle.copy(color = scheme.onSurfaceVariant.copy(alpha = 0.7f)))
                                         Text(
-                                            "Markdown works. Link a verse with [[John 3#16]] or just type John 3:16.",
+                                            "Markdown renders as you write. Type a verse like John 3:16 and tap Insert to paste its text.",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = scheme.onSurfaceVariant.copy(alpha = 0.6f),
                                         )
@@ -297,7 +356,7 @@ private fun EditorBody(
             }
         }
 
-        // Fade the page under the format bar, then float the bar itself.
+        // The format bar floats over the page, frosting the text that scrolls beneath it.
         AnimatedVisibility(
             visible = !state.preview,
             modifier = Modifier.align(Alignment.BottomCenter),
@@ -305,13 +364,26 @@ private fun EditorBody(
             exit = slideOutVertically(FluidSpring.morph()) { it } + fadeOut(FluidSpring.calm()),
         ) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
-                FluidEdgeScrim(Modifier.matchParentSize())
-                FormatBar(
-                    emphasized = bodyFocused,
-                    onFormat = ::apply,
-                    onLink = { showLink = true },
-                    modifier = Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
-                )
+                CompositionLocalProvider(LocalHazeState provides pageGlass) {
+                    Column(
+                        Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        AnimatedVisibility(
+                            visible = offer != null,
+                            enter = fadeIn(FluidSpring.gentle()) + scaleIn(FluidSpring.release(), initialScale = 0.9f) + expandVertically(FluidSpring.morph()),
+                            exit = fadeOut(FluidSpring.calm()) + scaleOut(FluidSpring.calm(), targetScale = 0.95f) + shrinkVertically(FluidSpring.morph()),
+                        ) {
+                            lastOffer?.let { (t, c) -> VerseOffer(c, onInsert = { insertVerse(t, c) }) }
+                        }
+                        FormatBar(
+                            emphasized = bodyFocused,
+                            onFormat = ::apply,
+                            onLink = { showLink = true },
+                        )
+                    }
+                }
             }
         }
     }
@@ -321,6 +393,10 @@ private fun EditorBody(
             viewModel,
             onDismiss = { showLink = false },
             onInsert = { link -> showLink = false; apply { MarkdownEdit.insert(it, link) } },
+            onInsertQuote = { c ->
+                showLink = false
+                apply { VerseInsert.insertAtCursor(it, VerseInsert.quote(c.quote, c.wikilink)) }
+            },
         )
     }
 }
@@ -455,6 +531,45 @@ private fun TagPill(tag: String, onRemove: () -> Unit) {
     }
 }
 
+/** "John 3:16 — For God so loved…": one tap pastes the verse text under the reference that was just typed. */
+@Composable
+private fun VerseOffer(candidate: RefCandidate, onInsert: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    GlassSurface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(FluidRadius.lg),
+        level = GlassLevel.Regular,
+        elevation = 12.dp,
+    ) {
+        Row(
+            Modifier
+                .clickable(onClickLabel = "Insert the text of ${candidate.label}", role = Role.Button, onClick = onInsert)
+                .padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(Icons.Outlined.MenuBook, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(20.dp))
+            Column(Modifier.weight(1f)) {
+                Text(candidate.label, style = MaterialTheme.typography.labelLarge, color = scheme.primary)
+                Text(
+                    candidate.text,
+                    style = TextStyle(fontFamily = ScriptureFontFamily, fontSize = 14.sp, lineHeight = 20.sp),
+                    color = scheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            // Looks like a button; the whole card is the tap target.
+            Text(
+                "Insert",
+                style = MaterialTheme.typography.labelLarge,
+                color = scheme.onPrimary,
+                modifier = Modifier.background(scheme.primary, CircleShape).padding(horizontal = 14.dp, vertical = 8.dp),
+            )
+        }
+    }
+}
+
 /** Formatting tools in a floating glass pill; it lifts slightly while the body has focus. */
 @Composable
 private fun FormatBar(
@@ -492,7 +607,12 @@ private fun FormatButton(icon: androidx.compose.ui.graphics.vector.ImageVector, 
 
 /** The "reference picker": type a reference, see the verse, insert a `[[John 3#16]]` link. */
 @Composable
-private fun VerseLinkDialog(viewModel: NoteEditorViewModel, onDismiss: () -> Unit, onInsert: (String) -> Unit) {
+private fun VerseLinkDialog(
+    viewModel: NoteEditorViewModel,
+    onDismiss: () -> Unit,
+    onInsert: (String) -> Unit,
+    onInsertQuote: (RefCandidate) -> Unit,
+) {
     var input by remember { mutableStateOf("") }
     val candidate by produceState<RefCandidate?>(null, input) {
         delay(150)
@@ -523,7 +643,10 @@ private fun VerseLinkDialog(viewModel: NoteEditorViewModel, onDismiss: () -> Uni
             }
         },
         confirmButton = {
-            TextButton(onClick = { candidate?.let { onInsert(it.wikilink) } }, enabled = candidate != null) { Text("Insert") }
+            Row {
+                TextButton(onClick = { candidate?.let(onInsertQuote) }, enabled = candidate?.quote?.isNotBlank() == true) { Text("Insert text") }
+                TextButton(onClick = { candidate?.let { onInsert(it.wikilink) } }, enabled = candidate != null) { Text("Link") }
+            }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )

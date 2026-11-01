@@ -2,6 +2,12 @@
 
 package app.word.feature.plans
 
+import app.word.core.designsystem.rememberAppearState
+import app.word.core.designsystem.fluidItem
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.material3.TopAppBarDefaults
+import app.word.core.designsystem.FluidTopBar
+import app.word.core.designsystem.FluidScaffold
 import app.word.core.designsystem.fluidTopAppBarColors
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -27,7 +33,7 @@ import app.word.core.designsystem.fluid.Button
 import androidx.compose.material3.ButtonDefaults
 import app.word.core.designsystem.fluid.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
+import app.word.core.designsystem.fluid.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import app.word.core.designsystem.fluid.FilterChip
@@ -35,11 +41,10 @@ import androidx.compose.material3.Icon
 import app.word.core.designsystem.fluid.IconButton
 import androidx.compose.material3.MaterialTheme
 import app.word.core.designsystem.fluid.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
+import app.word.core.designsystem.fluid.OutlinedTextField
+import app.word.core.designsystem.fluid.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import app.word.core.designsystem.fluid.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -77,24 +82,33 @@ fun PlanBuilderScreen(
     val input = state.input
     val preview = state.preview
 
-    Scaffold(
-        modifier = modifier,
+    val topBarScroll = TopAppBarDefaults.pinnedScrollBehavior()
+    FluidScaffold(
+        modifier = modifier.nestedScroll(topBarScroll.nestedScrollConnection),
         topBar = {
-            TopAppBar(
-                colors = fluidTopAppBarColors(),
-                title = { Text("Build your own plan") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back") }
-                },
-            )
+            FluidTopBar(topBarScroll) {
+                TopAppBar(
+                    colors = fluidTopAppBarColors(),
+                    title = { Text("Build your own plan") },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back") }
+                    },
+                    scrollBehavior = topBarScroll,
+                )
+            }
         },
     ) { padding ->
+        val appear = rememberAppearState()
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(16.dp),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 16.dp, end = 16.dp,
+                top = padding.calculateTopPadding() + 16.dp,
+                bottom = padding.calculateBottomPadding() + 16.dp,
+            ),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            item("name") {
+            fluidItem(appear, "name") {
                 Section("Name") {
                     OutlinedTextField(
                         value = input.name,
@@ -105,7 +119,7 @@ fun PlanBuilderScreen(
                     )
                 }
             }
-            item("what") {
+            fluidItem(appear, "what") {
                 Section("What to read") {
                     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                         listOf("Books" to SourceMode.BOOKS, "Range" to SourceMode.RANGE).forEachIndexed { i, (label, mode) ->
@@ -130,7 +144,7 @@ fun PlanBuilderScreen(
                     )
                 }
             }
-            item("pace") {
+            fluidItem(appear, "pace") {
                 Section("How to spread it") {
                     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                         listOf("Finish by a date" to PaceMode.DATE, "Chapters per day" to PaceMode.PER_DAY).forEachIndexed { i, (label, mode) ->
@@ -170,7 +184,7 @@ fun PlanBuilderScreen(
                     }
                 }
             }
-            item("balance") {
+            fluidItem(appear, "balance") {
                 Section("Balance by") {
                     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                         listOf("Verse count" to Balance.VERSES, "Audio minutes" to Balance.MINUTES).forEachIndexed { i, (label, b) ->
@@ -189,7 +203,7 @@ fun PlanBuilderScreen(
                     )
                 }
             }
-            item("preview") {
+            fluidItem(appear, "preview") {
                 Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Preview", style = MaterialTheme.typography.titleMedium)
@@ -215,7 +229,7 @@ fun PlanBuilderScreen(
                     }
                 }
             }
-            item("save") {
+            fluidItem(appear, "save") {
                 Button(
                     onClick = viewModel::save,
                     enabled = preview.plan != null && !state.saving,

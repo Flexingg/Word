@@ -47,8 +47,7 @@ import app.word.core.designsystem.GlassLevel
 import app.word.core.designsystem.LuminousProgress
 import app.word.core.designsystem.fluid.FilledIconButton
 import app.word.core.designsystem.fluidPress
-import app.word.core.designsystem.glass
-import app.word.core.designsystem.glassColors
+import app.word.core.designsystem.fluidGlass
 
 /** Shared-element key linking the mini-player and the full player. */
 const val PLAYER_SHARED_KEY = "player-container"
@@ -69,7 +68,6 @@ fun MiniPlayer(
     val progress by viewModel.progress.collectAsStateWithLifecycle()
     if (!state.hasMedia) return
 
-    val glass = glassColors(GlassLevel.Regular)
     val shape = RoundedCornerShape(FluidRadius.lg)
     with(sharedScope) {
         val source = remember { MutableInteractionSource() }
@@ -79,7 +77,7 @@ fun MiniPlayer(
                     .fillMaxWidth()
                     .sharedBounds(rememberSharedContentState(PLAYER_SHARED_KEY), visibilityScope)
                     .fluidPress(source, haptics = false)
-                    .glass(shape, glass, elevation = 12.dp)
+                    .fluidGlass(shape, GlassLevel.Regular, elevation = 12.dp)
                     .clickable(source, LocalIndication.current, onClickLabel = "Open player", role = Role.Button, onClick = onExpand),
             ) {
                 Row(
