@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.word.core.data.BibleRepository
 import app.word.core.data.ReaderSettingsRepository
+import app.word.core.data.UserRepository
 import app.word.core.data.VerseTimings
 import app.word.core.data.VerseTimingsRepository
 import app.word.core.media.PlaybackController
@@ -13,9 +14,13 @@ import app.word.core.media.PlayerProgress
 import app.word.core.media.PlayerState
 import app.word.core.media.SleepTimerState
 import app.word.core.media.VerseLoopState
+import app.word.core.model.VerseId
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -31,7 +36,10 @@ import javax.inject.Inject
 /** The verse being read aloud: its number and text. */
 data class CurrentVerse(val number: Int, val text: String)
 
-/** Shared by the mini-player and the full player. */
+/** Feedback after flagging: what was (un)flagged. */
+data class FlagEvent(val label: String, val flagged: Boolean)
+
+/** Shared by the mini-player, the full player and car mode. */
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class PlayerViewModel @Inject constructor(
@@ -40,6 +48,7 @@ class PlayerViewModel @Inject constructor(
     private val timings: VerseTimingsRepository,
     private val bible: BibleRepository,
     private val readerSettings: ReaderSettingsRepository,
+    private val users: UserRepository,
 ) : ViewModel() {
     val events: SharedFlow<PlaybackEvent> = playbackEvents.events
     val state: StateFlow<PlayerState> = controller.state
@@ -70,7 +79,40 @@ class PlayerViewModel @Inject constructor(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(3_000), null)
 
+    /** How many verses wait in the study queue. */
+    val flagCount: StateFlow<Int> = users.flags.map { it.size }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
+    /** Whether the verse on screen (or, without verse timings, the chapter) is already flagged. */
+    val flaggedNow: StateFlow<Boolean> = combine(users.flags, controller.state, verse) { flags, s, v ->
+        val id = flagTarget(s, v) ?: return@combine false
+        flags.any { it.verse == id }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    private val _flagEvents = MutableSharedFlow<FlagEvent>(extraBufferCapacity = 4)
+    val flagEvents: SharedFlow<FlagEvent> = _flagEvents.asSharedFlow()
+
     init { controller.connect() }
+
+    /**
+     * Flags the verse being read aloud (the one on screen) for later study, or removes the flag if it is already
+     * in the queue. Without verse timings the chapter is flagged with the playback position.
+     */
+    fun toggleFlag() {
+        val s = controller.state.value
+        val id = flagTarget(s, verse.value) ?: return
+        val position = controller.progress.value.positionMs
+        viewModelScope.launch {
+            val flagged = users.toggleFlag(id, position)
+            val label = if (id.verse == 0) s.title else "${s.title}:${id.verse}"
+            _flagEvents.emit(FlagEvent(label, flagged))
+        }
+    }
+
+    private fun flagTarget(s: PlayerState, v: CurrentVerse?): VerseId? {
+        val chapter = s.chapter?.takeIf { s.hasMedia } ?: return null
+        return VerseId.of(chapter.book, chapter.chapter, v?.number ?: 0)
+    }
 
     fun togglePlayPause() = controller.togglePlayPause()
     fun seekTo(ms: Long) = controller.seekTo(ms)

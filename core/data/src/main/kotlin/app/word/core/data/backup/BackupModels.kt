@@ -11,6 +11,7 @@ import app.word.core.database.user.NoteTagEntity
 import app.word.core.database.user.PlanProgressEntity
 import app.word.core.database.user.PlanSubscribedEntity
 import app.word.core.database.user.SessionEntity
+import app.word.core.database.user.VerseFlagEntity
 import kotlinx.serialization.Serializable
 
 /**
@@ -27,7 +28,7 @@ data class BackupFile(
 ) {
     companion object {
         const val FORMAT = "word-backup"
-        const val CURRENT_VERSION = 2
+        const val CURRENT_VERSION = 3
     }
 }
 
@@ -44,6 +45,8 @@ data class BackupData(
     val customPlans: List<CustomPlanDto> = emptyList(),
     val planOverrides: List<PlanOverrideDto> = emptyList(),
     val milestones: List<MilestoneDto> = emptyList(),
+    /** Added in version 3: verses flagged while listening. */
+    val verseFlags: List<VerseFlagDto> = emptyList(),
     /** DataStore name to key to value. */
     val settings: Map<String, Map<String, PrefDto>> = emptyMap(),
 )
@@ -71,6 +74,7 @@ data class NoteDto(
 @Serializable data class CustomPlanDto(val id: String, val name: String, val description: String, val icon: String, val json: String, val created: Long)
 @Serializable data class PlanOverrideDto(val planId: String, val json: String, val updated: Long)
 @Serializable data class MilestoneDto(val id: String, val achievedAt: Long, val seen: Boolean = false)
+@Serializable data class VerseFlagDto(val verseId: Int, val positionMs: Long? = null, val created: Long)
 @Serializable data class PlanProgressDto(val planId: String, val day: Int, val completedAt: Long, val via: String)
 
 /** A DataStore value: [type] is boolean, int, long, float, double, string or stringSet. */
@@ -83,6 +87,8 @@ fun HighlightEntity.toDto() = HighlightDto(id, verseStart, verseEnd, color, crea
 fun HighlightDto.toEntity() = HighlightEntity(0, verseStart, verseEnd, color, created, updated)
 fun BookmarkEntity.toDto() = BookmarkDto(id, verseId, label, created)
 fun BookmarkDto.toEntity() = BookmarkEntity(0, verseId, label, created)
+fun VerseFlagEntity.toDto() = VerseFlagDto(verseId, positionMs, created)
+fun VerseFlagDto.toEntity() = VerseFlagEntity(0, verseId, positionMs, created)
 fun SessionEntity.toDto() = SessionDto(start, end, kind, verseStart, verseEnd, seconds)
 fun SessionDto.toEntity() = SessionEntity(0, start, end, kind, verseStart, verseEnd, seconds)
 fun ChapterProgressEntity.toDto() = ChapterProgressDto(chapterId, readAt, listenedAt, readCount, listenCount)

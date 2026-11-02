@@ -20,7 +20,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Download
@@ -62,7 +64,8 @@ import app.word.core.model.Testament
 
 /** The Listen tab: continue-listening card, a book browser, and downloads management. */
 @Composable
-fun AudioScreen(modifier: Modifier = Modifier, viewModel: AudioViewModel = hiltViewModel()) {
+fun AudioScreen(onOpenQueue: () -> Unit, modifier: Modifier = Modifier, viewModel: AudioViewModel = hiltViewModel()) {
+    val flagCount by viewModel.flagCount.collectAsStateWithLifecycle()
     val books by viewModel.books.collectAsStateWithLifecycle()
     val last by viewModel.last.collectAsStateWithLifecycle()
     val listened by viewModel.listened.collectAsStateWithLifecycle()
@@ -91,6 +94,9 @@ fun AudioScreen(modifier: Modifier = Modifier, viewModel: AudioViewModel = hiltV
                 durationMs = last?.chapter?.let(viewModel::durationOf) ?: 0,
                 onContinue = viewModel::resume,
             )
+        }
+        if (flagCount > 0) {
+            fluidItem(appear, "queue") { QueueCard(flagCount, onOpenQueue) }
         }
         fluidItem(appear, "tabs") {
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
@@ -352,6 +358,31 @@ private fun DownloadRow(row: BookRow, onDelete: () -> Unit) {
                 }
             }
             IconButton(onClick = onDelete) { Icon(Icons.Outlined.Delete, contentDescription = "Delete downloads for ${row.book.name}") }
+        }
+    }
+}
+
+/** Entry to the study queue: verses flagged while listening. */
+@Composable
+private fun QueueCard(count: Int, onOpen: () -> Unit) {
+    app.word.core.designsystem.fluid.Card(
+        onClick = onOpen,
+        modifier = Modifier.fillMaxWidth(),
+        colors = androidx.compose.material3.CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+        ),
+    ) {
+        Row(Modifier.padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.Flag, contentDescription = null)
+            Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                Text("Study queue", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    if (count == 1) "1 verse flagged while listening" else "$count verses flagged while listening",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            Icon(Icons.Outlined.ChevronRight, contentDescription = null)
         }
     }
 }

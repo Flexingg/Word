@@ -57,6 +57,7 @@ import androidx.compose.runtime.setValue
 import androidx.hilt.navigation.compose.hiltViewModel
 import app.word.core.media.PlaybackEvent
 import app.word.feature.audio.CarModeScreen
+import app.word.feature.audio.FlagQueueScreen
 import app.word.feature.audio.FullPlayer
 import app.word.feature.audio.MiniPlayer
 import app.word.feature.audio.PlayerViewModel
@@ -160,7 +161,8 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: User
     val isSettings = isRoute(Settings)
     // Reader, Search, Lexicon, Progress and the plan screens draw their own top bars.
     val ownsTopBar = topLevel == TopLevelDestination.READ || isRouteOf(Search::class) || isRouteOf(Lexicon::class) ||
-        isRouteOf(NoteEditor::class) || isRoute(Progress) || isRoute(YearInReview) || isRouteOf(PlanDetail::class) || isRoute(PlanBuilder)
+        isRouteOf(NoteEditor::class) || isRoute(Progress) || isRoute(YearInReview) || isRouteOf(PlanDetail::class) || isRoute(PlanBuilder) ||
+        isRoute(FlagQueue)
     val showBottomBar = topLevel != null
     val reduceMotion = WordTheme.fluid.reduceMotion
     val density = LocalDensity.current
@@ -330,7 +332,16 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: User
                     onOpenLexicon = { navController.navigate(Lexicon(it)) },
                 )
             }
-            fluidComposable<Listen> { AudioScreen() }
+            fluidComposable<Listen> { AudioScreen(onOpenQueue = { navController.navigate(FlagQueue) }) }
+            fluidComposable<FlagQueue>(
+                deepLinks = listOf(navDeepLink<FlagQueue>(basePath = "${DEEP_LINK_BASE}flagged")),
+            ) {
+                FlagQueueScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenReader = { book, chapter, verse -> navController.navigate(Reader(book, chapter, verse)) },
+                    onWriteNote = { id -> navController.navigate(NoteEditor(kind = "verse", anchorStart = id, anchorEnd = id)) },
+                )
+            }
             fluidComposable<Notes> {
                 NotesScreen(
                     onOpenNote = { navController.navigate(NoteEditor(noteId = it)) },
@@ -421,6 +432,10 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: User
         FullPlayer(
             onCollapse = { playerExpanded = false },
             onCarMode = { carMode = true },
+            onOpenQueue = {
+                playerExpanded = false
+                navController.navigate(FlagQueue)
+            },
             onReadAlong = { book, chapter ->
                 playerExpanded = false
                 navController.navigate(Reader(book, chapter))

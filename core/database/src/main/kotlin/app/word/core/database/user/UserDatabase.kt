@@ -14,7 +14,7 @@ import androidx.room.RoomDatabase
     entities = [
         HighlightEntity::class, BookmarkEntity::class, NoteEntity::class, NoteTagEntity::class,
         SessionEntity::class, ChapterProgressEntity::class, PlanSubscribedEntity::class, PlanProgressEntity::class,
-        CustomPlanEntity::class, PlanOverrideEntity::class, MilestoneEntity::class,
+        CustomPlanEntity::class, PlanOverrideEntity::class, MilestoneEntity::class, VerseFlagEntity::class,
     ],
     version = UserDatabase.VERSION,
     exportSchema = true,
@@ -26,9 +26,10 @@ abstract class UserDatabase : RoomDatabase() {
     abstract fun userDataDao(): UserDataDao
     abstract fun habitDao(): HabitDao
     abstract fun planDao(): PlanDao
+    abstract fun verseFlagDao(): VerseFlagDao
 
     companion object {
-        const val VERSION = 2
+        const val VERSION = 3
         const val NAME = "user.db"
 
         /** 1 -> 2: custom plans, per-subscription plan overrides (catch-up) and achieved milestones. */
@@ -50,8 +51,19 @@ abstract class UserDatabase : RoomDatabase() {
             }
         }
 
+        /** 2 -> 3: verses flagged while listening (the study queue). */
+        val MIGRATION_2_3 = object : androidx.room.migration.Migration(2, 3) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `verse_flags` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`verse_id` INTEGER NOT NULL, `position_ms` INTEGER, `created` INTEGER NOT NULL)",
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_verse_flags_verse_id` ON `verse_flags` (`verse_id`)")
+            }
+        }
+
         /** All migrations, in order. */
-        val MIGRATIONS: Array<androidx.room.migration.Migration> = arrayOf(MIGRATION_1_2)
+        val MIGRATIONS: Array<androidx.room.migration.Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
 
         fun create(context: Context): UserDatabase = builder(context, NAME).build()
 

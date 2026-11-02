@@ -139,3 +139,17 @@ data class MilestoneEntity(
     @ColumnInfo(name = "achieved_at") val achievedAt: Long,
     @ColumnInfo(defaultValue = "0") val seen: Boolean = false,
 )
+
+// ----- schema v3 (flagged verses) ------------------------------------------------------------------------------
+
+/**
+ * A verse flagged while listening, queued to study or write about later. [verseId] is a VerseId value; verse 0
+ * means a chapter without verse timings, where [positionMs] says where in the audio it was flagged.
+ */
+@Entity(tableName = "verse_flags", indices = [Index("verse_id", unique = true)])
+data class VerseFlagEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    @ColumnInfo(name = "verse_id") val verseId: Int,
+    @ColumnInfo(name = "position_ms") val positionMs: Long? = null,
+    val created: Long,
+)

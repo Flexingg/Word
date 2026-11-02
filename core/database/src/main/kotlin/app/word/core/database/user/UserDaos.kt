@@ -255,3 +255,33 @@ abstract class PlanDao {
         unsubscribe(id); deleteCustom(id)
     }
 }
+
+@Dao
+abstract class VerseFlagDao {
+    @Query("SELECT * FROM verse_flags ORDER BY created DESC, id DESC")
+    abstract fun observeAll(): Flow<List<VerseFlagEntity>>
+
+    @Query("SELECT * FROM verse_flags ORDER BY created, id")
+    abstract suspend fun all(): List<VerseFlagEntity>
+
+    /** Flagging a verse again moves it back to the top of the queue. */
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    abstract suspend fun put(f: VerseFlagEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    abstract suspend fun insertAll(l: List<VerseFlagEntity>)
+
+    @Query("SELECT * FROM verse_flags WHERE verse_id = :verse")
+    abstract suspend fun get(verse: Int): VerseFlagEntity?
+
+    @Query("DELETE FROM verse_flags WHERE verse_id = :verse")
+    abstract suspend fun delete(verse: Int)
+
+    @Query("DELETE FROM verse_flags")
+    abstract suspend fun clear()
+
+    /** Flags [verse], or removes the flag if it is already there. Returns true when it was flagged. */
+    @Transaction
+    open suspend fun toggle(verse: Int, positionMs: Long?, now: Long): Boolean =
+        if (get(verse) != null) { delete(verse); false } else { put(VerseFlagEntity(verseId = verse, positionMs = positionMs, created = now)); true }
+}

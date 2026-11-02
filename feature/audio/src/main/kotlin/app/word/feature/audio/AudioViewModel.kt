@@ -7,6 +7,7 @@ import app.word.core.data.AudioSettings
 import app.word.core.data.AudioSettingsRepository
 import app.word.core.data.ListeningProgress
 import app.word.core.data.ListeningProgressRepository
+import app.word.core.data.UserRepository
 import app.word.core.media.AudioCatalog
 import app.word.core.media.AudioDownloads
 import app.word.core.media.ChapterDownload
@@ -21,6 +22,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -44,10 +46,15 @@ class AudioViewModel @Inject constructor(
     private val downloads: AudioDownloads,
     progressRepo: ListeningProgressRepository,
     private val settingsRepo: AudioSettingsRepository,
+    users: UserRepository,
 ) : ViewModel() {
     private val _books = MutableStateFlow<List<Book>>(emptyList())
     val books: StateFlow<List<Book>> = _books.asStateFlow()
     val manifest: AudioManifest get() = catalog.manifest
+
+    /** Verses waiting in the study queue. */
+    val flagCount: StateFlow<Int> =
+        users.flags.map { it.size }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
     val last: StateFlow<ListeningProgress?> =
         progressRepo.last.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)

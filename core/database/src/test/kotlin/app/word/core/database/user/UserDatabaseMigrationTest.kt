@@ -53,6 +53,18 @@ class UserDatabaseMigrationTest {
         }
     }
 
+    @Test fun migration2To3AddsTheFlagQueue() {
+        helper.createDatabase("migration-test-4", 2).use { db ->
+            db.execSQL("INSERT INTO bookmarks (verse_id, label, created) VALUES (43003016, '', 1)")
+        }
+        helper.runMigrationsAndValidate("migration-test-4", 3, true, UserDatabase.MIGRATION_2_3).use { db ->
+            db.query("SELECT verse_id FROM bookmarks").use { assertEquals(true, it.moveToFirst()); assertEquals(43003016, it.getInt(0)) }
+            db.execSQL("INSERT INTO verse_flags (verse_id, position_ms, created) VALUES (43003016, NULL, 5)")
+            db.execSQL("INSERT INTO verse_flags (verse_id, position_ms, created) VALUES (43003000, 61000, 6)")
+            db.query("SELECT COUNT(*) FROM verse_flags").use { assertEquals(true, it.moveToFirst()); assertEquals(2, it.getInt(0)) }
+        }
+    }
+
     @Test fun migrateAll() {
         helper.createDatabase("migration-test-2", 1).close()
         helper.runMigrationsAndValidate("migration-test-2", UserDatabase.VERSION, true, *UserDatabase.MIGRATIONS).close()

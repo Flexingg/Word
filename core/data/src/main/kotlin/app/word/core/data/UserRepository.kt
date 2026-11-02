@@ -7,6 +7,8 @@ import app.word.core.database.user.NoteDao
 import app.word.core.database.user.NoteEntity
 import app.word.core.database.user.NoteWithTags
 import app.word.core.database.user.TagCount
+import app.word.core.database.user.VerseFlagDao
+import app.word.core.database.user.VerseFlagEntity
 import app.word.core.database.user.UserDatabase
 import app.word.core.markdown.ExportBookmark
 import app.word.core.markdown.ExportHighlight
@@ -45,6 +47,12 @@ data class Note(
 data class Highlight(val id: Long, val start: Int, val end: Int, val color: HighlightColor)
 data class Bookmark(val id: Long, val verseId: Int, val label: String, val created: Long)
 
+/**
+ * A verse flagged while listening, waiting in the study queue. [verse] has verse 0 for a chapter without verse
+ * timings; [positionMs] is where in the chapter's audio it was flagged.
+ */
+data class VerseFlag(val verse: VerseId, val positionMs: Long?, val created: Long)
+
 /** A range anchored to a note, for the reader's margin indicators. */
 data class NoteAnchor(val noteId: String, val kind: NoteKind, val start: Int, val end: Int)
 
@@ -58,6 +66,7 @@ class UserRepository @Inject constructor(
     private val highlightDao: HighlightDao,
     private val bookmarkDao: BookmarkDao,
     private val noteDao: NoteDao,
+    private val flagDao: VerseFlagDao,
 ) {
     /** Writes that must outlive a screen (autosave on back) run here. */
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -96,6 +105,24 @@ class UserRepository @Inject constructor(
         bookmarkDao.toggle(verses.map { it.value }.distinct(), System.currentTimeMillis())
 
     suspend fun removeBookmark(verse: Int) = bookmarkDao.deleteVerses(listOf(verse))
+
+    // ----- flagged verses (study queue) -----------------------------------------------------------------------
+
+    /** Most recently flagged first. */
+    val flags: Flow<List<VerseFlag>> = flagDao.observeAll().map { rows ->
+        rows.map { VerseFlag(VerseId(it.verseId), it.positionMs, it.created) }
+    }
+
+    /** Flags [verse], or unflags it if it is already in the queue. True when flagged. */
+    suspend fun toggleFlag(verse: VerseId, positionMs: Long?): Boolean =
+        flagDao.toggle(verse.value, positionMs, System.currentTimeMillis())
+
+    suspend fun removeFlag(verse: VerseId) = flagDao.delete(verse.value)
+
+    /** Puts a removed flag back as it was (Undo). */
+    suspend fun restoreFlag(flag: VerseFlag) {
+        flagDao.put(VerseFlagEntity(verseId = flag.verse.value, positionMs = flag.positionMs, created = flag.created))
+    }
 
     // ----- notes ---------------------------------------------------------------------------------------------
 

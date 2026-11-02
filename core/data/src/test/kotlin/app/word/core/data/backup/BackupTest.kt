@@ -27,6 +27,7 @@ class BackupTest {
             chapterProgress = listOf(ChapterProgressDto(43011, readAt = 5, readCount = 2)),
             plansSubscribed = listOf(PlanSubscribedDto("niv-90", "2026-01-01", "calendar")),
             planProgress = listOf(PlanProgressDto("niv-90", 1, 99, "listen")),
+            verseFlags = listOf(VerseFlagDto(43003016, null, 30), VerseFlagDto(19023000, 61_000, 31)),
             settings = mapOf(
                 "reader" to mapOf(
                     "font_size_sp" to BackupCodec.prefToDto(21.5f)!!,
@@ -55,6 +56,8 @@ class BackupTest {
         val n = sample().data.notes[0]
         assertEquals(n.id, n.toEntity().id)
         assertEquals(listOf("grief", "two words"), n.tagEntities().map { it.tag })
+        val f = app.word.core.database.user.VerseFlagEntity(0, 19023000, 61_000, 31)
+        assertEquals(f, f.toDto().toEntity())
     }
 
     @Test fun prefValuesRoundTrip() {
