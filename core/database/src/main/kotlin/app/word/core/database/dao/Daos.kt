@@ -14,6 +14,10 @@ import app.word.core.database.entity.VerseEntity
 /** Raw FTS row; [offsets] is SQLite's `offsets()` string ("col term byteOffset size" quadruples). */
 data class SearchRow(val id: Int, val text: String, val offsets: String)
 
+/** Lightweight projection of lexicon entries for search indexing. */
+data class LexiconHead(val strongs: String, val lemma: String, val translit: String)
+
+
 @Dao
 interface BookDao {
     @Query("SELECT * FROM books ORDER BY id")
@@ -59,6 +63,9 @@ interface VerseDao {
 
 @Dao
 interface LexiconDao {
+    @Query("SELECT strongs, lemma, translit FROM lexicon")
+    suspend fun allHeads(): List<LexiconHead>
+
     @Query("SELECT * FROM lexicon WHERE strongs = :strongs")
     suspend fun entry(strongs: String): LexiconEntity?
 
