@@ -739,12 +739,13 @@ private fun MarkItem(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (hit.kind == MarkKind.HIGHLIGHT && hit.color != null) {
+                val color = hit.color
+                if (hit.kind == MarkKind.HIGHLIGHT && color != null) {
                     Box(
                         Modifier
                             .size(16.dp)
                             .clip(CircleShape)
-                            .background(hit.color.container()),
+                            .background(color.container()),
                     )
                 } else {
                     Icon(
