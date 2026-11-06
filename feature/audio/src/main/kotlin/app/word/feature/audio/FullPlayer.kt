@@ -81,6 +81,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -95,6 +97,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.word.core.media.PlayerProgress
 import app.word.core.media.SleepTimerLogic
 import app.word.core.media.SleepTimerState
 
@@ -113,7 +116,7 @@ fun FullPlayer(
     viewModel: PlayerViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val progress by viewModel.progress.collectAsStateWithLifecycle()
+    val progress = viewModel.progress.collectAsStateWithLifecycle()
     val sleep by viewModel.sleep.collectAsStateWithLifecycle()
     val verse by viewModel.verse.collectAsStateWithLifecycle()
     val loop by viewModel.loop.collectAsStateWithLifecycle()
@@ -252,14 +255,8 @@ fun FullPlayer(
                 }
                 Spacer(Modifier.weight(1f))
 
-                SeekBar(progressMs = progress.positionMs, durationMs = progress.durationMs, onSeek = viewModel::seekTo)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(formatClock(progress.positionMs), style = MaterialTheme.typography.labelLarge)
-                    Text(
-                        "-" + formatClock((progress.durationMs - progress.positionMs).coerceAtLeast(0)),
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                }
+                SeekBar(progress = progress, onSeek = viewModel::seekTo)
+                PlaybackClock(progress = progress)
 
                 Spacer(Modifier.height(16.dp))
                 Transport(
@@ -341,20 +338,35 @@ private fun sleepLabel(s: SleepTimerState): String = when (s) {
  * display-only), so this is a Slider with a tall touch target; dragging only seeks on release.
  */
 @Composable
-private fun SeekBar(progressMs: Long, durationMs: Long, onSeek: (Long) -> Unit) {
+private fun SeekBar(progress: State<PlayerProgress>, onSeek: (Long) -> Unit) {
     var dragging by remember { mutableStateOf(false) }
     var dragValue by remember { mutableFloatStateOf(0f) }
-    val fraction = if (durationMs > 0) (progressMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+    val current = progress.value
+    val durationMs = current.durationMs
+    val fraction = if (durationMs > 0) (current.positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
     Slider(
         value = if (dragging) dragValue else fraction,
         onValueChange = { dragging = true; dragValue = it },
         onValueChangeFinished = {
-            onSeek((dragValue * durationMs).toLong())
+            onSeek((dragValue * progress.value.durationMs).toLong())
             dragging = false
         },
         enabled = durationMs > 0,
         modifier = Modifier.fillMaxWidth().height(48.dp).semantics { contentDescription = "Seek" },
     )
+}
+
+@Composable
+private fun PlaybackClock(progress: State<PlayerProgress>) {
+    val posSec by remember { derivedStateOf { progress.value.positionMs / 1000 } }
+    val durSec by remember { derivedStateOf { progress.value.durationMs / 1000 } }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(formatClock(posSec * 1000), style = MaterialTheme.typography.labelLarge)
+        Text(
+            "-" + formatClock((durSec - posSec).coerceAtLeast(0) * 1000),
+            style = MaterialTheme.typography.labelLarge,
+        )
+    }
 }
 
 @Composable

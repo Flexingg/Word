@@ -17,6 +17,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -48,6 +50,7 @@ import app.word.core.designsystem.LuminousProgress
 import app.word.core.designsystem.fluid.FilledIconButton
 import app.word.core.designsystem.fluidPress
 import app.word.core.designsystem.fluidGlass
+import app.word.core.media.PlayerProgress
 
 /** Shared-element key linking the mini-player and the full player. */
 const val PLAYER_SHARED_KEY = "player-container"
@@ -65,7 +68,7 @@ fun MiniPlayer(
     viewModel: PlayerViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val progress by viewModel.progress.collectAsStateWithLifecycle()
+    val progress = viewModel.progress.collectAsStateWithLifecycle()
     if (!state.hasMedia) return
 
     val shape = RoundedCornerShape(FluidRadius.lg)
@@ -92,12 +95,7 @@ fun MiniPlayer(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        Text(
-                            "${formatClock(progress.positionMs)} / ${formatClock(progress.durationMs)}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                        )
+                        PlaybackClock(progress)
                     }
                     FilledIconButton(onClick = viewModel::togglePlayPause) {
                         AnimatedContent(
@@ -116,7 +114,7 @@ fun MiniPlayer(
                     }
                 }
                 LuminousProgress(
-                    progress = { progress.fraction },
+                    progress = { progress.value.fraction },
                     modifier = Modifier
                         .padding(horizontal = 18.dp)
                         .padding(bottom = 6.dp)
@@ -126,4 +124,20 @@ fun MiniPlayer(
             }
         }
     }
+}
+
+@Composable
+private fun PlaybackClock(
+    progress: State<PlayerProgress>,
+    modifier: Modifier = Modifier,
+) {
+    val posSec by remember { derivedStateOf { progress.value.positionMs / 1000 } }
+    val durSec by remember { derivedStateOf { progress.value.durationMs / 1000 } }
+    Text(
+        "${formatClock(posSec * 1000)} / ${formatClock(durSec * 1000)}",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        modifier = modifier,
+    )
 }

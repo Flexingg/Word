@@ -6,3 +6,16 @@ plugins {
     alias(libs.plugins.ksp) apply false
     alias(libs.plugins.hilt) apply false
 }
+
+val composeReports = providers.gradleProperty("composeReports").orNull == "true" || findProperty("composeReports") == "true"
+if (composeReports) {
+    subprojects {
+        plugins.withId("org.jetbrains.kotlin.plugin.compose") {
+            extensions.configure<org.jetbrains.kotlin.compose.compiler.gradle.ComposeCompilerGradlePluginExtension> {
+                reportsDestination = layout.buildDirectory.dir("compose_reports")
+                metricsDestination = layout.buildDirectory.dir("compose_metrics")
+            }
+        }
+    }
+}
+
