@@ -4,9 +4,15 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.word.core.data.BibleRepository
+import app.word.core.data.LexiconHit
+import app.word.core.data.LexiconSearchIndex
+import app.word.core.data.MarkHit
+import app.word.core.data.Note
+import app.word.core.data.RecentSearchesRepository
 import app.word.core.data.SearchScope
-import app.word.core.model.Book
+import app.word.core.data.UserRepository
 import app.word.core.model.BibleRef
+import app.word.core.model.Book
 import app.word.core.model.ReferenceFormatter
 import app.word.core.model.ReferenceParser
 import app.word.core.model.StrongsCode
@@ -21,11 +27,20 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 enum class ScopeFilter { ALL, OT, NT, BOOK }
+
+enum class SearchDomain(val label: String) {
+    ALL("All"),
+    VERSES("Verses"),
+    NOTES("Notes"),
+    MARKS("Marks"),
+    WORDS("Words"),
+}
 
 data class RefSuggestion(val label: String, val ref: BibleRef)
 
@@ -35,12 +50,17 @@ data class ResultRow(val verseId: VerseId, val label: String, val text: String, 
 
 data class SearchUiState(
     val query: String = "",
+    val domain: SearchDomain = SearchDomain.ALL,
     val filter: ScopeFilter = ScopeFilter.ALL,
     val book: Book? = null,
     val books: List<Book> = emptyList(),
     val reference: RefSuggestion? = null,
     val strongs: StrongsHeader? = null,
     val results: List<ResultRow> = emptyList(),
+    val lexiconHits: List<LexiconHit> = emptyList(),
+    val noteHits: List<Note> = emptyList(),
+    val markHits: List<MarkHit> = emptyList(),
+    val recentSearches: List<String> = emptyList(),
     val loading: Boolean = false,
     val endReached: Boolean = false,
     /** True once a (debounced) query has produced a result page, so "no results" is not shown while typing. */
@@ -51,6 +71,9 @@ data class SearchUiState(
 @HiltViewModel
 class SearchViewModel @Inject constructor(
     private val bible: BibleRepository,
+    private val lexiconSearchIndex: LexiconSearchIndex,
+    private val recentSearchesRepo: RecentSearchesRepository,
+    private val userRepo: UserRepository,
     handle: SavedStateHandle,
 ) : ViewModel() {
     private val _state = MutableStateFlow(SearchUiState(query = handle.get<String>("query").orEmpty()))
@@ -61,6 +84,7 @@ class SearchViewModel @Inject constructor(
     private var pageJob: Job? = null
     private val queryFlow = MutableStateFlow(_state.value.query)
     private val scopeFlow = MutableStateFlow(SearchScope.ALL)
+    private val domainFlow = MutableStateFlow(SearchDomain.ALL)
 
     init {
         viewModelScope.launch {
@@ -71,8 +95,13 @@ class SearchViewModel @Inject constructor(
             updateReference(_state.value.query)
         }
         viewModelScope.launch {
-            combine(queryFlow.debounce(DEBOUNCE_MS), scopeFlow) { q, s -> q to s }
-                .collectLatest { (q, scope) -> runSearch(q, scope) }
+            recentSearchesRepo.recent.collect { recents ->
+                _state.update { it.copy(recentSearches = recents) }
+            }
+        }
+        viewModelScope.launch {
+            combine(queryFlow.debounce(DEBOUNCE_MS), scopeFlow, domainFlow) { q, s, d -> Triple(q, s, d) }
+                .collectLatest { (q, scope, domain) -> runSearch(q, scope, domain) }
         }
     }
 
@@ -80,6 +109,11 @@ class SearchViewModel @Inject constructor(
         _state.update { it.copy(query = q, loading = q.isNotBlank()) }
         updateReference(q)
         queryFlow.value = q
+    }
+
+    fun setDomain(domain: SearchDomain) {
+        _state.update { it.copy(domain = domain) }
+        domainFlow.value = domain
     }
 
     fun setFilter(filter: ScopeFilter, book: Book? = null) {
@@ -90,6 +124,25 @@ class SearchViewModel @Inject constructor(
             ScopeFilter.NT -> SearchScope.NT
             ScopeFilter.BOOK -> SearchScope.book(book?.id ?: 1)
         }
+    }
+
+    fun recordSearch(q: String) {
+        val trimmed = q.trim()
+        if (trimmed.isNotBlank()) {
+            viewModelScope.launch {
+                recentSearchesRepo.record(trimmed)
+            }
+        }
+    }
+
+    fun clearRecentSearches() {
+        viewModelScope.launch {
+            recentSearchesRepo.clear()
+        }
+    }
+
+    fun onRecentSelected(q: String) {
+        onQueryChange(q)
     }
 
     private fun updateReference(q: String) {
@@ -103,29 +156,92 @@ class SearchViewModel @Inject constructor(
         _state.update { it.copy(reference = suggestion) }
     }
 
-    private suspend fun runSearch(raw: String, scope: SearchScope) {
+    private suspend fun runSearch(raw: String, scope: SearchScope, domain: SearchDomain) {
         val q = raw.trim()
         if (q.isEmpty()) {
-            _state.update { it.copy(results = emptyList(), strongs = null, loading = false, endReached = true, searched = false) }
+            val recents = recentSearchesRepo.recent.first()
+            _state.update {
+                it.copy(
+                    results = emptyList(),
+                    lexiconHits = emptyList(),
+                    noteHits = emptyList(),
+                    markHits = emptyList(),
+                    recentSearches = recents,
+                    strongs = null,
+                    loading = false,
+                    endReached = true,
+                    searched = false,
+                )
+            }
             return
         }
         _state.update { it.copy(loading = true) }
+        pageJob?.cancel()
+        pageJob = null
+
+        val runVerses = domain == SearchDomain.ALL || domain == SearchDomain.VERSES
+        val runWords = domain == SearchDomain.ALL || domain == SearchDomain.WORDS
+        val runNotes = domain == SearchDomain.ALL || domain == SearchDomain.NOTES
+        val runMarks = domain == SearchDomain.ALL || domain == SearchDomain.MARKS
+
         val code = StrongsCode.parse(q)
-        if (code != null) {
-            val entry = bible.lexicon(code)
-            val count = bible.occurrenceCount(code)
-            val header = StrongsHeader(code, entry?.lemma.orEmpty(), entry?.translit.orEmpty(), count)
-            val page = bible.occurrences(code, PAGE, 0).map { ResultRow(it.verseId, label(it.verseId), it.text, it.highlights) }
-            _state.update { it.copy(strongs = header, results = page, loading = false, endReached = page.size < PAGE, searched = true) }
+        val (header, verseResults) = if (runVerses) {
+            if (code != null) {
+                val entry = bible.lexicon(code)
+                val count = bible.occurrenceCount(code)
+                val h = StrongsHeader(code, entry?.lemma.orEmpty(), entry?.translit.orEmpty(), count)
+                val page = bible.occurrences(code, PAGE, 0).map { ResultRow(it.verseId, label(it.verseId), it.text, it.highlights) }
+                h to page
+            } else {
+                val page = bible.search(q, scope, PAGE, 0).map { ResultRow(it.verseId, label(it.verseId), it.text, it.matches) }
+                null to page
+            }
         } else {
-            val page = bible.search(q, scope, PAGE, 0).map { ResultRow(it.verseId, label(it.verseId), it.text, it.matches) }
-            _state.update { it.copy(strongs = null, results = page, loading = false, endReached = page.size < PAGE, searched = true) }
+            null to emptyList()
+        }
+
+        var lexiconHits = if (runWords) {
+            lexiconSearchIndex.search(q, limit = if (domain == SearchDomain.ALL) 3 else 30)
+        } else {
+            emptyList()
+        }
+        if (runWords && code != null && lexiconHits.none { it.strongs.equals(code, ignoreCase = true) }) {
+            val entry = bible.lexicon(code)
+            if (entry != null) {
+                lexiconHits = listOf(LexiconHit(entry.strongs, entry.lemma, entry.translit)) + lexiconHits
+            }
+        }
+
+        val noteHits = if (runNotes) {
+            userRepo.observeNotes(query = q).first().take(if (domain == SearchDomain.ALL) 3 else 50)
+        } else {
+            emptyList()
+        }
+
+        val markHits = if (runMarks) {
+            userRepo.searchMarks(q, scope.minBook, scope.maxBook).take(if (domain == SearchDomain.ALL) 3 else 50)
+        } else {
+            emptyList()
+        }
+
+        _state.update {
+            it.copy(
+                strongs = header,
+                results = verseResults,
+                lexiconHits = lexiconHits,
+                noteHits = noteHits,
+                markHits = markHits,
+                loading = false,
+                endReached = verseResults.size < PAGE,
+                searched = true,
+            )
         }
     }
 
     fun loadMore() {
         val s = _state.value
         if (s.loading || s.endReached || s.query.isBlank() || pageJob?.isActive == true) return
+        if (s.domain != SearchDomain.ALL && s.domain != SearchDomain.VERSES) return
         _state.update { it.copy(loading = true) }
         val offset = s.results.size
         val q = s.query.trim()
@@ -141,6 +257,17 @@ class SearchViewModel @Inject constructor(
                 if (it.query.trim() != q) it
                 else it.copy(results = it.results + page, loading = false, endReached = page.size < PAGE)
             }
+        }
+    }
+
+    fun refLabel(start: VerseId, end: VerseId = start): String {
+        val bName = names[start.book] ?: return "${start.book} ${start.chapter}:${start.verse}"
+        return if (start == end || start.value == end.value) {
+            ReferenceFormatter.format(bName, start.chapter, start.verse)
+        } else if (start.book == end.book && start.chapter == end.chapter) {
+            ReferenceFormatter.format(bName, start.chapter, start.verse, end.verse)
+        } else {
+            ReferenceFormatter.format(bName, start.chapter, start.verse)
         }
     }
 
