@@ -2,4 +2,6 @@
 <paths>
     <!-- Verse-of-the-day images are written to cache/share/ and shared from there. -->
     <cache-path name="share" path="share/" />
+    <!-- Sermon slide camera captures are written to cache/camera/ and read by ML Kit. -->
+    <cache-path name="camera" path="camera/" />
 </paths>

@@ -328,6 +328,7 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: User
                     onBack = { navController.popBackStack() },
                     onGoToPassage = { book, chapter, verse -> navController.navigate(Reader(book, chapter, verse)) },
                     onOpenLexicon = { navController.navigate(Lexicon(it)) },
+                    onOpenNote = { id -> navController.navigate(NoteEditor(noteId = id)) },
                 )
             }
             fluidComposable<Listen> { AudioScreen() }

@@ -71,6 +71,10 @@ class NoteEditorViewModel @Inject constructor(
         emit(bible.referenceParser())
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    val bookNames: StateFlow<Map<Int, String>> = kotlinx.coroutines.flow.flow {
+        emit(bible.books().associate { it.id to it.name })
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
     private var created = System.currentTimeMillis()
     private var dirty = false
     private var deleted = false
