@@ -2,6 +2,22 @@
 
 package app.word.feature.notes
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.MicOff
+import androidx.compose.material.icons.outlined.PhotoCamera
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import app.word.core.markdown.VerseShorthand
+import java.io.File
+import kotlinx.coroutines.launch
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -246,6 +262,72 @@ private fun EditorBody(
         if (state.isNew && state.kind == NoteKind.FREE) { delay(150); runCatching { focus.requestFocus() } }
     }
 
+    val bookNames by viewModel.bookNames.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+
+    // Slide OCR setup
+    var photoUri by remember { mutableStateOf<Uri?>(null) }
+    var ocrDialogText by remember { mutableStateOf<String?>(null) }
+    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
+        if (success) {
+            val uri = photoUri ?: return@rememberLauncherForActivityResult
+            coroutineScope.launch {
+                try {
+                    val recognized = SlideOcr.recognize(context, uri)
+                    if (recognized.isNotBlank()) {
+                        ocrDialogText = recognized
+                    }
+                } catch (_: Exception) {}
+            }
+        }
+    }
+
+    fun launchCamera() {
+        try {
+            val cameraDir = File(context.cacheDir, "camera").apply { mkdirs() }
+            val file = File(cameraDir, "slide_${System.currentTimeMillis()}.jpg")
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            photoUri = uri
+            cameraLauncher.launch(uri)
+        } catch (_: Exception) {}
+    }
+
+    // Live sermon speech transcription setup
+    val transcriber = remember { LiveSpeechTranscriber(context) }
+    DisposableEffect(transcriber) {
+        onDispose { transcriber.destroy() }
+    }
+    val speechState by transcriber.state.collectAsStateWithLifecycle()
+    var showTranscriptDrawer by remember { mutableStateOf(false) }
+
+    val audioPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            showTranscriptDrawer = true
+            transcriber.startListening()
+        }
+    }
+
+    fun toggleTranscript() {
+        val hasPermission = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.RECORD_AUDIO,
+        ) == PackageManager.PERMISSION_GRANTED
+
+        if (!hasPermission) {
+            audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        } else {
+            if (!showTranscriptDrawer) {
+                showTranscriptDrawer = true
+                transcriber.startListening()
+            } else {
+                transcriber.toggleListening()
+            }
+        }
+    }
+
     fun apply(edit: (EditState) -> EditState) {
         val v = body
         val r = edit(EditState(v.text, v.selection.min, v.selection.max))
@@ -296,7 +378,7 @@ private fun EditorBody(
                 .verticalScroll(rememberScrollState())
                 .padding(top = topInset)
                 .padding(horizontal = 24.dp)
-                .padding(bottom = TOOLBAR_CLEARANCE),
+                .padding(bottom = TOOLBAR_CLEARANCE + if (showTranscriptDrawer) 180.dp else 0.dp),
         ) {
             NoteHeader(state, suggestions, viewModel, onOpenReader, onTitleDone = { runCatching { focus.requestFocus() } })
 
@@ -324,7 +406,23 @@ private fun EditorBody(
                 } else {
                     BasicTextField(
                         value = body,
-                        onValueChange = { body = it; viewModel.onBody(it.text) },
+                        onValueChange = { newBody ->
+                            val p = parser
+                            val expanded = if (p != null && newBody.selection.collapsed && newBody.selection.start > 0) {
+                                val lastChar = newBody.text[newBody.selection.start - 1]
+                                if (lastChar == ' ' || lastChar == '\n') {
+                                    VerseShorthand.tryExpand(newBody.text, newBody.selection.start, p) { id -> bookNames[id] ?: "Unknown" }
+                                } else null
+                            } else null
+
+                            if (expanded != null) {
+                                body = TextFieldValue(expanded.text, TextRange(expanded.start, expanded.end))
+                                viewModel.onBody(expanded.text)
+                            } else {
+                                body = newBody
+                                viewModel.onBody(newBody.text)
+                            }
+                        },
                         textStyle = bodyStyle,
                         cursorBrush = SolidColor(scheme.primary),
                         visualTransformation = live,
@@ -342,7 +440,7 @@ private fun EditorBody(
                                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Text("Start writing…", style = bodyStyle.copy(color = scheme.onSurfaceVariant.copy(alpha = 0.7f)))
                                         Text(
-                                            "Markdown renders as you write. Type a verse like John 3:16 and tap Insert to paste its text.",
+                                            "Markdown renders as you write. Type a verse like John 3:16 or v5 to expand, and tap Insert to paste its text.",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = scheme.onSurfaceVariant.copy(alpha = 0.6f),
                                         )
@@ -356,7 +454,7 @@ private fun EditorBody(
             }
         }
 
-        // The format bar floats over the page, frosting the text that scrolls beneath it.
+        // The format bar and live transcript float over the page, frosting the text that scrolls beneath them.
         AnimatedVisibility(
             visible = !state.preview,
             modifier = Modifier.align(Alignment.BottomCenter),
@@ -371,6 +469,28 @@ private fun EditorBody(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         AnimatedVisibility(
+                            visible = showTranscriptDrawer,
+                            enter = slideInVertically(FluidSpring.morph()) { it } + fadeIn(FluidSpring.gentle()),
+                            exit = slideOutVertically(FluidSpring.morph()) { it } + fadeOut(FluidSpring.calm()),
+                        ) {
+                            TranscriptDrawer(
+                                state = speechState,
+                                onToggleListening = transcriber::toggleListening,
+                                onClear = transcriber::clearTranscript,
+                                onInsertSentence = { sentence ->
+                                    apply { MarkdownEdit.insert(it, sentence + "\n") }
+                                },
+                                onInsertAll = { allText ->
+                                    apply { MarkdownEdit.insert(it, allText + "\n") }
+                                },
+                                onClose = {
+                                    showTranscriptDrawer = false
+                                    transcriber.stopListening()
+                                },
+                            )
+                        }
+
+                        AnimatedVisibility(
                             visible = offer != null,
                             enter = fadeIn(FluidSpring.gentle()) + scaleIn(FluidSpring.release(), initialScale = 0.9f) + expandVertically(FluidSpring.morph()),
                             exit = fadeOut(FluidSpring.calm()) + scaleOut(FluidSpring.calm(), targetScale = 0.95f) + shrinkVertically(FluidSpring.morph()),
@@ -381,11 +501,30 @@ private fun EditorBody(
                             emphasized = bodyFocused,
                             onFormat = ::apply,
                             onLink = { showLink = true },
+                            onCamera = ::launchCamera,
+                            onMic = ::toggleTranscript,
+                            isTranscribing = speechState.isListening,
                         )
                     }
                 }
             }
         }
+    }
+
+    if (ocrDialogText != null) {
+        SlideOcrDialog(
+            initialText = ocrDialogText!!,
+            onDismiss = { ocrDialogText = null },
+            onPasteText = { text ->
+                ocrDialogText = null
+                apply { MarkdownEdit.insert(it, text + "\n") }
+            },
+            onPasteQuote = { text ->
+                ocrDialogText = null
+                val quote = SlideOcr.asMarkdownQuote(text)
+                apply { MarkdownEdit.insert(it, quote + "\n") }
+            },
+        )
     }
 
     if (showLink) {
@@ -576,6 +715,9 @@ private fun FormatBar(
     emphasized: Boolean,
     onFormat: ((EditState) -> EditState) -> Unit,
     onLink: () -> Unit,
+    onCamera: () -> Unit,
+    onMic: () -> Unit,
+    isTranscribing: Boolean,
     modifier: Modifier = Modifier,
 ) {
     GlassSurface(
@@ -595,14 +737,32 @@ private fun FormatBar(
             FormatButton(Icons.Outlined.FormatListNumbered, "Numbered list") { onFormat(MarkdownEdit::numbered) }
             FormatButton(Icons.Outlined.Checklist, "Checklist") { onFormat(MarkdownEdit::checklist) }
             FormatButton(Icons.Outlined.FormatQuote, "Quote") { onFormat(MarkdownEdit::quote) }
-            FormatButton(Icons.Outlined.Link, "Link to a verse", onLink)
+            FormatButton(Icons.Outlined.Link, "Link to a verse", onClick = onLink)
+            FormatButton(Icons.Outlined.PhotoCamera, "Scan slide text", onClick = onCamera)
+            FormatButton(
+                icon = if (isTranscribing) Icons.Outlined.Mic else Icons.Outlined.MicOff,
+                label = "Live sermon transcript",
+                tint = if (isTranscribing) MaterialTheme.colorScheme.primary else null,
+                onClick = onMic,
+            )
         }
     }
 }
 
 @Composable
-private fun FormatButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
-    IconButton(onClick = onClick) { Icon(icon, contentDescription = label) }
+private fun FormatButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    tint: androidx.compose.ui.graphics.Color? = null,
+    onClick: () -> Unit,
+) {
+    IconButton(onClick = onClick) {
+        if (tint != null) {
+            Icon(icon, contentDescription = label, tint = tint)
+        } else {
+            Icon(icon, contentDescription = label)
+        }
+    }
 }
 
 /** The "reference picker": type a reference, see the verse, insert a `[[John 3#16]]` link. */

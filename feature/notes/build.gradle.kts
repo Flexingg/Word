@@ -31,5 +31,6 @@ dependencies {
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
     implementation(libs.hilt.navigation.compose)
+    implementation(libs.google.mlkit.text.recognition)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }
