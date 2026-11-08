@@ -15,10 +15,12 @@ object SlideOcr {
      */
     suspend fun recognize(context: Context, imageUri: Uri): String = suspendCancellableCoroutine { cont ->
         try {
+            runCatching { com.google.mlkit.common.MlKit.initialize(context.applicationContext) }
             val image = InputImage.fromFilePath(context, imageUri)
             val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
             recognizer.process(image)
                 .addOnSuccessListener { visionText ->
+                    recognizer.close()
                     // Clean up and format lines from recognized text blocks
                     val clean = visionText.textBlocks.joinToString("\n\n") { block ->
                         block.lines.joinToString("\n") { it.text.trim() }
@@ -26,6 +28,7 @@ object SlideOcr {
                     cont.resume(clean)
                 }
                 .addOnFailureListener { e ->
+                    recognizer.close()
                     cont.resumeWithException(e)
                 }
         } catch (t: Throwable) {

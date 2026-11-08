@@ -278,7 +278,7 @@ private fun EditorBody(
                     if (recognized.isNotBlank()) {
                         ocrDialogText = recognized
                     }
-                } catch (_: Exception) {}
+                } catch (_: Throwable) {}
             }
         }
     }
@@ -290,7 +290,7 @@ private fun EditorBody(
             val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
             photoUri = uri
             cameraLauncher.launch(uri)
-        } catch (_: Exception) {}
+        } catch (_: Throwable) {}
     }
 
     // Live sermon speech transcription setup
