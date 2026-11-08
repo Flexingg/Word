@@ -2,13 +2,7 @@
 
 package app.word.feature.search
 
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.lazy.itemsIndexed
-import app.word.core.designsystem.rememberAppearState
-import app.word.core.designsystem.fluidAppear
-import app.word.core.designsystem.glassColors
-import app.word.core.designsystem.GlassLevel
-import app.word.core.designsystem.FluidSpring
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -22,27 +16,27 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.ArrowDropDown
+import androidx.compose.material.icons.outlined.Bookmark
 import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.Search
-import app.word.core.designsystem.fluid.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import app.word.core.designsystem.fluid.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import app.word.core.designsystem.fluid.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SearchBar
 import androidx.compose.material3.SearchBarDefaults
-import app.word.core.designsystem.fluid.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -53,23 +47,41 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.word.core.data.LexiconHit
+import app.word.core.data.MarkHit
+import app.word.core.data.MarkKind
+import app.word.core.data.Note
+import app.word.core.designsystem.FluidSpring
+import app.word.core.designsystem.GlassLevel
 import app.word.core.designsystem.ScriptureFontFamily
+import app.word.core.designsystem.container
+import app.word.core.designsystem.fluid.DropdownMenu
+import app.word.core.designsystem.fluid.FilterChip
+import app.word.core.designsystem.fluid.IconButton
+import app.word.core.designsystem.fluid.Surface
+import app.word.core.designsystem.fluidAppear
+import app.word.core.designsystem.glassColors
+import app.word.core.designsystem.rememberAppearState
+import app.word.core.model.NoteKind
 
 @Composable
 fun SearchScreen(
     onBack: () -> Unit,
     onGoToPassage: (book: Int, chapter: Int, verse: Int?) -> Unit,
     onOpenLexicon: (String) -> Unit,
+    onOpenNote: (noteId: String) -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: SearchViewModel = hiltViewModel(),
 ) {
@@ -91,10 +103,13 @@ fun SearchScreen(
                 SearchBarDefaults.InputField(
                     query = state.query,
                     onQueryChange = viewModel::onQueryChange,
-                    onSearch = { keyboard?.hide() },
+                    onSearch = {
+                        viewModel.recordSearch(state.query)
+                        keyboard?.hide()
+                    },
                     expanded = false,
                     onExpandedChange = {},
-                    placeholder = { Text("Search words, John 3:16, G26") },
+                    placeholder = { Text("Search verses, notes, marks, Greek/Hebrew") },
                     leadingIcon = {
                         IconButton(onClick = onBack) {
                             Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
@@ -119,46 +134,356 @@ fun SearchScreen(
             modifier = Modifier.align(Alignment.CenterHorizontally).padding(horizontal = 12.dp),
         ) {}
 
-        FilterRow(state, viewModel)
+        DomainAndScopeFilterRow(state, viewModel)
 
         Box(Modifier.fillMaxSize()) {
             val appear = rememberAppearState()
             LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
-                state.reference?.let { r ->
-                    item(key = "ref") {
-                        Box(Modifier.animateItem(FluidSpring.gentle(), FluidSpring.morph(), FluidSpring.calm()).fluidAppear(appear, "ref-" + r.label, 0)) {
-                            ReferenceCard(r.label) { onGoToPassage(r.ref.book, r.ref.chapter, r.ref.verseStart) }
+                if (state.query.isBlank()) {
+                    if (state.recentSearches.isNotEmpty()) {
+                        item(key = "recent_header") {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 24.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    "Recent searches",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    "Clear all",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier
+                                        .clickable { viewModel.clearRecentSearches() }
+                                        .padding(4.dp),
+                                )
+                            }
+                        }
+                        items(state.recentSearches, key = { "recent-$it" }) { q ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { viewModel.onRecentSelected(q) }
+                                    .padding(horizontal = 24.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            ) {
+                                Icon(
+                                    Icons.Outlined.Search,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Text(
+                                    q,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Icon(
+                                    Icons.AutoMirrored.Outlined.ArrowForward,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.outlineVariant,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 24.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
+                            )
+                        }
+                        item(key = "hints_spacing") {
+                            Box(Modifier.padding(top = 12.dp))
                         }
                     }
-                }
-                state.strongs?.let { h ->
-                    item(key = "strongs") {
-                        StrongsCard(h) { onOpenLexicon(h.code) }
-                    }
-                }
-                // Results rise in as they arrive and glide into place as the query narrows.
-                itemsIndexed(state.results, key = { _, it -> it.verseId.value }) { i, row ->
-                    Column(
-                        Modifier
-                            .animateItem(FluidSpring.gentle(), FluidSpring.morph(), FluidSpring.calm())
-                            .fluidAppear(appear, row.verseId.value, i),
-                    ) {
-                        ResultItem(row, onClick = { onGoToPassage(row.verseId.book, row.verseId.chapter, row.verseId.verse) })
-                        HorizontalDivider(Modifier.padding(horizontal = 24.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                    }
-                }
-                if (state.searched && !state.loading && state.results.isEmpty() && state.reference == null) {
-                    item(key = "empty") {
-                        Text(
-                            "No verses match “${state.query.trim()}”.",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(24.dp),
-                        )
-                    }
-                }
-                if (state.query.isBlank()) {
                     item(key = "hint") { Hints() }
+                } else {
+                    when (state.domain) {
+                        SearchDomain.ALL -> {
+                            state.reference?.let { r ->
+                                item(key = "ref") {
+                                    Box(
+                                        Modifier
+                                            .animateItem(FluidSpring.gentle(), FluidSpring.morph(), FluidSpring.calm())
+                                            .fluidAppear(appear, "ref-" + r.label, 0),
+                                    ) {
+                                        ReferenceCard(r.label) {
+                                            viewModel.recordSearch(state.query)
+                                            onGoToPassage(r.ref.book, r.ref.chapter, r.ref.verseStart)
+                                        }
+                                    }
+                                }
+                            }
+                            state.strongs?.let { h ->
+                                item(key = "strongs") {
+                                    StrongsCard(h) {
+                                        viewModel.recordSearch(state.query)
+                                        onOpenLexicon(h.code)
+                                    }
+                                }
+                            }
+                            if (state.lexiconHits.isNotEmpty()) {
+                                item(key = "hdr_words") {
+                                    SectionHeader(
+                                        title = "Words",
+                                        onSeeAll = { viewModel.setDomain(SearchDomain.WORDS) },
+                                    )
+                                }
+                                itemsIndexed(state.lexiconHits, key = { i, it -> "word-${it.strongs}-$i" }) { i, hit ->
+                                    Column(
+                                        Modifier
+                                            .animateItem(FluidSpring.gentle(), FluidSpring.morph(), FluidSpring.calm())
+                                            .fluidAppear(appear, "word-${hit.strongs}", i),
+                                    ) {
+                                        LexiconItem(hit, onClick = {
+                                            viewModel.recordSearch(state.query)
+                                            onOpenLexicon(hit.strongs)
+                                        })
+                                        HorizontalDivider(
+                                            Modifier.padding(horizontal = 24.dp),
+                                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                                        )
+                                    }
+                                }
+                            }
+                            if (state.noteHits.isNotEmpty()) {
+                                item(key = "hdr_notes") {
+                                    SectionHeader(
+                                        title = "Notes",
+                                        onSeeAll = { viewModel.setDomain(SearchDomain.NOTES) },
+                                    )
+                                }
+                                itemsIndexed(state.noteHits, key = { _, it -> "note-${it.id}" }) { i, note ->
+                                    Column(
+                                        Modifier
+                                            .animateItem(FluidSpring.gentle(), FluidSpring.morph(), FluidSpring.calm())
+                                            .fluidAppear(appear, "note-${note.id}", i),
+                                    ) {
+                                        NoteItem(note, onClick = {
+                                            viewModel.recordSearch(state.query)
+                                            onOpenNote(note.id)
+                                        })
+                                        HorizontalDivider(
+                                            Modifier.padding(horizontal = 24.dp),
+                                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                                        )
+                                    }
+                                }
+                            }
+                            if (state.markHits.isNotEmpty()) {
+                                item(key = "hdr_marks") {
+                                    SectionHeader(
+                                        title = "Highlights & Bookmarks",
+                                        onSeeAll = { viewModel.setDomain(SearchDomain.MARKS) },
+                                    )
+                                }
+                                itemsIndexed(state.markHits, key = { i, it -> "mark-${it.kind}-${it.verseStart.value}-$i" }) { i, hit ->
+                                    Column(
+                                        Modifier
+                                            .animateItem(FluidSpring.gentle(), FluidSpring.morph(), FluidSpring.calm())
+                                            .fluidAppear(appear, "mark-${hit.verseStart.value}-$i", i),
+                                    ) {
+                                        MarkItem(
+                                            hit = hit,
+                                            refLabel = viewModel.refLabel(hit.verseStart, hit.verseEnd),
+                                            onClick = {
+                                                viewModel.recordSearch(state.query)
+                                                onGoToPassage(hit.verseStart.book, hit.verseStart.chapter, hit.verseStart.verse)
+                                            },
+                                        )
+                                        HorizontalDivider(
+                                            Modifier.padding(horizontal = 24.dp),
+                                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                                        )
+                                    }
+                                }
+                            }
+                            if (state.results.isNotEmpty()) {
+                                item(key = "hdr_verses") {
+                                    SectionHeader("Verses")
+                                }
+                                itemsIndexed(state.results, key = { _, it -> it.verseId.value }) { i, row ->
+                                    Column(
+                                        Modifier
+                                            .animateItem(FluidSpring.gentle(), FluidSpring.morph(), FluidSpring.calm())
+                                            .fluidAppear(appear, row.verseId.value, i),
+                                    ) {
+                                        ResultItem(row, onClick = {
+                                            viewModel.recordSearch(state.query)
+                                            onGoToPassage(row.verseId.book, row.verseId.chapter, row.verseId.verse)
+                                        })
+                                        HorizontalDivider(
+                                            Modifier.padding(horizontal = 24.dp),
+                                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                                        )
+                                    }
+                                }
+                            }
+                            if (state.searched && !state.loading && state.results.isEmpty() &&
+                                state.lexiconHits.isEmpty() && state.noteHits.isEmpty() && state.markHits.isEmpty() &&
+                                state.reference == null && state.strongs == null
+                            ) {
+                                item(key = "empty_all") {
+                                    Text(
+                                        "No results match “${state.query.trim()}”.",
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(24.dp),
+                                    )
+                                }
+                            }
+                        }
+                        SearchDomain.VERSES -> {
+                            state.reference?.let { r ->
+                                item(key = "ref") {
+                                    Box(
+                                        Modifier
+                                            .animateItem(FluidSpring.gentle(), FluidSpring.morph(), FluidSpring.calm())
+                                            .fluidAppear(appear, "ref-" + r.label, 0),
+                                    ) {
+                                        ReferenceCard(r.label) {
+                                            viewModel.recordSearch(state.query)
+                                            onGoToPassage(r.ref.book, r.ref.chapter, r.ref.verseStart)
+                                        }
+                                    }
+                                }
+                            }
+                            state.strongs?.let { h ->
+                                item(key = "strongs") {
+                                    StrongsCard(h) {
+                                        viewModel.recordSearch(state.query)
+                                        onOpenLexicon(h.code)
+                                    }
+                                }
+                            }
+                            itemsIndexed(state.results, key = { _, it -> it.verseId.value }) { i, row ->
+                                Column(
+                                    Modifier
+                                        .animateItem(FluidSpring.gentle(), FluidSpring.morph(), FluidSpring.calm())
+                                        .fluidAppear(appear, row.verseId.value, i),
+                                ) {
+                                    ResultItem(row, onClick = {
+                                        viewModel.recordSearch(state.query)
+                                        onGoToPassage(row.verseId.book, row.verseId.chapter, row.verseId.verse)
+                                    })
+                                    HorizontalDivider(
+                                        Modifier.padding(horizontal = 24.dp),
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                                    )
+                                }
+                            }
+                            if (state.searched && !state.loading && state.results.isEmpty() && state.reference == null && state.strongs == null) {
+                                item(key = "empty_verses") {
+                                    Text(
+                                        "No verses match “${state.query.trim()}”.",
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(24.dp),
+                                    )
+                                }
+                            }
+                        }
+                        SearchDomain.WORDS -> {
+                            state.strongs?.let { h ->
+                                item(key = "strongs") {
+                                    StrongsCard(h) {
+                                        viewModel.recordSearch(state.query)
+                                        onOpenLexicon(h.code)
+                                    }
+                                }
+                            }
+                            itemsIndexed(state.lexiconHits, key = { i, it -> "word-${it.strongs}-$i" }) { i, hit ->
+                                Column(
+                                    Modifier
+                                        .animateItem(FluidSpring.gentle(), FluidSpring.morph(), FluidSpring.calm())
+                                        .fluidAppear(appear, "word-${hit.strongs}", i),
+                                ) {
+                                    LexiconItem(hit, onClick = {
+                                        viewModel.recordSearch(state.query)
+                                        onOpenLexicon(hit.strongs)
+                                    })
+                                    HorizontalDivider(
+                                        Modifier.padding(horizontal = 24.dp),
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                                    )
+                                }
+                            }
+                            if (state.searched && !state.loading && state.lexiconHits.isEmpty() && state.strongs == null) {
+                                item(key = "empty_words") {
+                                    Text(
+                                        "No words match “${state.query.trim()}”.",
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(24.dp),
+                                    )
+                                }
+                            }
+                        }
+                        SearchDomain.NOTES -> {
+                            itemsIndexed(state.noteHits, key = { _, it -> "note-${it.id}" }) { i, note ->
+                                Column(
+                                    Modifier
+                                        .animateItem(FluidSpring.gentle(), FluidSpring.morph(), FluidSpring.calm())
+                                        .fluidAppear(appear, "note-${note.id}", i),
+                                ) {
+                                    NoteItem(note, onClick = {
+                                        viewModel.recordSearch(state.query)
+                                        onOpenNote(note.id)
+                                    })
+                                    HorizontalDivider(
+                                        Modifier.padding(horizontal = 24.dp),
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                                    )
+                                }
+                            }
+                            if (state.searched && !state.loading && state.noteHits.isEmpty()) {
+                                item(key = "empty_notes") {
+                                    Text(
+                                        "No notes match “${state.query.trim()}”.",
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(24.dp),
+                                    )
+                                }
+                            }
+                        }
+                        SearchDomain.MARKS -> {
+                            itemsIndexed(state.markHits, key = { i, it -> "mark-${it.kind}-${it.verseStart.value}-$i" }) { i, hit ->
+                                Column(
+                                    Modifier
+                                        .animateItem(FluidSpring.gentle(), FluidSpring.morph(), FluidSpring.calm())
+                                        .fluidAppear(appear, "mark-${hit.verseStart.value}-$i", i),
+                                ) {
+                                    MarkItem(
+                                        hit = hit,
+                                        refLabel = viewModel.refLabel(hit.verseStart, hit.verseEnd),
+                                        onClick = {
+                                            viewModel.recordSearch(state.query)
+                                            onGoToPassage(hit.verseStart.book, hit.verseStart.chapter, hit.verseStart.verse)
+                                        },
+                                    )
+                                    HorizontalDivider(
+                                        Modifier.padding(horizontal = 24.dp),
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                                    )
+                                }
+                            }
+                            if (state.searched && !state.loading && state.markHits.isEmpty()) {
+                                item(key = "empty_marks") {
+                                    Text(
+                                        "No highlights or bookmarks match “${state.query.trim()}”.",
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(24.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
             if (state.loading) {
@@ -169,15 +494,41 @@ fun SearchScreen(
 }
 
 @Composable
-private fun FilterRow(state: SearchUiState, vm: SearchViewModel) {
+private fun DomainAndScopeFilterRow(state: SearchUiState, vm: SearchViewModel) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            SearchDomain.entries.forEach { d ->
+                FilterChip(
+                    selected = state.domain == d,
+                    onClick = { vm.setDomain(d) },
+                    label = { Text(d.label) },
+                )
+            }
+        }
+
+        if (state.domain == SearchDomain.ALL || state.domain == SearchDomain.VERSES || state.domain == SearchDomain.MARKS) {
+            ScopeFilterRow(state, vm)
+        }
+    }
+}
+
+@Composable
+private fun ScopeFilterRow(state: SearchUiState, vm: SearchViewModel) {
     var menu by remember { mutableStateOf(false) }
     Row(
-        Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+        Modifier
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         FilterChip(state.filter == ScopeFilter.ALL, { vm.setFilter(ScopeFilter.ALL) }, label = { Text("All") })
-        FilterChip(state.filter == ScopeFilter.OT, { vm.setFilter(ScopeFilter.OT) }, label = { Text("Old Testament") })
-        FilterChip(state.filter == ScopeFilter.NT, { vm.setFilter(ScopeFilter.NT) }, label = { Text("New Testament") })
+        FilterChip(state.filter == ScopeFilter.OT, { vm.setFilter(ScopeFilter.OT) }, label = { Text("OT") })
+        FilterChip(state.filter == ScopeFilter.NT, { vm.setFilter(ScopeFilter.NT) }, label = { Text("NT") })
         Box {
             FilterChip(
                 selected = state.filter == ScopeFilter.BOOK,
@@ -189,6 +540,247 @@ private fun FilterRow(state: SearchUiState, vm: SearchViewModel) {
                 state.books.forEach { b ->
                     DropdownMenuItem(text = { Text(b.name) }, onClick = { menu = false; vm.setFilter(ScopeFilter.BOOK, b) })
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionHeader(
+    title: String,
+    onSeeAll: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            title,
+            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (onSeeAll != null) {
+            Surface(
+                onClick = onSeeAll,
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.primary,
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text("See all", style = MaterialTheme.typography.labelSmall)
+                    Icon(
+                        Icons.AutoMirrored.Outlined.ArrowForward,
+                        contentDescription = null,
+                        modifier = Modifier.size(12.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LexiconItem(
+    hit: LexiconHit,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surface,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Surface(
+                shape = MaterialTheme.shapes.small,
+                color = MaterialTheme.colorScheme.tertiaryContainer,
+                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+            ) {
+                Text(
+                    hit.strongs,
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                )
+            }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    hit.lemma,
+                    style = MaterialTheme.typography.titleMedium.copy(fontFamily = ScriptureFontFamily),
+                )
+                if (hit.translit.isNotBlank()) {
+                    Text(
+                        hit.translit,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Icon(
+                Icons.AutoMirrored.Outlined.ArrowForward,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun NoteItem(
+    note: Note,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surface,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Surface(
+                    shape = MaterialTheme.shapes.extraSmall,
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                ) {
+                    val kindLabel = when (note.kind) {
+                        NoteKind.VERSE -> "Verse"
+                        NoteKind.CHAPTER -> "Chapter"
+                        NoteKind.FREE -> "Note"
+                    }
+                    Text(
+                        kindLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+                Text(
+                    note.title.ifBlank { "Untitled note" },
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            val snippet = remember(note.body) {
+                note.body.lineSequence().map { it.trim() }.filter { it.isNotBlank() }.joinToString(" ").take(140)
+            }
+            if (snippet.isNotBlank()) {
+                Text(
+                    snippet,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MarkItem(
+    hit: MarkHit,
+    refLabel: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val primary = MaterialTheme.colorScheme.primary
+    val highlight = remember(primary) {
+        SpanStyle(fontWeight = FontWeight.Bold, color = primary)
+    }
+    val text = remember(hit, highlight) {
+        buildAnnotatedString {
+            append(hit.text)
+            for (r in hit.matches) {
+                val s = r.first.coerceIn(0, hit.text.length)
+                val e = (r.last + 1).coerceIn(s, hit.text.length)
+                if (e > s) addStyle(highlight, s, e)
+            }
+        }
+    }
+    Surface(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surface,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                val color = hit.color
+                if (hit.kind == MarkKind.HIGHLIGHT && color != null) {
+                    Box(
+                        Modifier
+                            .size(16.dp)
+                            .clip(CircleShape)
+                            .background(color.container()),
+                    )
+                } else {
+                    Icon(
+                        Icons.Outlined.Bookmark,
+                        contentDescription = "Bookmark",
+                        tint = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+                Text(
+                    refLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = primary,
+                )
+                if (!hit.label.isNullOrBlank()) {
+                    Text(
+                        "· ${hit.label}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (hit.text.isNotBlank()) {
+                Text(
+                    text,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontFamily = ScriptureFontFamily,
+                        fontSize = 15.sp,
+                        lineHeight = 22.sp,
+                    ),
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
@@ -272,4 +864,3 @@ private fun Hints() {
         ).forEach { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }
-

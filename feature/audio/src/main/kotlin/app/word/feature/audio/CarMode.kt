@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.word.core.designsystem.ScriptureFontFamily
+import app.word.core.media.PlayerProgress
 
 /**
  * Car / glance mode for follow-along audio: the spoken verse fills the screen and shrinks to fit, while every
@@ -63,7 +64,7 @@ fun CarModeScreen(
     viewModel: PlayerViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val progress by viewModel.progress.collectAsStateWithLifecycle()
+    val progress = viewModel.progress.collectAsStateWithLifecycle()
     val verse by viewModel.verse.collectAsStateWithLifecycle()
     val flaggedNow by viewModel.flaggedNow.collectAsStateWithLifecycle()
 
@@ -144,7 +145,7 @@ fun CarModeScreen(
             }
 
             LinearProgressIndicator(
-                progress = { progress.fraction },
+                progress = { progress.value.fraction },
                 modifier = Modifier.fillMaxWidth().height(2.dp),
             )
             Row(

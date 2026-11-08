@@ -53,6 +53,30 @@ data class Bookmark(val id: Long, val verseId: Int, val label: String, val creat
  */
 data class VerseFlag(val verse: VerseId, val positionMs: Long?, val created: Long)
 
+/** Mark category for unified search results. */
+enum class MarkKind { HIGHLIGHT, BOOKMARK }
+
+/** A highlight or bookmark match returned by [UserRepository.searchMarks]. */
+data class MarkHit(
+    val kind: MarkKind,
+    val verseStart: VerseId,
+    val verseEnd: VerseId,
+    val color: HighlightColor?,
+    val label: String?,
+    val text: String,
+    val matches: List<IntRange> = emptyList(),
+)
+
+/** Candidate mark for filtering in [UserRepository.filterMarks]. */
+data class MarkCandidate(
+    val kind: MarkKind,
+    val verseStart: VerseId,
+    val verseEnd: VerseId = verseStart,
+    val color: HighlightColor? = null,
+    val label: String? = null,
+    val text: String = "",
+)
+
 /** A range anchored to a note, for the reader's margin indicators. */
 data class NoteAnchor(val noteId: String, val kind: NoteKind, val start: Int, val end: Int)
 
@@ -67,6 +91,7 @@ class UserRepository @Inject constructor(
     private val bookmarkDao: BookmarkDao,
     private val noteDao: NoteDao,
     private val flagDao: VerseFlagDao,
+    private val bible: BibleRepository,
 ) {
     /** Writes that must outlive a screen (autosave on back) run here. */
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -203,6 +228,60 @@ class UserRepository @Inject constructor(
     suspend fun markExported(id: String, path: String?, hash: String?) = noteDao.markExported(id, path, hash)
     suspend fun purgeNote(id: String) = noteDao.purge(id)
 
+    // ----- search marks --------------------------------------------------------------------------------------
+
+    /**
+     * Searches highlights and bookmarks matching [query] (case-insensitive substring in verse text or bookmark label)
+     * scoped to books [minBook]..[maxBook], returning up to 100 hits.
+     */
+    suspend fun searchMarks(
+        query: String,
+        minBook: Int = 1,
+        maxBook: Int = 66,
+    ): List<MarkHit> {
+        val q = query.trim()
+        if (q.isEmpty()) return emptyList()
+
+        val hlEntities = highlightDao.all().filter {
+            VerseId(it.verseStart).book in minBook..maxBook
+        }
+        val bmEntities = bookmarkDao.all().filter {
+            VerseId(it.verseId).book in minBook..maxBook
+        }
+
+        val candidates = ArrayList<MarkCandidate>(hlEntities.size + bmEntities.size)
+
+        for (h in hlEntities) {
+            val start = VerseId(h.verseStart)
+            val end = VerseId(h.verseEnd)
+            val text = bible.snippet(start, end).text
+            candidates += MarkCandidate(
+                kind = MarkKind.HIGHLIGHT,
+                verseStart = start,
+                verseEnd = end,
+                color = HighlightColor.fromId(h.color),
+                label = null,
+                text = text,
+            )
+        }
+
+        for (b in bmEntities) {
+            val v = VerseId(b.verseId)
+            val text = bible.snippet(v, v).text
+            candidates += MarkCandidate(
+                kind = MarkKind.BOOKMARK,
+                verseStart = v,
+                verseEnd = v,
+                color = null,
+                label = b.label.ifBlank { null },
+                text = text,
+            )
+        }
+
+        candidates.sortBy { it.verseStart.value }
+        return filterMarks(candidates, q, minBook, maxBook, limit = 100)
+    }
+
     companion object {
         /** Splits verse ids into runs of consecutive ids. */
         fun runs(verses: Collection<VerseId>): List<IntRange> {
@@ -220,8 +299,66 @@ class UserRepository @Inject constructor(
 
         /** Escapes LIKE wildcards for the `ESCAPE '\'` clause. */
         fun escapeLike(q: String): String = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+        /** Case-insensitive substring ranges of [query] within [text]. */
+        fun substringRanges(text: String, query: String): List<IntRange> {
+            val q = query.trim()
+            if (q.isEmpty() || text.isEmpty()) return emptyList()
+            val ranges = ArrayList<IntRange>()
+            var start = 0
+            while (start < text.length) {
+                val idx = text.indexOf(q, start, ignoreCase = true)
+                if (idx == -1) break
+                ranges.add(idx until idx + q.length)
+                start = idx + q.length
+            }
+            return ranges
+        }
+
+        /**
+         * Pure filter for [marks] matching [query] by verse text or bookmark label within books [minBook]..[maxBook].
+         * Returns at most [limit] hits.
+         */
+        fun filterMarks(
+            marks: List<MarkCandidate>,
+            query: String,
+            minBook: Int = 1,
+            maxBook: Int = 66,
+            limit: Int = 100,
+        ): List<MarkHit> {
+            val q = query.trim()
+            if (q.isEmpty()) return emptyList()
+
+            return marks
+                .filter { mark ->
+                    mark.verseStart.book in minBook..maxBook &&
+                        (mark.text.contains(q, ignoreCase = true) ||
+                            (mark.label != null && mark.label.contains(q, ignoreCase = true)))
+                }
+                .take(limit)
+                .map { mark ->
+                    MarkHit(
+                        kind = mark.kind,
+                        verseStart = mark.verseStart,
+                        verseEnd = mark.verseEnd,
+                        color = mark.color,
+                        label = mark.label,
+                        text = mark.text,
+                        matches = substringRanges(mark.text, q),
+                    )
+                }
+        }
     }
 }
+
+/** Pure list filtering function for mark search candidates. */
+fun filterMarks(
+    marks: List<MarkCandidate>,
+    query: String,
+    minBook: Int = 1,
+    maxBook: Int = 66,
+    limit: Int = 100,
+): List<MarkHit> = UserRepository.filterMarks(marks, query, minBook, maxBook, limit)
 
 internal fun NoteWithTags.toNote() = Note(
     id = note.id, kind = NoteKind.fromId(note.kind), title = note.title, body = note.bodyMd,
