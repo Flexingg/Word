@@ -40,8 +40,16 @@ data class Note(
     val tags: List<String>,
     val created: Long,
     val updated: Long,
+    /** ISO date of a daily or plan-day note. */
+    val day: String? = null,
+    /** The plan and 1-based plan day of a plan-day note. */
+    val planId: String? = null,
+    val planDay: Int? = null,
 ) {
     val isBlank get() = title.isBlank() && body.isBlank() && tags.isEmpty()
+
+    /** The calendar date of a daily or plan-day note. */
+    val date: java.time.LocalDate? get() = day?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
 }
 
 data class Highlight(val id: Long, val start: Int, val end: Int, val color: HighlightColor)
@@ -168,6 +176,22 @@ class UserRepository @Inject constructor(
     /** Verse notes covering [verse]. */
     suspend fun notesCovering(verse: VerseId): List<Note> = noteDao.covering(verse.value).map { it.toNote() }
 
+    // ----- daily notes -----------------------------------------------------------------------------------------
+
+    /** The general note for [date], if one was written. */
+    suspend fun dayNote(date: java.time.LocalDate): Note? = noteDao.dayNote(date.toString())?.toNote()
+
+    fun observeDayNote(date: java.time.LocalDate): Flow<Note?> = noteDao.observeDayNote(date.toString()).map { it?.toNote() }
+
+    /** The note for [planDay] of the plan [planId], if one was written. */
+    suspend fun planDayNote(planId: String, planDay: Int): Note? = noteDao.planDayNote(planId, planDay)?.toNote()
+
+    fun observePlanDayNote(planId: String, planDay: Int): Flow<Note?> =
+        noteDao.observePlanDayNote(planId, planDay).map { it?.toNote() }
+
+    /** Days of [planId] that have a note. */
+    fun observePlanNoteDays(planId: String): Flow<Set<Int>> = noteDao.observePlanNoteDays(planId).map { it.toSet() }
+
     suspend fun chapterNotes(book: Int, chapter: Int): List<Note> =
         noteDao.covering(chapterAnchor(book, chapter).value).filter { it.note.kind == NoteKind.CHAPTER.id }.map { it.toNote() }
 
@@ -179,6 +203,7 @@ class UserRepository @Inject constructor(
                 id = note.id, kind = note.kind.id, title = note.title, bodyMd = note.body,
                 anchorStart = note.anchorStart, anchorEnd = note.anchorEnd ?: note.anchorStart,
                 created = note.created, updated = now,
+                day = note.day, planId = note.planId, planDay = note.planDay,
             ),
             note.tags.map { it.trim().trimStart('#') }.filter { it.isNotEmpty() }.distinct(),
         )
@@ -216,6 +241,7 @@ class UserRepository @Inject constructor(
         ExportNote(
             it.note.id, NoteKind.fromId(it.note.kind), it.note.title, it.note.bodyMd, it.note.anchorStart,
             it.note.anchorEnd ?: it.note.anchorStart, it.tagNames, it.note.created, it.note.updated,
+            day = it.note.day, planId = it.note.planId, planDay = it.note.planDay,
         )
     }
 
@@ -363,9 +389,10 @@ fun filterMarks(
 internal fun NoteWithTags.toNote() = Note(
     id = note.id, kind = NoteKind.fromId(note.kind), title = note.title, body = note.bodyMd,
     anchorStart = note.anchorStart, anchorEnd = note.anchorEnd, tags = tagNames, created = note.created, updated = note.updated,
+    day = note.day, planId = note.planId, planDay = note.planDay,
 )
 
 internal fun Note.toEntity() = NoteEntity(
     id = id, kind = kind.id, title = title, bodyMd = body, anchorStart = anchorStart, anchorEnd = anchorEnd,
-    created = created, updated = updated,
+    created = created, updated = updated, day = day, planId = planId, planDay = planDay,
 )

@@ -45,6 +45,9 @@ object NoteExporter {
         sb.append("title: ").append(yaml(title)).append('\n')
         sb.append("created: ").append(iso(n.created)).append('\n')
         sb.append("updated: ").append(iso(n.updated)).append('\n')
+        n.day?.let { sb.append("date: ").append(it).append('\n') }
+        n.planId?.let { sb.append("plan: ").append(yaml(it)).append('\n') }
+        n.planDay?.let { sb.append("plan_day: ").append(it).append('\n') }
         yamlList(sb, "tags", n.tags.map(::tagValue))
         yamlList(sb, "refs", listOfNotNull(ref).map { yaml(it) })
         sb.append("---\n\n")
@@ -173,9 +176,10 @@ object VaultExporter {
         |
         |## Layout
         |
-        |- `Notes/{year}/{title-slug}--{shortid}.md` - one file per note (verse, chapter and free notes).
-        |  Each has YAML frontmatter: `id`, `kind` (verse, chapter, free), `title`, `created` and `updated`
-        |  (ISO-8601, UTC), `tags` and `refs` (human readable references such as "John 11:35").
+        |- `Notes/{year}/{title-slug}--{shortid}.md` - one file per note (verse, chapter, free, day and plan notes).
+        |  Each has YAML frontmatter: `id`, `kind` (verse, chapter, free, day, plan), `title`, `created` and `updated`
+        |  (ISO-8601, UTC), `tags` and `refs` (human readable references such as "John 11:35 or Genesis 1-9").
+        |  Daily notes add `date`; plan notes add `date`, `plan` (the plan id) and `plan_day`.
         |  Anchored notes start with a quote block holding the verse text and a wikilink.
         |- `Highlights/{NN Book}.md` - one file per book, grouped by chapter, with the verse text and colour name.
         |- `Bookmarks.md` - all bookmarked verses.

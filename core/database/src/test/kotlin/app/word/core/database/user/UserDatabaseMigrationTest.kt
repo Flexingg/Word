@@ -65,6 +65,24 @@ class UserDatabaseMigrationTest {
         }
     }
 
+    @Test fun migration3To4KeepsNotesAndAddsDailyNoteColumnsAndPartners() {
+        helper.createDatabase("migration-test-5", 3).use { db ->
+            db.execSQL("INSERT INTO notes (id, kind, title, body_md, anchor_start, anchor_end, created, updated, deleted) VALUES ('a','verse','t','b',43003016,43003016,1,1,0)")
+            db.execSQL("INSERT INTO verse_flags (verse_id, position_ms, created) VALUES (43003016, NULL, 5)")
+        }
+        helper.runMigrationsAndValidate("migration-test-5", 4, true, UserDatabase.MIGRATION_3_4).use { db ->
+            db.query("SELECT title, day, plan_id, plan_day FROM notes WHERE id = 'a'").use {
+                assertEquals(true, it.moveToFirst()); assertEquals("t", it.getString(0))
+                assertEquals(true, it.isNull(1)); assertEquals(true, it.isNull(2)); assertEquals(true, it.isNull(3))
+            }
+            db.query("SELECT verse_id FROM verse_flags").use { assertEquals(true, it.moveToFirst()); assertEquals(43003016, it.getInt(0)) }
+            db.execSQL("INSERT INTO notes (id, kind, title, body_md, created, updated, deleted, day) VALUES ('d','day','Journal','',2,2,0,'2026-11-09')")
+            db.execSQL("INSERT INTO notes (id, kind, title, body_md, created, updated, deleted, day, plan_id, plan_day) VALUES ('p','plan','Day 5','',3,3,0,'2026-11-09','bible-in-a-year',5)")
+            db.execSQL("INSERT INTO plan_partners (partner_id, plan_id, name, plan_name, start_date, total_days, completed, as_of, updated) VALUES ('x','bible-in-a-year','Anna','Bible in a Year','2026-11-01',365,'1-8',10,11)")
+            db.query("SELECT COUNT(*) FROM plan_partners").use { assertEquals(true, it.moveToFirst()); assertEquals(1, it.getInt(0)) }
+        }
+    }
+
     @Test fun migrateAll() {
         helper.createDatabase("migration-test-2", 1).close()
         helper.runMigrationsAndValidate("migration-test-2", UserDatabase.VERSION, true, *UserDatabase.MIGRATIONS).close()

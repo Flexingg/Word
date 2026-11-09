@@ -77,6 +77,8 @@ import androidx.compose.material3.Icon
 import app.word.core.designsystem.fluid.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.MaterialTheme
 import app.word.core.designsystem.fluid.ModalBottomSheet
 import app.word.core.designsystem.fluid.SnackbarHost
@@ -165,6 +167,8 @@ fun ReaderScreen(
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
     val listState = rememberLazyListState()
     var showPicker by remember { mutableStateOf(false) }
+    var showBookNotes by remember { mutableStateOf(false) }
+    val passage by viewModel.passage.collectAsStateWithLifecycle()
     var footnote by remember { mutableStateOf<Pair<String, String>?>(null) }
     var showColors by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
@@ -259,6 +263,16 @@ fun ReaderScreen(
                         }
                     },
                     actions = {
+                        // Quick way to the notes that reach the book being read (attached to it or mentioning it).
+                        val bookNoteCount = passage.countIn(state.currentBook)
+                        IconButton(onClick = { showBookNotes = true }) {
+                            BadgedBox(badge = { if (bookNoteCount > 0) Badge { Text(bookNoteCount.toString()) } }) {
+                                Icon(
+                                    Icons.AutoMirrored.Outlined.Notes,
+                                    contentDescription = if (bookNoteCount > 0) "Notes in this book ($bookNoteCount)" else "Notes in this book",
+                                )
+                            }
+                        }
                         IconButton(onClick = viewModel::listenToCurrentChapter) {
                             Icon(Icons.Outlined.Headphones, contentDescription = "Listen to this chapter")
                         }
@@ -403,6 +417,18 @@ fun ReaderScreen(
             currentChapter = state.currentChapter,
             onPick = { b, c -> showPicker = false; viewModel.jumpTo(b, c) },
             onDismiss = { showPicker = false },
+            passage = passage,
+        )
+    }
+    if (showBookNotes) {
+        BookNotesSheet(
+            bookName = state.books.firstOrNull { it.id == state.currentBook }?.name.orEmpty(),
+            book = state.currentBook,
+            chapter = state.currentChapter,
+            index = passage,
+            onOpenNote = { id -> showBookNotes = false; onOpenNote(id) },
+            onNewChapterNote = { showBookNotes = false; viewModel.addChapterNote() },
+            onDismiss = { showBookNotes = false },
         )
     }
     state.notePicker?.let { picker ->

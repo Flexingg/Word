@@ -13,6 +13,10 @@ data class ExportNote(
     val tags: List<String>,
     val created: Long,
     val updated: Long,
+    /** ISO date of a daily or plan-day note. */
+    val day: String? = null,
+    val planId: String? = null,
+    val planDay: Int? = null,
 )
 
 /** A highlighted whole-verse range ([start]..[end] are VerseId values) with a [colorId] such as "yellow". */

@@ -4,12 +4,21 @@ import app.word.core.model.VerseId
 
 /** Human reference labels and Obsidian-style wikilinks for verse id ranges. */
 object RefText {
-    /** "John 11", "John 11:35", "John 11:35-37", "John 11:50-12:3" or "John 21:25 - Acts 1:3". Verse 0 means chapter. */
+    /**
+     * "John 11", "John 11:35", "John 11:35-37", "John 11:50-12:3", "John 21:25 - Acts 1:3" or, for whole chapters,
+     * "Genesis 1-9". Verse 0 means chapter; an end verse of [VerseId.END_OF_CHAPTER] means "to the end of that chapter".
+     */
     fun label(start: Int, end: Int?, bookName: (Int) -> String): String {
         val s = VerseId(start)
         val e = VerseId(end ?: start)
         val sName = bookName(s.book)
-        if (s.verse == 0) return "$sName ${s.chapter}"
+        if (s.verse == 0) {
+            return when {
+                e.value <= s.value || (e.book == s.book && e.chapter == s.chapter) -> "$sName ${s.chapter}"
+                e.book == s.book -> "$sName ${s.chapter}-${e.chapter}"
+                else -> "$sName ${s.chapter} - ${bookName(e.book)} ${e.chapter}"
+            }
+        }
         return when {
             e.value <= s.value -> "$sName ${s.chapter}:${s.verse}"
             e.book == s.book && e.chapter == s.chapter -> "$sName ${s.chapter}:${s.verse}-${e.verse}"
@@ -18,12 +27,19 @@ object RefText {
         }
     }
 
-    /** `[[John 11#35]]`, `[[John 11#35]]–[[John 11#37]]` for ranges, `[[John 11]]` for a chapter. */
+    /**
+     * `[[John 11#35]]`, `[[John 11#35]]–[[John 11#37]]` for ranges, `[[John 11]]` for a chapter and
+     * `[[Genesis 1]]–[[Genesis 9]]` for a run of chapters.
+     */
     fun wikilink(start: Int, end: Int?, bookName: (Int) -> String): String {
         val s = VerseId(start)
-        if (s.verse == 0) return "[[${bookName(s.book)} ${s.chapter}]]"
-        val first = single(s, bookName)
         val e = VerseId(end ?: start)
+        if (s.verse == 0) {
+            val first = "[[${bookName(s.book)} ${s.chapter}]]"
+            return if (e.value <= s.value || (e.book == s.book && e.chapter == s.chapter)) first
+            else "$first–[[${bookName(e.book)} ${e.chapter}]]"
+        }
+        val first = single(s, bookName)
         return if (e.value <= s.value) first else "$first–${single(e, bookName)}"
     }
 

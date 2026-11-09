@@ -36,13 +36,16 @@ import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 
 enum class NotesFilter(val label: String) {
-    ALL("All"), VERSE("Verse"), CHAPTER("Chapter"), FREE("Free"), BOOKMARKS("Bookmarks"), HIGHLIGHTS("Highlights");
+    ALL("All"), VERSE("Verse"), CHAPTER("Chapter"), FREE("Free"), DAILY("Daily"), PLAN("Plan"),
+    BOOKMARKS("Bookmarks"), HIGHLIGHTS("Highlights");
 
     val kind: NoteKind?
         get() = when (this) {
             VERSE -> NoteKind.VERSE
             CHAPTER -> NoteKind.CHAPTER
             FREE -> NoteKind.FREE
+            DAILY -> NoteKind.DAY
+            PLAN -> NoteKind.PLAN
             else -> null
         }
     val showsNotes get() = this != BOOKMARKS && this != HIGHLIGHTS

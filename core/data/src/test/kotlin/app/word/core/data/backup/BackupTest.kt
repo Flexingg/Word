@@ -22,7 +22,10 @@ class BackupTest {
             notes = listOf(
                 NoteDto("n1", "verse", "Jesus wept", "line1\nline2 **bold** [[John 11#35]]", 43011035, 43011035, listOf("grief", "two words"), 10, 20),
                 NoteDto("n2", "free", "", "", null, null, emptyList(), 11, 21),
+                NoteDto("n3", "day", "Journal", "Quiet morning", null, null, emptyList(), 12, 22, day = "2026-11-09"),
+                NoteDto("n4", "plan", "Bible in a Year - Day 5", "", null, null, listOf("plan"), 13, 23, day = "2026-11-09", planId = "bible-in-a-year", planDay = 5),
             ),
+            partners = listOf(PartnerDto("p1", "bible-in-a-year", "Anna", "Bible in a Year", "2026-11-01", 365, "1-8,10", 100, 101)),
             sessions = listOf(SessionDto(100, 200, "READ", 1001001, 1001005, 100)),
             chapterProgress = listOf(ChapterProgressDto(43011, readAt = 5, readCount = 2)),
             plansSubscribed = listOf(PlanSubscribedDto("niv-90", "2026-01-01", "calendar")),
@@ -58,6 +61,10 @@ class BackupTest {
         assertEquals(listOf("grief", "two words"), n.tagEntities().map { it.tag })
         val f = app.word.core.database.user.VerseFlagEntity(0, 19023000, 61_000, 31)
         assertEquals(f, f.toDto().toEntity())
+        val plan = sample().data.notes[3].toEntity()
+        assertEquals("2026-11-09", plan.day); assertEquals("bible-in-a-year", plan.planId); assertEquals(5, plan.planDay)
+        val p = app.word.core.database.user.PartnerEntity("p1", "bible-in-a-year", "Anna", "Bible in a Year", "2026-11-01", 365, "1-8,10", 100, 101)
+        assertEquals(p, p.toDto().toEntity())
     }
 
     @Test fun prefValuesRoundTrip() {

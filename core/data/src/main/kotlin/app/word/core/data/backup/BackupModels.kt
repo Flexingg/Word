@@ -7,6 +7,7 @@ import app.word.core.database.user.MilestoneEntity
 import app.word.core.database.user.PlanOverrideEntity
 import app.word.core.database.user.HighlightEntity
 import app.word.core.database.user.NoteEntity
+import app.word.core.database.user.PartnerEntity
 import app.word.core.database.user.NoteTagEntity
 import app.word.core.database.user.PlanProgressEntity
 import app.word.core.database.user.PlanSubscribedEntity
@@ -28,7 +29,7 @@ data class BackupFile(
 ) {
     companion object {
         const val FORMAT = "word-backup"
-        const val CURRENT_VERSION = 3
+        const val CURRENT_VERSION = 4
     }
 }
 
@@ -47,6 +48,8 @@ data class BackupData(
     val milestones: List<MilestoneDto> = emptyList(),
     /** Added in version 3: verses flagged while listening. */
     val verseFlags: List<VerseFlagDto> = emptyList(),
+    /** Added in version 4: reading partners' latest check-ins. */
+    val partners: List<PartnerDto> = emptyList(),
     /** DataStore name to key to value. */
     val settings: Map<String, Map<String, PrefDto>> = emptyMap(),
 )
@@ -66,6 +69,10 @@ data class NoteDto(
     val created: Long,
     val updated: Long,
     val deleted: Boolean = false,
+    /** Added in version 4: daily and plan-day notes. */
+    val day: String? = null,
+    val planId: String? = null,
+    val planDay: Int? = null,
 )
 
 @Serializable data class SessionDto(val start: Long, val end: Long, val kind: String, val verseStart: Int, val verseEnd: Int, val seconds: Int)
@@ -74,6 +81,18 @@ data class NoteDto(
 @Serializable data class CustomPlanDto(val id: String, val name: String, val description: String, val icon: String, val json: String, val created: Long)
 @Serializable data class PlanOverrideDto(val planId: String, val json: String, val updated: Long)
 @Serializable data class MilestoneDto(val id: String, val achievedAt: Long, val seen: Boolean = false)
+@Serializable
+data class PartnerDto(
+    val partnerId: String,
+    val planId: String,
+    val name: String,
+    val planName: String,
+    val startDate: String,
+    val totalDays: Int,
+    val completed: String,
+    val asOf: Long,
+    val updated: Long,
+)
 @Serializable data class VerseFlagDto(val verseId: Int, val positionMs: Long? = null, val created: Long)
 @Serializable data class PlanProgressDto(val planId: String, val day: Int, val completedAt: Long, val via: String)
 
@@ -98,7 +117,9 @@ fun PlanSubscribedDto.toEntity() = PlanSubscribedEntity(planId, startDate, mode)
 fun PlanProgressEntity.toDto() = PlanProgressDto(planId, day, completedAt, via)
 fun PlanProgressDto.toEntity() = PlanProgressEntity(planId, day, completedAt, via)
 
-fun NoteDto.toEntity() = NoteEntity(id, kind, title, bodyMd, anchorStart, anchorEnd, created, updated, deleted)
+fun NoteDto.toEntity() = NoteEntity(id, kind, title, bodyMd, anchorStart, anchorEnd, created, updated, deleted, day = day, planId = planId, planDay = planDay)
+fun PartnerEntity.toDto() = PartnerDto(partnerId, planId, name, planName, startDate, totalDays, completed, asOf, updated)
+fun PartnerDto.toEntity() = PartnerEntity(partnerId, planId, name, planName, startDate, totalDays, completed, asOf, updated)
 fun NoteDto.tagEntities() = tags.distinct().map { NoteTagEntity(id, it) }
 
 fun CustomPlanEntity.toDto() = CustomPlanDto(id, name, description, icon, json, created)

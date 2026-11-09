@@ -312,6 +312,20 @@ class PlanRepository @Inject constructor(
 
     suspend fun deleteCustom(id: String) = planDao.deleteCustomPlan(id)
 
+    // ----- sharing ----------------------------------------------------------------------------------------------
+
+    /** [plan] as WordWideWeb plan JSON, for sending a custom plan to someone. */
+    fun encodePlan(plan: Plan): String = PlanJson.encode(plan)
+
+    /** A custom plan received as JSON, or null when it is not a valid plan. Nothing is saved. */
+    suspend fun parseCustom(json: String): Plan? = parse(json, custom = true)
+
+    /** Adds a plan received from someone else under its own id, so their check-ins keep matching it. */
+    suspend fun importCustom(plan: Plan) {
+        val saved = plan.copy(custom = true)
+        planDao.putCustom(CustomPlanEntity(saved.id, saved.name, saved.description, saved.icon, PlanJson.encode(saved), clock.nowMs()))
+    }
+
     companion object {
         /** Display order of the bundled plans. */
         val ORDER = listOf("bible-in-a-year", "chronological", "new-testament-90", "gospels-30", "psalms-proverbs-31", "nt-5x5x5")

@@ -70,6 +70,34 @@ class ExporterTest {
         assertTrue(md.contains("kind: chapter"))
     }
 
+    @Test fun chapterRangeNoteLinksEveryChapterAtOnce() {
+        val md = NoteExporter.render(note(kind = NoteKind.CHAPTER, title = "", s = 43011000, e = 43012999), TestCtx)
+        assertTrue(md, md.contains("# John 11-12\n"))
+        assertTrue(md, md.contains("> [[John 11]]–[[John 12]]\n"))
+        assertTrue(md.contains("  - \"John 11-12\""))
+        assertFalse("a run of chapters has no verse quote", md.contains("Jesus wept"))
+    }
+
+    @Test fun dailyNoteCarriesItsDate() {
+        val md = NoteExporter.render(
+            ExportNote("d1", NoteKind.DAY, "Journal - Monday, November 9", "Quiet morning.", null, null, emptyList(), t0, t0, day = "2026-11-09"),
+            TestCtx,
+        )
+        assertTrue(md, md.contains("kind: day\n"))
+        assertTrue(md, md.contains("date: 2026-11-09\n"))
+        assertFalse(md.contains("plan:"))
+        assertTrue("no passage, so no quote block", md.contains("refs: []\n"))
+    }
+
+    @Test fun planDayNoteCarriesPlanAndDay() {
+        val md = NoteExporter.render(
+            ExportNote("p1", NoteKind.PLAN, "Bible in a Year - Day 5", "", null, null, emptyList(), t0, t0, day = "2026-11-09", planId = "bible-in-a-year", planDay = 5),
+            TestCtx,
+        )
+        assertTrue(md, md.contains("kind: plan\n"))
+        assertTrue(md, md.contains("date: 2026-11-09\nplan: \"bible-in-a-year\"\nplan_day: 5\ntags: []\n"))
+    }
+
     @Test fun freeNoteHasNoAnchorOrRefs() {
         val md = NoteExporter.render(note(kind = NoteKind.FREE, s = null, e = null, tags = emptyList(), title = "Prayer list"), TestCtx)
         assertTrue(md.contains("tags: []\nrefs: []\n"))

@@ -34,7 +34,13 @@ data class EditorUiState(
     val anchorStart: Int? = null,
     val anchorEnd: Int? = null,
     val refLabel: String? = null,
+    /** How many chapters the attached passage covers (more than 1 for a run such as Genesis 1-9). */
+    val chapterCount: Int = 1,
     val quote: String = "",
+    /** ISO date and plan day of a daily or plan-day note. */
+    val day: String? = null,
+    val planId: String? = null,
+    val planDay: Int? = null,
     val isNew: Boolean = true,
     val preview: Boolean = false,
     val missing: Boolean = false,
@@ -48,6 +54,8 @@ data class RefCandidate(
     val wikilink: String,
     /** The verse text to paste: one verse plain, several as "[16] text [17] text"; empty for a whole chapter. */
     val quote: String = "",
+    /** Chapters covered: 1 normally, more for "Genesis 1-9". */
+    val chapters: Int = 1,
 )
 
 @OptIn(FlowPreview::class)
@@ -59,7 +67,10 @@ class NoteEditorViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val argId: String? = handle["noteId"]
-    val noteId: String = argId ?: handle.get<String>("newId") ?: users.newNoteId().also { handle["newId"] = it }
+
+    /** The note being edited. A new daily or plan-day note that already exists for its date switches to the existing one. */
+    var noteId: String = argId ?: handle.get<String>("newId") ?: users.newNoteId().also { handle["newId"] = it }
+        private set
 
     private val _state = MutableStateFlow(EditorUiState())
     val state: StateFlow<EditorUiState> = _state.asStateFlow()
@@ -94,24 +105,89 @@ class NoteEditorViewModel @Inject constructor(
                 _state.value = EditorUiState(
                     loaded = true, kind = existing.kind, title = existing.title, body = existing.body, tags = existing.tags,
                     anchorStart = existing.anchorStart, anchorEnd = existing.anchorEnd, isNew = false,
+                    day = existing.day, planId = existing.planId, planDay = existing.planDay,
                 )
             } else {
                 val kind = NoteKind.fromId(handle.get<String>("kind"))
-                val s: Int? = handle["anchorStart"]
-                val e: Int? = handle["anchorEnd"] ?: s
-                _state.value = EditorUiState(loaded = true, kind = kind, anchorStart = s, anchorEnd = e)
+                val day: String? = handle["day"]
+                val planId: String? = handle["planId"]
+                val planDay: Int? = handle["planDay"]
+                // One note per date and one per plan day: opening the same one again continues it, never duplicates it.
+                val already = when {
+                    kind == NoteKind.DAY && day != null -> runCatching { users.dayNote(java.time.LocalDate.parse(day)) }.getOrNull()
+                    kind == NoteKind.PLAN && planId != null && planDay != null -> users.planDayNote(planId, planDay)
+                    else -> null
+                }
+                if (already != null) {
+                    noteId = already.id
+                    created = already.created
+                    persisted = true
+                    _state.value = EditorUiState(
+                        loaded = true, kind = already.kind, title = already.title, body = already.body, tags = already.tags,
+                        isNew = false, day = already.day, planId = already.planId, planDay = already.planDay,
+                    )
+                } else {
+                    val s: Int? = handle["anchorStart"]
+                    val e: Int? = handle["anchorEnd"] ?: s
+                    _state.value = EditorUiState(
+                        loaded = true, kind = kind, anchorStart = s, anchorEnd = e,
+                        title = handle.get<String>("title") ?: defaultTitle(kind, day),
+                        day = day, planId = planId, planDay = planDay,
+                    )
+                }
             }
             describeAnchor()
         }
         viewModelScope.launch { edits.debounce(700).collect { persist() } }
     }
 
+    /** "Journal - Monday, November 9" for a new daily note; plan-day notes are titled by whoever opens them. */
+    private fun defaultTitle(kind: NoteKind, day: String?): String {
+        if (kind != NoteKind.DAY || day == null) return ""
+        val date = runCatching { java.time.LocalDate.parse(day) }.getOrNull() ?: return ""
+        return "Journal - " + date.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, MMMM d"))
+    }
+
     private suspend fun describeAnchor() {
-        val s = _state.value.anchorStart ?: return
+        val s = _state.value.anchorStart
+        if (s == null) {
+            _state.update { it.copy(refLabel = null, quote = "", chapterCount = 1) }
+            return
+        }
         val e = _state.value.anchorEnd ?: s
-        val label = bible.label(VerseId(s), VerseId(e))
-        val quote = if (VerseId(s).verse == 0) "" else bible.snippet(VerseId(s), VerseId(e)).text
-        _state.update { it.copy(refLabel = label.removeSuffix(":0"), quote = quote) }
+        val names = bible.books().associate { it.id to it.name }
+        val label = RefText.label(s, e) { names[it] ?: "?" }
+        val start = VerseId(s)
+        val end = VerseId(e)
+        // Whole chapters (verse 0) have no quote; a run of verses shows its text.
+        val quote = if (start.verse == 0) "" else bible.snippet(start, end).text
+        val chapters = if (end.book == start.book && end.chapter >= start.chapter) end.chapter - start.chapter + 1 else 1
+        _state.update { it.copy(refLabel = label, quote = quote, chapterCount = chapters) }
+    }
+
+    /**
+     * Attaches the note to [candidate]'s passage, replacing any earlier one: verses make it a verse note, whole
+     * chapters (or a run of them, "Genesis 1-9") a chapter note.
+     */
+    fun attach(candidate: RefCandidate) {
+        val ref = candidate.ref
+        val start = if (ref.verseStart == null) VerseId.of(ref.book, ref.chapter, 0) else ref.startId
+        val end = ref.endId ?: start
+        _state.update {
+            it.copy(
+                kind = if (ref.verseStart == null) NoteKind.CHAPTER else NoteKind.VERSE,
+                anchorStart = start.value, anchorEnd = end.value,
+            )
+        }
+        viewModelScope.launch { describeAnchor() }
+        touch()
+    }
+
+    /** Detaches the note from its passage; it becomes a free note (daily and plan notes keep their kind). */
+    fun detach() {
+        _state.update { it.copy(kind = if (it.kind.isDated) it.kind else NoteKind.FREE, anchorStart = null, anchorEnd = null) }
+        viewModelScope.launch { describeAnchor() }
+        touch()
     }
 
     private fun touch() {
@@ -135,7 +211,10 @@ class NoteEditorViewModel @Inject constructor(
 
     private fun snapshot(): Note {
         val s = _state.value
-        return Note(noteId, s.kind, s.title.trim(), s.body, s.anchorStart, s.anchorEnd, s.tags, created, System.currentTimeMillis())
+        return Note(
+            noteId, s.kind, s.title.trim(), s.body, s.anchorStart, s.anchorEnd, s.tags, created, System.currentTimeMillis(),
+            day = s.day, planId = s.planId, planDay = s.planDay,
+        )
     }
 
     /** Debounced autosave. Empty new notes are never stored. */
@@ -182,13 +261,13 @@ class NoteEditorViewModel @Inject constructor(
         val books = bible.books()
         val names = books.associate { it.id to it.name }
         val start = if (ref.verseStart == null) VerseId.of(ref.book, ref.chapter, 0) else ref.startId
-        val end = ref.verseEnd?.let { VerseId.of(ref.book, ref.chapter, it) }
+        val end = ref.endId
         val label = RefText.label(start.value, end?.value) { names[it] ?: "?" }
         val text = if (ref.verseStart == null) "" else bible.snippet(start, end ?: start).text
         val quote = if (ref.verseStart == null) "" else {
             val (verses, truncated) = bible.verseRange(start, end ?: start)
             RefText.quoteText(verses, truncated)
         }
-        return RefCandidate(ref, label, text, RefText.wikilink(start.value, end?.value) { names[it] ?: "?" }, quote)
+        return RefCandidate(ref, label, text, RefText.wikilink(start.value, end?.value) { names[it] ?: "?" }, quote, ref.chapterCount)
     }
 }
