@@ -89,6 +89,22 @@ jobs:
             echo "WORD_VERSION_NAME=0.0.0-nightly.${GITHUB_RUN_NUMBER}+${GITHUB_SHA::7}" >> "$GITHUB_ENV"
           fi
 
+      - name: Firebase config (optional)
+        # Accounts, note sync and cloud backup need the Firebase project's google-services.json (docs/CLOUD_SETUP.md).
+        # If it is committed at app/google-services.json nothing is needed here; otherwise store its base64 in the
+        # GOOGLE_SERVICES_JSON_BASE64 secret. With neither, the app still builds and says sync is not set up.
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 -d > app/google-services.json
+            echo "Wrote app/google-services.json from the secret"
+          elif [ -f app/google-services.json ]; then
+            echo "Using the committed app/google-services.json"
+          else
+            echo "No Firebase config: building without cloud sync"
+          fi
+
       - name: Unit tests
         run: ./gradlew testDebugUnitTest --stacktrace
 

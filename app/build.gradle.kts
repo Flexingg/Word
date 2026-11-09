@@ -64,6 +64,7 @@ dependencies {
     implementation(project(":core:database"))
     implementation(project(":core:data"))
     implementation(project(":core:media"))
+    implementation(project(":core:cloud"))
     implementation(project(":core:habit"))
     implementation(project(":widget"))
     implementation(project(":feature:today"))
@@ -95,4 +96,10 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)
+}
+
+// Firebase config. The google-services plugin needs the project's google-services.json (see docs/CLOUD_SETUP.md);
+// without it the app still builds and runs, with account sync shown as "not set up".
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
 }

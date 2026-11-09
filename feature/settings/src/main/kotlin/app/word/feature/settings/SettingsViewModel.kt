@@ -7,6 +7,8 @@ import app.word.core.data.AppearanceSettingsRepository
 import app.word.core.data.AudioSettings
 import app.word.core.data.AudioSettingsRepository
 import app.word.core.data.HabitRepository
+import app.word.core.data.cloud.AuthState
+import app.word.core.data.cloud.CloudAuth
 import app.word.core.data.HabitSettings
 import app.word.core.data.HabitSettingsRepository
 import app.word.core.data.ReaderSettings
@@ -47,7 +49,12 @@ class SettingsViewModel @Inject constructor(
     private val backup: BackupService,
     private val habitRepo: HabitSettingsRepository,
     private val habit: HabitRepository,
+    cloudAuth: CloudAuth,
 ) : ViewModel() {
+    /** Whether the user is signed in to the cloud account, for the Account & sync row. */
+    val account: StateFlow<AuthState> =
+        cloudAuth.state.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AuthState.SignedOut)
+
     val vault: StateFlow<VaultSettings> =
         vaultRepo.settings.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), VaultSettings())
 

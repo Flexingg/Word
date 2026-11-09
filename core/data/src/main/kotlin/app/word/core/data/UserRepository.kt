@@ -6,6 +6,7 @@ import app.word.core.database.user.HighlightDao
 import app.word.core.database.user.NoteDao
 import app.word.core.database.user.NoteEntity
 import app.word.core.database.user.NoteWithTags
+import app.word.core.data.cloud.SyncNote
 import app.word.core.database.user.TagCount
 import app.word.core.database.user.VerseFlagDao
 import app.word.core.database.user.VerseFlagEntity
@@ -217,7 +218,7 @@ class UserRepository @Inject constructor(
     /** Soft-deletes (the exported file is removed by the next sync) and announces it for Undo. */
     suspend fun deleteNote(id: String) {
         val n = noteDao.get(id)?.toNote() ?: return
-        noteDao.setDeleted(id, true)
+        noteDao.setDeleted(id, true, System.currentTimeMillis())
         _noteDeleted.tryEmit(DeletedNote(n))
     }
 
@@ -228,7 +229,7 @@ class UserRepository @Inject constructor(
     /** Undo for [deleteNote]; re-creates the row if a sync already purged it. */
     suspend fun restoreNote(deleted: DeletedNote) {
         val row = noteDao.get(deleted.note.id)
-        if (row != null) noteDao.setDeleted(deleted.note.id, false)
+        if (row != null) noteDao.setDeleted(deleted.note.id, false, System.currentTimeMillis())
         else noteDao.save(deleted.note.toEntity(), deleted.note.tags)
     }
 
@@ -248,11 +249,36 @@ class UserRepository @Inject constructor(
     suspend fun exportHighlights(): List<ExportHighlight> =
         highlightDao.all().map { ExportHighlight(it.verseStart, it.verseEnd, it.color) }
 
+    // ----- cloud sync ------------------------------------------------------------------------------------------
+
+    /** Every note including deleted ones, as it travels to the cloud; re-emitted on every change. */
+    val notesForSync: Flow<List<SyncNote>> = noteDao.observeAllIncludingDeleted().map { rows -> rows.map { it.toSync() } }
+
+    /**
+     * Stores a note that came from the cloud, keeping its own `updated` time (an edit made here would stamp "now"
+     * and look newer than it is). Does nothing unless it is newer than what is here. True when something changed.
+     */
+    suspend fun applyRemoteNote(n: SyncNote): Boolean = db.withTransaction {
+        val existing = noteDao.get(n.id)?.note
+        if (existing != null && existing.updated >= n.updated) return@withTransaction false
+        // A deletion of a note this device never had needs no row.
+        if (existing == null && n.deleted) return@withTransaction false
+        noteDao.save(
+            NoteEntity(
+                id = n.id, kind = n.kind, title = n.title, bodyMd = n.body, anchorStart = n.anchorStart, anchorEnd = n.anchorEnd,
+                created = n.created, updated = n.updated, deleted = n.deleted, day = n.day, planId = n.planId, planDay = n.planDay,
+            ),
+            n.tags,
+        )
+        true
+    }
+
     suspend fun exportBookmarks(): List<ExportBookmark> =
         bookmarkDao.all().map { ExportBookmark(it.verseId, it.label, it.created) }
 
     suspend fun markExported(id: String, path: String?, hash: String?) = noteDao.markExported(id, path, hash)
-    suspend fun purgeNote(id: String) = noteDao.purge(id)
+    /** Clears a deleted note once its exported file is gone. The row stays as a tombstone so the deletion can sync. */
+    suspend fun purgeNote(id: String) = noteDao.tombstone(id)
 
     // ----- search marks --------------------------------------------------------------------------------------
 
@@ -385,6 +411,12 @@ fun filterMarks(
     maxBook: Int = 66,
     limit: Int = 100,
 ): List<MarkHit> = UserRepository.filterMarks(marks, query, minBook, maxBook, limit)
+
+internal fun NoteWithTags.toSync() = SyncNote(
+    id = note.id, kind = note.kind, title = note.title, body = note.bodyMd, anchorStart = note.anchorStart,
+    anchorEnd = note.anchorEnd, tags = tagNames, created = note.created, updated = note.updated, deleted = note.deleted,
+    day = note.day, planId = note.planId, planDay = note.planDay,
+)
 
 internal fun NoteWithTags.toNote() = Note(
     id = note.id, kind = NoteKind.fromId(note.kind), title = note.title, body = note.bodyMd,

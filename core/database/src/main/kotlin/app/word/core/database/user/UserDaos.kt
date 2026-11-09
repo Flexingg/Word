@@ -84,6 +84,10 @@ abstract class NoteDao {
     @Transaction @Query("SELECT * FROM notes ORDER BY created, id")
     abstract suspend fun allIncludingDeleted(): List<NoteWithTags>
 
+    /** The same, re-emitted whenever a note or its tags change (cloud sync watches this). */
+    @Transaction @Query("SELECT * FROM notes ORDER BY created, id")
+    abstract fun observeAllIncludingDeleted(): Flow<List<NoteWithTags>>
+
     /** The general note of one calendar date ([day] is ISO yyyy-MM-dd), if any. */
     @Transaction
     @Query("SELECT * FROM notes WHERE deleted = 0 AND kind = 'day' AND day = :day ORDER BY created LIMIT 1")
@@ -139,14 +143,38 @@ abstract class NoteDao {
         upsertTags(tags.map { NoteTagEntity(note.id, it) })
     }
 
-    @Query("UPDATE notes SET deleted = :deleted WHERE id = :id")
-    abstract suspend fun setDeleted(id: String, deleted: Boolean)
+    /**
+     * Soft-deletes or restores a note. [now] becomes its `updated` time: a deletion (or an undo) is an edit like any
+     * other, and cloud sync only sends notes that got newer, so without it a deletion would never reach other devices.
+     */
+    @Query("UPDATE notes SET deleted = :deleted, updated = :now WHERE id = :id")
+    abstract suspend fun setDeleted(id: String, deleted: Boolean, now: Long)
 
     @Query("UPDATE notes SET export_path = :path, export_hash = :hash WHERE id = :id")
     abstract suspend fun markExported(id: String, path: String?, hash: String?)
 
     @Query("DELETE FROM notes WHERE id = :id")
     abstract suspend fun purge(id: String)
+
+    @Query(
+        "UPDATE notes SET title = '', body_md = '', anchor_start = NULL, anchor_end = NULL, export_path = NULL, " +
+            "export_hash = NULL WHERE id = :id AND deleted = 1",
+    )
+    abstract suspend fun clearDeletedContent(id: String)
+
+    @Query("DELETE FROM note_tags WHERE note_id = :id")
+    abstract suspend fun clearTags(id: String)
+
+    /**
+     * Wipes a deleted note's content but keeps the row, marked deleted with its deletion time. Cloud sync needs that
+     * tombstone to tell other devices the note is gone: a row removed outright, say while offline, would leave the note
+     * alive on every other device. Does nothing to a note that is not deleted.
+     */
+    @Transaction
+    open suspend fun tombstone(id: String) {
+        clearDeletedContent(id)
+        if (get(id)?.note?.deleted == true) clearTags(id)
+    }
 }
 
 /** Bulk access for JSON backup / restore, plus the tables later phases fill. */

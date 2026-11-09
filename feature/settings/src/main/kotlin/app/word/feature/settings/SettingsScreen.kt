@@ -36,6 +36,11 @@ import app.word.core.designsystem.fluid.Slider
 import app.word.core.designsystem.fluid.Surface
 import app.word.core.designsystem.fluid.Switch
 import androidx.compose.material3.Text
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material3.Icon
+import app.word.core.data.cloud.AuthState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -59,8 +64,9 @@ import app.word.core.designsystem.ScriptureFontFamily
 import app.word.core.designsystem.scriptureTextStyle
 
 @Composable
-fun SettingsScreen(modifier: Modifier = Modifier, viewModel: SettingsViewModel = hiltViewModel()) {
+fun SettingsScreen(onOpenAccount: () -> Unit, modifier: Modifier = Modifier, viewModel: SettingsViewModel = hiltViewModel()) {
     val settings by viewModel.reader.collectAsStateWithLifecycle()
+    val account by viewModel.account.collectAsStateWithLifecycle()
     // Local slider state keeps dragging smooth; it is persisted when the gesture ends.
     var fontSize by remember(settings.fontSizeSp) { mutableFloatStateOf(settings.fontSizeSp) }
     var lineHeight by remember(settings.lineHeightMultiplier) { mutableFloatStateOf(settings.lineHeightMultiplier) }
@@ -75,6 +81,19 @@ fun SettingsScreen(modifier: Modifier = Modifier, viewModel: SettingsViewModel =
             .navigationBarsPadding(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        FluidSectionHeader("Account", Modifier.fluidAppear(appear, "account", 0))
+        FluidGroup {
+            SettingLink(
+                title = "Account & sync",
+                subtitle = when (val a = account) {
+                    AuthState.NotConfigured -> "Not set up in this build"
+                    AuthState.SignedOut -> "Sign in to sync notes and back up to the cloud"
+                    is AuthState.SignedIn -> a.email ?: "Signed in"
+                },
+                onClick = onOpenAccount,
+            )
+        }
+
         HabitSection(viewModel, appear)
 
         FluidSectionHeader("Reader", Modifier.fluidAppear(appear, "reader", 3))
@@ -245,4 +264,23 @@ private fun OverrideField(label: String, hint: String, value: String, onCommit: 
         singleLine = true,
         modifier = Modifier.fillMaxWidth().onFocusChanged { if (!it.isFocused && text != value) onCommit(text) },
     )
+}
+
+/** A row that opens another screen. */
+@Composable
+internal fun SettingLink(title: String, subtitle: String, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }

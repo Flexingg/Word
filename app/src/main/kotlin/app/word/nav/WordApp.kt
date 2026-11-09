@@ -59,6 +59,7 @@ import app.word.core.media.PlaybackEvent
 import app.word.feature.audio.CarModeScreen
 import app.word.feature.audio.FlagQueueScreen
 import app.word.feature.plans.ShareImportScreen
+import app.word.feature.settings.AccountScreen
 import app.word.core.model.NoteKind
 import app.word.feature.audio.FullPlayer
 import app.word.feature.audio.MiniPlayer
@@ -164,7 +165,7 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: User
     // Reader, Search, Lexicon, Progress and the plan screens draw their own top bars.
     val ownsTopBar = topLevel == TopLevelDestination.READ || isRouteOf(Search::class) || isRouteOf(Lexicon::class) ||
         isRouteOf(NoteEditor::class) || isRoute(Progress) || isRoute(YearInReview) || isRouteOf(PlanDetail::class) || isRoute(PlanBuilder) ||
-        isRoute(FlagQueue) || isRouteOf(ShareImport::class)
+        isRoute(FlagQueue) || isRouteOf(ShareImport::class) || isRoute(Account)
     val showBottomBar = topLevel != null
     val reduceMotion = WordTheme.fluid.reduceMotion
     val density = LocalDensity.current
@@ -403,7 +404,8 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: User
                     },
                 )
             }
-            fluidComposable<Settings> { SettingsScreen() }
+            fluidComposable<Settings> { SettingsScreen(onOpenAccount = { navController.navigate(Account) }) }
+            fluidComposable<Account> { AccountScreen(onBack = { navController.popBackStack() }) }
         }
         }
     }

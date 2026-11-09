@@ -114,12 +114,12 @@ class UserDatabaseTest {
     @Test fun softDeleteHidesThenPurgeCascadesTags() = runBlocking {
         val dao = db.noteDao()
         dao.save(note("a"), listOf("x"))
-        dao.setDeleted("a", true)
+        dao.setDeleted("a", true, 5)
         assertTrue(dao.observe("", null, null).first().isEmpty())
         assertTrue(dao.observeTags().first().isEmpty())
         assertEquals(1, dao.allIncludingDeleted().size)
         assertTrue(dao.allIncludingDeleted().single().note.deleted)
-        dao.setDeleted("a", false)
+        dao.setDeleted("a", false, 6)
         assertEquals(1, dao.observe("", null, null).first().size)
         dao.purge("a")
         assertNull(dao.get("a"))
@@ -158,10 +158,49 @@ class UserDatabaseTest {
         assertEquals("d1", dao.observeDayNote("2026-11-09").first()?.note?.id)
     }
 
+    @Test fun deletingOrUndoingStampsTheNoteSoSyncSeesItAsAnEdit() = runBlocking {
+        val dao = db.noteDao()
+        dao.save(note("a", updated = 10), emptyList())
+        dao.setDeleted("a", true, now = 500)
+        assertEquals(500L, dao.get("a")!!.note.updated)
+        assertTrue(dao.get("a")!!.note.deleted)
+        dao.setDeleted("a", false, now = 900)
+        assertEquals(900L, dao.get("a")!!.note.updated)
+        assertFalse(dao.get("a")!!.note.deleted)
+        assertEquals(1, dao.observeAllIncludingDeleted().first().size)
+    }
+
+    @Test fun aTombstoneKeepsTheDeletionButNotTheContent() = runBlocking {
+        val dao = db.noteDao()
+        dao.save(note("a", title = "Secret title", body = "Secret body", kind = "verse", s = 43003016, e = 43003016, updated = 10), listOf("private"))
+        dao.setDeleted("a", true, now = 500)
+        dao.tombstone("a")
+        val row = dao.get("a")!!
+        assertTrue(row.note.deleted)
+        assertEquals("the deletion time survives for sync", 500L, row.note.updated)
+        assertEquals("", row.note.title)
+        assertEquals("", row.note.bodyMd)
+        assertNull(row.note.anchorStart)
+        assertTrue(row.tags.isEmpty())
+        // It is still part of what sync sees, and never listed as a note.
+        assertEquals(listOf("a"), dao.observeAllIncludingDeleted().first().map { it.note.id })
+        assertTrue(dao.observe("", null, null).first().isEmpty())
+    }
+
+    @Test fun tombstoningALiveNoteDoesNothing() = runBlocking {
+        val dao = db.noteDao()
+        dao.save(note("a", title = "Keep me", body = "body"), listOf("t"))
+        dao.tombstone("a")
+        val row = dao.get("a")!!
+        assertFalse(row.note.deleted)
+        assertEquals("Keep me", row.note.title)
+        assertEquals(listOf("t"), row.tagNames)
+    }
+
     @Test fun aDeletedDayNoteIsGone() = runBlocking {
         val dao = db.noteDao()
         dao.save(dated("d1", "day", "2026-11-09"), emptyList())
-        dao.setDeleted("d1", true)
+        dao.setDeleted("d1", true, 7)
         assertNull(dao.dayNote("2026-11-09"))
     }
 

@@ -39,6 +39,9 @@ import kotlinx.serialization.Serializable
 /** A specific passage; [verse] is optional. Deep link: `word://reader/{book}/{chapter}?verse=`. */
 @Serializable data class Reader(val book: Int, val chapter: Int, val verse: Int? = null)
 
+/** Sign in, note sync, cloud backup and account deletion. */
+@Serializable data object Account
+
 /** The study queue: verses flagged while listening; `word://flagged`. */
 @Serializable data object FlagQueue
 

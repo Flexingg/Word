@@ -151,8 +151,16 @@ class BackupService @Inject constructor(
         }
     }
 
-    private suspend fun restoreWord(file: BackupFile, mode: RestoreMode): RestoreResult {
+    /**
+     * Restores a decoded backup. With [bumpNotes] every note written gets the current time as its `updated`, so cloud
+     * sync treats the restore as the newest edit instead of replacing it with a newer copy from the cloud.
+     */
+    suspend fun restoreFile(file: BackupFile, mode: RestoreMode, bumpNotes: Boolean = false): RestoreResult =
+        withContext(Dispatchers.IO) { restoreWord(file, mode, bumpNotes) }
+
+    private suspend fun restoreWord(file: BackupFile, mode: RestoreMode, bumpNotes: Boolean = false): RestoreResult {
         val d = file.data
+        val stamp = System.currentTimeMillis()
         db.withTransaction {
             val existing = noteDao.allIncludingDeleted().associateBy { it.note.id }
             if (mode == RestoreMode.REPLACE) {
@@ -160,7 +168,9 @@ class BackupService @Inject constructor(
                 // Rows that are not in the backup disappear; exported ones are soft-deleted so the next sync
                 // removes their files from the vault.
                 for ((id, row) in existing) if (id !in incoming) {
-                    if (row.note.exportPath != null) noteDao.setDeleted(id, true) else noteDao.purge(id)
+                    // Soft-deleted either way, so the removal reaches other devices; the content goes once any file is cleaned up.
+                    noteDao.setDeleted(id, true, System.currentTimeMillis())
+                    if (row.note.exportPath == null) noteDao.tombstone(id)
                 }
                 dataDao.clearHighlights(); dataDao.clearBookmarks(); dataDao.clearSessions()
                 dataDao.clearChapterProgress(); dataDao.clearPlansSubscribed(); dataDao.clearPlanProgress()
@@ -171,7 +181,10 @@ class BackupService @Inject constructor(
             for (n in d.notes) {
                 val old = existing[n.id]?.note
                 if (mode == RestoreMode.MERGE && old != null && !old.deleted && old.updated >= n.updated) continue
-                val entity = n.toEntity().copy(exportPath = old?.exportPath, exportHash = old?.exportHash, deleted = false)
+                val entity = n.toEntity().copy(
+                    exportPath = old?.exportPath, exportHash = old?.exportHash, deleted = false,
+                    updated = if (bumpNotes) stamp else n.updated,
+                )
                 dataDao.upsertNotes(listOf(entity))
                 noteDao.deleteTags(n.id)
                 dataDao.upsertNoteTags(n.tagEntities())
