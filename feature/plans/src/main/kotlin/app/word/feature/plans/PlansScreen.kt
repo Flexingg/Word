@@ -48,6 +48,9 @@ import androidx.compose.material3.SnackbarHostState
 import app.word.core.designsystem.fluid.Surface
 import androidx.compose.material3.Text
 import app.word.core.designsystem.fluid.TextButton
+import androidx.compose.material.icons.outlined.Groups
+import app.word.core.model.plans.PlanShare
+import app.word.core.designsystem.fluid.OutlinedTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -70,6 +73,8 @@ import app.word.core.data.SubscribedPlan
 fun PlansScreen(
     onOpenPlan: (planId: String) -> Unit,
     onNewPlan: () -> Unit,
+    /** Opens the confirmation for an invite or check-in code pasted by the user. */
+    onJoinWithCode: (code: String) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: PlansViewModel = hiltViewModel(),
 ) {
@@ -79,6 +84,7 @@ fun PlansScreen(
     var tabChoice by rememberSaveable { mutableStateOf<Int?>(null) }
     val tab = tabChoice ?: if (state.subscribed.isEmpty()) 1 else 0
     var deleting by remember { mutableStateOf<BrowsePlan?>(null) }
+    var pasting by remember { mutableStateOf(false) }
 
     LaunchedEffect(message) {
         message?.let {
@@ -102,6 +108,14 @@ fun PlansScreen(
                             onClick = { tabChoice = i },
                             shape = SegmentedButtonDefaults.itemShape(i, 2),
                         ) { Text(label) }
+                    }
+                }
+            }
+            item("join") {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = { pasting = true }) {
+                        Icon(Icons.Outlined.Groups, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Text("Join with a code", Modifier.padding(start = 8.dp))
                     }
                 }
             }
@@ -136,6 +150,13 @@ fun PlansScreen(
             }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = LocalBottomChromePadding.current))
+    }
+
+    if (pasting) {
+        JoinCodeDialog(
+            onDismiss = { pasting = false },
+            onContinue = { code -> pasting = false; onJoinWithCode(code) },
+        )
     }
 
     deleting?.let { target ->
@@ -295,4 +316,41 @@ private fun BrowsePlanCard(item: BrowsePlan, onOpen: () -> Unit, onDelete: () ->
             }
         }
     }
+}
+
+/**
+ * Paste an invite or check-in that did not open as a link (many messengers do not make `word://` links tappable). The
+ * whole chat message can be pasted; the code inside it is found.
+ */
+@Composable
+private fun JoinCodeDialog(onDismiss: () -> Unit, onContinue: (code: String) -> Unit) {
+    var text by remember { mutableStateOf("") }
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    val code = remember(text) { PlanShare.extractCode(text) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Join with a code") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "Paste the invite or check-in a friend sent you. You can paste the whole message.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    label = { Text("Invite or check-in") },
+                    minLines = 2,
+                    maxLines = 4,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                TextButton(onClick = { clipboard.getText()?.text?.let { text = it } }) { Text("Paste from clipboard") }
+                if (text.isNotBlank() && code == null) {
+                    Text("No code found yet", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { code?.let(onContinue) }, enabled = code != null) { Text("Continue") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }

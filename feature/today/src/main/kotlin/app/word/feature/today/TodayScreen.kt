@@ -65,6 +65,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.word.core.data.Note
+import app.word.core.data.PassageIndex
+import androidx.compose.material.icons.outlined.EditNote
 import app.word.core.data.ContinueTarget
 import app.word.core.data.HabitStats
 import app.word.core.data.LastMode
@@ -80,6 +83,10 @@ fun TodayScreen(
     onOpenProgress: () -> Unit,
     onOpenPlans: () -> Unit,
     onOpenPlan: (planId: String) -> Unit,
+    /** Opens (or starts) the general note for the given ISO date. */
+    onDayNote: (isoDate: String) -> Unit,
+    /** Opens (or starts) the note of one plan day. */
+    onPlanNote: (planId: String, planName: String, planDay: Int, isoDate: String) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: TodayViewModel = hiltViewModel(),
 ) {
@@ -139,6 +146,14 @@ fun TodayScreen(
             itemsIndexed(state.plans, key = { _, it -> "plan-" + it.subscribed.plan.id }) { i, reading ->
                 PlanCard(
                     reading = reading,
+                    note = state.planNotes[reading.subscribed.plan.id],
+                    onNote = {
+                        val sub = reading.subscribed
+                        onPlanNote(
+                            sub.plan.id, sub.plan.name, reading.day.day,
+                            app.word.core.model.plans.PlanSchedule.dateOf(sub.startDate, reading.day.day).toString(),
+                        )
+                    },
                     onOpenPlan = { onOpenPlan(reading.subscribed.plan.id) },
                     onRead = { ref -> onOpenReader(ref.book, ref.chapter, null) },
                     onListenAll = { chapters, start -> viewModel.playQueue(chapters, start) },
@@ -148,6 +163,10 @@ fun TodayScreen(
             n += state.plans.size
         } else if (!state.hasPlanSubscription) {
             fluidItem(appear, "plans-invite", n++) { FollowPlanCard(onOpenPlans) }
+        }
+
+        fluidItem(appear, "day-note", n++) {
+            DayNoteCard(note = state.dayNote, onClick = { onDayNote(stats.today.toString()) })
         }
 
         fluidItem(appear, "prompt", n++) {
@@ -283,6 +302,8 @@ private fun ContinueCard(
 @Composable
 private fun PlanCard(
     reading: TodayPlanReading,
+    note: Note?,
+    onNote: () -> Unit,
     onOpenPlan: () -> Unit,
     onRead: (ChapterRef) -> Unit,
     onListenAll: (List<ChapterRef>, Int) -> Unit,
@@ -339,7 +360,7 @@ private fun PlanCard(
                 }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (next != null) {
                     FilledTonalButton(onClick = { onRead(next) }, modifier = Modifier.heightIn(min = 48.dp)) {
                         Icon(Icons.Outlined.AutoStories, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -357,6 +378,10 @@ private fun PlanCard(
                         Icon(Icons.Outlined.Headphones, contentDescription = null, modifier = Modifier.size(18.dp))
                         Text("Listen to all", modifier = Modifier.padding(start = 8.dp))
                     }
+                }
+                TextButton(onClick = onNote, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Icon(Icons.Outlined.EditNote, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text(if (note != null) "Day ${reading.day.day} note" else "Add a note", modifier = Modifier.padding(start = 8.dp))
                 }
             }
         }
@@ -451,6 +476,37 @@ private fun ProgressEntry(stats: HabitStats, onOpenProgress: () -> Unit) {
                 )
             }
             Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null)
+        }
+    }
+}
+
+/** Today's general note: a prompt to write, or a glance at what is already there. */
+@Composable
+private fun DayNoteCard(note: Note?, onClick: () -> Unit) {
+    val preview = note?.let { PassageIndex.snippet(it, max = 140) }.orEmpty()
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        shape = MaterialTheme.shapes.extraLarge,
+    ) {
+        Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Icon(Icons.Outlined.EditNote, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Today's note", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    when {
+                        note == null -> "What stood out today? A thought, a prayer, something you are thankful for."
+                        preview.isNotBlank() -> preview
+                        else -> note.title.ifBlank { "Open today's note" }
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
+            }
+            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = if (note == null) "Write today's note" else "Open today's note")
         }
     }
 }

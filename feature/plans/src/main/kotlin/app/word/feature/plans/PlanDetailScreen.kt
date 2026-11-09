@@ -40,6 +40,10 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.foundation.background
+import androidx.compose.ui.platform.LocalContext
+import app.word.core.data.Partner
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Celebration
@@ -108,14 +112,31 @@ fun PlanDetailScreen(
     planId: String,
     onBack: () -> Unit,
     onOpenReader: (book: Int, chapter: Int) -> Unit,
+    /** Opens (or starts) the note for one day of this plan. */
+    onOpenPlanNote: (planId: String, planName: String, planDay: Int, isoDate: String) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: PlanDetailViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
+    val noteDays by viewModel.noteDays.collectAsStateWithLifecycle()
+    val partners by viewModel.partners.collectAsStateWithLifecycle()
+    val myName by viewModel.myName.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     var menuOpen by remember { mutableStateOf(false) }
     var confirmStop by remember { mutableStateOf(false) }
+    var askName by remember { mutableStateOf<ShareKind?>(null) }
+    val context = LocalContext.current
+
+    // Invites and check-ins are plain text for the system share sheet; the first one asks for a name.
+    LaunchedEffect(viewModel) { viewModel.toShare.collect { shareText(context, it, "Share with") } }
+    val requestShare: (ShareKind) -> Unit = { kind ->
+        when {
+            myName.isBlank() -> askName = kind
+            kind == ShareKind.INVITE -> viewModel.invite()
+            else -> viewModel.shareProgress()
+        }
+    }
 
     LaunchedEffect(message) {
         message?.let {
@@ -145,6 +166,14 @@ fun PlanDetailScreen(
                                 }
                                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                                     DropdownMenuItem(
+                                        text = { Text("Invite someone to read along") },
+                                        onClick = { menuOpen = false; requestShare(ShareKind.INVITE) },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Share my progress") },
+                                        onClick = { menuOpen = false; requestShare(ShareKind.PROGRESS) },
+                                    )
+                                    DropdownMenuItem(
                                         text = { Text("Stop following this plan") },
                                         onClick = { menuOpen = false; confirmStop = true },
                                     )
@@ -172,6 +201,18 @@ fun PlanDetailScreen(
                 )
                 subscribed != null -> SubscribedContent(
                     subscribed = subscribed,
+                    noteDays = noteDays,
+                    partners = partners,
+                    onNote = { day ->
+                        onOpenPlanNote(
+                            subscribed.plan.id, subscribed.plan.name, day,
+                            PlanSchedule.dateOf(subscribed.startDate, day).toString(),
+                        )
+                    },
+                    onInvite = { requestShare(ShareKind.INVITE) },
+                    onShareProgress = { requestShare(ShareKind.PROGRESS) },
+                    onNudge = viewModel::nudge,
+                    onRemovePartner = viewModel::removePartner,
                     onOpenReader = onOpenReader,
                     onListen = viewModel::listen,
                     onToggle = viewModel::toggleDay,
@@ -187,6 +228,16 @@ fun PlanDetailScreen(
             }
         }
         }
+    }
+
+    askName?.let { kind ->
+        NameDialog(
+            onDismiss = { askName = null },
+            onConfirm = { name ->
+                askName = null
+                if (kind == ShareKind.INVITE) viewModel.inviteAs(name) else viewModel.shareProgressAs(name)
+            },
+        )
     }
 
     if (confirmStop) {
@@ -333,6 +384,13 @@ private fun StatTile(value: String, label: String, modifier: Modifier = Modifier
 @Composable
 private fun SubscribedContent(
     subscribed: SubscribedPlan,
+    noteDays: Set<Int>,
+    partners: List<Partner>,
+    onNote: (day: Int) -> Unit,
+    onInvite: () -> Unit,
+    onShareProgress: () -> Unit,
+    onNudge: (Partner) -> Unit,
+    onRemovePartner: (Partner) -> Unit,
     onOpenReader: (book: Int, chapter: Int) -> Unit,
     onListen: (List<app.word.core.model.ChapterRef>) -> Unit,
     onToggle: (Int) -> Unit,
@@ -381,6 +439,8 @@ private fun SubscribedContent(
                             TodayCard(
                                 day = today,
                                 via = subscribed.completed[today.day],
+                                hasNote = today.day in noteDays,
+                                onNote = { onNote(today.day) },
                                 onOpenReader = onOpenReader,
                                 onListen = { onListen(today.chapters) },
                                 onToggle = { onToggle(today.day) },
@@ -390,6 +450,7 @@ private fun SubscribedContent(
                         }
                     }
                 }
+                PartnersCard(subscribed, partners, onInvite, onShareProgress, onNudge, onRemovePartner)
             }
         }
         item("gridTitle", span = { GridItemSpan(maxLineSpan) }) {
@@ -407,6 +468,7 @@ private fun SubscribedContent(
             DayCell(
                 day = d.day,
                 status = subscribed.status(d.day),
+                hasNote = d.day in noteDays,
                 onClick = { selectedDay = d.day },
             )
         }
@@ -437,6 +499,8 @@ private fun SubscribedContent(
                 DayActions(
                     day = selDay,
                     via = subscribed.completed[selDay.day],
+                    hasNote = selDay.day in noteDays,
+                    onNote = { selectedDay = null; onNote(selDay.day) },
                     onOpenReader = { b, c -> selectedDay = null; onOpenReader(b, c) },
                     onListen = { selectedDay = null; onListen(selDay.chapters) },
                     onToggle = { onToggle(selDay.day) },
@@ -473,6 +537,8 @@ private fun InfoCard(text: String) {
 private fun TodayCard(
     day: PlanDay,
     via: String?,
+    hasNote: Boolean,
+    onNote: () -> Unit,
     onOpenReader: (book: Int, chapter: Int) -> Unit,
     onListen: () -> Unit,
     onToggle: () -> Unit,
@@ -480,7 +546,7 @@ private fun TodayCard(
     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Today - Day ${day.day}", style = MaterialTheme.typography.titleMedium)
-            DayActions(day, via, onOpenReader, onListen, onToggle, showChips = true)
+            DayActions(day, via, hasNote, onNote, onOpenReader, onListen, onToggle, showChips = true)
         }
     }
 }
@@ -490,6 +556,8 @@ private fun TodayCard(
 private fun DayActions(
     day: PlanDay,
     via: String?,
+    hasNote: Boolean,
+    onNote: () -> Unit,
     onOpenReader: (book: Int, chapter: Int) -> Unit,
     onListen: () -> Unit,
     onToggle: () -> Unit,
@@ -527,12 +595,17 @@ private fun DayActions(
                 PlanCompletion.VIA_LISTEN -> OutlinedButton(onClick = {}, enabled = false) { Text("Done - listened") }
                 else -> OutlinedButton(onClick = {}, enabled = false) { Text("Done - read") }
             }
+            TextButton(onClick = onNote) {
+                Icon(Icons.Outlined.EditNote, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                Text(if (hasNote) "Open note" else "Add a note")
+            }
         }
     }
 }
 
 @Composable
-private fun DayCell(day: Int, status: DayStatus, onClick: () -> Unit) {
+private fun DayCell(day: Int, status: DayStatus, hasNote: Boolean, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val container: Color
     val content: Color
@@ -560,13 +633,19 @@ private fun DayCell(day: Int, status: DayStatus, onClick: () -> Unit) {
         border = border,
         modifier = Modifier
             .aspectRatio(1f)
-            .semantics { contentDescription = "Day $day, $statusText" },
+            .semantics { contentDescription = "Day $day, $statusText" + if (hasNote) ", has a note" else "" },
     ) {
         Box(contentAlignment = Alignment.Center) {
             when (status) {
                 DayStatus.DONE -> Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(20.dp))
                 DayStatus.MOVED -> Icon(Icons.Outlined.Remove, contentDescription = null, modifier = Modifier.size(18.dp))
                 else -> Text("$day", style = MaterialTheme.typography.labelLarge)
+            }
+            if (hasNote) {
+                Box(
+                    Modifier.align(Alignment.TopEnd).padding(5.dp).size(6.dp)
+                        .background(scheme.tertiary, androidx.compose.foundation.shape.CircleShape),
+                )
             }
         }
     }

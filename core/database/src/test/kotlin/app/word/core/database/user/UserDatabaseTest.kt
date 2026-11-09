@@ -140,4 +140,98 @@ class UserDatabaseTest {
         assertNotNull(dao.plansSubscribed().singleOrNull())
         assertEquals("read", dao.planProgress().single().via)
     }
+
+    // ----- daily notes, plan-day notes and partners (schema v4) ------------------------------------------------------
+
+    private fun dated(id: String, kind: String, day: String, planId: String? = null, planDay: Int? = null, created: Long = 1, deleted: Boolean = false) =
+        NoteEntity(id, kind, "t", "b", null, null, created = created, updated = created, deleted = deleted, day = day, planId = planId, planDay = planDay)
+
+    @Test fun dayNoteIsFoundByDateAndIgnoresOtherKinds() = runBlocking {
+        val dao = db.noteDao()
+        dao.save(dated("d1", "day", "2026-11-09"), emptyList())
+        dao.save(dated("d2", "day", "2026-11-10"), emptyList())
+        // A plan note on the same date is a different note and never answers for the daily one.
+        dao.save(dated("p1", "plan", "2026-11-09", "bible-in-a-year", 9), emptyList())
+        assertEquals("d1", dao.dayNote("2026-11-09")?.note?.id)
+        assertEquals("d2", dao.dayNote("2026-11-10")?.note?.id)
+        assertNull(dao.dayNote("2026-11-11"))
+        assertEquals("d1", dao.observeDayNote("2026-11-09").first()?.note?.id)
+    }
+
+    @Test fun aDeletedDayNoteIsGone() = runBlocking {
+        val dao = db.noteDao()
+        dao.save(dated("d1", "day", "2026-11-09"), emptyList())
+        dao.setDeleted("d1", true)
+        assertNull(dao.dayNote("2026-11-09"))
+    }
+
+    @Test fun planDayNoteIsFoundByPlanAndDay() = runBlocking {
+        val dao = db.noteDao()
+        dao.save(dated("p5", "plan", "2026-11-09", "bible-in-a-year", 5), emptyList())
+        dao.save(dated("p6", "plan", "2026-11-10", "bible-in-a-year", 6), emptyList())
+        dao.save(dated("q5", "plan", "2026-11-09", "gospels-30", 5), emptyList())
+        assertEquals("p5", dao.planDayNote("bible-in-a-year", 5)?.note?.id)
+        assertEquals("q5", dao.planDayNote("gospels-30", 5)?.note?.id)
+        assertNull(dao.planDayNote("bible-in-a-year", 7))
+        assertEquals(setOf(5, 6), dao.observePlanNoteDays("bible-in-a-year").first().toSet())
+        assertEquals(setOf(5), dao.observePlanNoteDays("gospels-30").first().toSet())
+    }
+
+    @Test fun datedNotesKeepTheirFieldsThroughSave() = runBlocking {
+        val dao = db.noteDao()
+        dao.save(dated("p5", "plan", "2026-11-09", "bible-in-a-year", 5), listOf("plan"))
+        val back = dao.get("p5")!!
+        assertEquals("2026-11-09", back.note.day)
+        assertEquals("bible-in-a-year", back.note.planId)
+        assertEquals(5, back.note.planDay)
+        assertEquals(listOf("plan"), back.tagNames)
+    }
+
+    @Test fun datedNotesNeverAppearAsPassageNotes() = runBlocking {
+        val dao = db.noteDao()
+        dao.save(dated("d1", "day", "2026-11-09"), emptyList())
+        assertTrue(dao.covering(43003016).isEmpty())
+        assertTrue(dao.observeAnchors().first().isEmpty())
+    }
+
+    @Test fun aRunOfChaptersIsCoveredByEveryChapterAndVerseInside() = runBlocking {
+        val dao = db.noteDao()
+        // Genesis 1-9: from the start of chapter 1 to the end of chapter 9.
+        dao.save(note("g", kind = "chapter", s = 1001000, e = 1009999), emptyList())
+        for (verse in listOf(1001000, 1001001, 1005003, 1009000, 1009029)) {
+            assertEquals("verse id $verse", listOf("g"), dao.covering(verse).map { it.note.id })
+        }
+        assertTrue(dao.covering(1010001).isEmpty())
+        assertTrue(dao.covering(2001001).isEmpty())
+    }
+
+    @Test fun anOlderCheckInNeverOverwritesANewerOne() = runBlocking {
+        val dao = db.partnerDao()
+        fun p(completed: String, asOf: Long) = PartnerEntity("anna", "a", "Anna", "Plan", "2026-11-01", 365, completed, asOf, updated = 99)
+        assertTrue(dao.putIfNewer(p("1-3", 20)))
+        assertFalse("older one arriving late", dao.putIfNewer(p("1", 10)))
+        assertEquals("1-3", dao.get("anna", "a")?.completed)
+        assertTrue("newer one", dao.putIfNewer(p("1-9", 30)))
+        assertTrue("the very same check-in again is harmless", dao.putIfNewer(p("1-9", 30)))
+        assertEquals("1-9", dao.get("anna", "a")?.completed)
+    }
+
+    @Test fun partnerCheckInReplacesTheOldOneForTheSamePlan() = runBlocking {
+        val dao = db.partnerDao()
+        fun p(plan: String, completed: String, asOf: Long) =
+            PartnerEntity("anna", plan, "Anna", "Plan $plan", "2026-11-01", 365, completed, asOf, updated = asOf)
+        dao.put(p("a", "1-3", 10))
+        dao.put(p("b", "1", 11))
+        dao.put(p("a", "1-8", 20))
+        val all = dao.all()
+        assertEquals(2, all.size)
+        assertEquals("1-8", dao.get("anna", "a")?.completed)
+        assertEquals("1", dao.get("anna", "b")?.completed)
+        assertEquals(2, dao.observeAll().first().size)
+        dao.delete("anna", "a")
+        assertNull(dao.get("anna", "a"))
+        assertNotNull(dao.get("anna", "b"))
+        dao.clear()
+        assertTrue(dao.all().isEmpty())
+    }
 }

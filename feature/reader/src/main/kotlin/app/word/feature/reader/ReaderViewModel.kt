@@ -4,6 +4,8 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.word.core.data.BibleRepository
+import app.word.core.data.NotePassageIndex
+import app.word.core.data.PassageIndex
 import app.word.core.data.CrossRefPreview
 import app.word.core.data.HabitRepository
 import app.word.core.data.ReaderPosition
@@ -99,11 +101,16 @@ class ReaderViewModel @Inject constructor(
     private val settingsRepo: ReaderSettingsRepository,
     private val users: UserRepository,
     private val habit: HabitRepository,
+    notePassages: NotePassageIndex,
     private val handle: SavedStateHandle,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ReaderUiState())
     val state: StateFlow<ReaderUiState> = _state.asStateFlow()
+
+    /** Which notes reach which chapters (attached to them or mentioning them), for the notes-in-this-book sheet. */
+    val passage: StateFlow<PassageIndex> =
+        notePassages.index.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PassageIndex.EMPTY)
 
     val settings: StateFlow<ReaderSettings> =
         settingsRepo.settings.stateIn(viewModelScope, SharingStarted.Eagerly, ReaderSettings())

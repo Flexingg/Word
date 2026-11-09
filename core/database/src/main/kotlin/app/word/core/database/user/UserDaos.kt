@@ -84,6 +84,28 @@ abstract class NoteDao {
     @Transaction @Query("SELECT * FROM notes ORDER BY created, id")
     abstract suspend fun allIncludingDeleted(): List<NoteWithTags>
 
+    /** The general note of one calendar date ([day] is ISO yyyy-MM-dd), if any. */
+    @Transaction
+    @Query("SELECT * FROM notes WHERE deleted = 0 AND kind = 'day' AND day = :day ORDER BY created LIMIT 1")
+    abstract suspend fun dayNote(day: String): NoteWithTags?
+
+    @Transaction
+    @Query("SELECT * FROM notes WHERE deleted = 0 AND kind = 'day' AND day = :day ORDER BY created LIMIT 1")
+    abstract fun observeDayNote(day: String): Flow<NoteWithTags?>
+
+    /** The note of one day of a reading plan, if any. */
+    @Transaction
+    @Query("SELECT * FROM notes WHERE deleted = 0 AND kind = 'plan' AND plan_id = :planId AND plan_day = :planDay ORDER BY created LIMIT 1")
+    abstract suspend fun planDayNote(planId: String, planDay: Int): NoteWithTags?
+
+    @Transaction
+    @Query("SELECT * FROM notes WHERE deleted = 0 AND kind = 'plan' AND plan_id = :planId AND plan_day = :planDay ORDER BY created LIMIT 1")
+    abstract fun observePlanDayNote(planId: String, planDay: Int): Flow<NoteWithTags?>
+
+    /** Plan days that have a note, to mark them in the day grid. */
+    @Query("SELECT plan_day FROM notes WHERE deleted = 0 AND kind = 'plan' AND plan_id = :planId AND plan_day IS NOT NULL")
+    abstract fun observePlanNoteDays(planId: String): Flow<List<Int>>
+
     @Query("SELECT id, kind, anchor_start, anchor_end FROM notes WHERE deleted = 0 AND anchor_start IS NOT NULL")
     abstract fun observeAnchors(): Flow<List<AnchorRow>>
 
@@ -254,4 +276,71 @@ abstract class PlanDao {
     open suspend fun deleteCustomPlan(id: String) {
         unsubscribe(id); deleteCustom(id)
     }
+}
+
+@Dao
+abstract class VerseFlagDao {
+    @Query("SELECT * FROM verse_flags ORDER BY created DESC, id DESC")
+    abstract fun observeAll(): Flow<List<VerseFlagEntity>>
+
+    @Query("SELECT * FROM verse_flags ORDER BY created, id")
+    abstract suspend fun all(): List<VerseFlagEntity>
+
+    /** Flagging a verse again moves it back to the top of the queue. */
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    abstract suspend fun put(f: VerseFlagEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    abstract suspend fun insertAll(l: List<VerseFlagEntity>)
+
+    @Query("SELECT * FROM verse_flags WHERE verse_id = :verse")
+    abstract suspend fun get(verse: Int): VerseFlagEntity?
+
+    @Query("DELETE FROM verse_flags WHERE verse_id = :verse")
+    abstract suspend fun delete(verse: Int)
+
+    @Query("DELETE FROM verse_flags")
+    abstract suspend fun clear()
+
+    /** Flags [verse], or removes the flag if it is already there. Returns true when it was flagged. */
+    @Transaction
+    open suspend fun toggle(verse: Int, positionMs: Long?, now: Long): Boolean =
+        if (get(verse) != null) { delete(verse); false } else { put(VerseFlagEntity(verseId = verse, positionMs = positionMs, created = now)); true }
+}
+
+@Dao
+abstract class PartnerDao {
+    @Query("SELECT * FROM plan_partners ORDER BY name COLLATE NOCASE, plan_name")
+    abstract fun observeAll(): Flow<List<PartnerEntity>>
+
+    @Query("SELECT * FROM plan_partners ORDER BY partner_id, plan_id")
+    abstract suspend fun all(): List<PartnerEntity>
+
+    @Query("SELECT * FROM plan_partners WHERE partner_id = :partnerId AND plan_id = :planId")
+    abstract suspend fun get(partnerId: String, planId: String): PartnerEntity?
+
+    /** A newer check-in replaces the previous one from the same partner for the same plan. */
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    abstract suspend fun put(p: PartnerEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    abstract suspend fun putAll(l: List<PartnerEntity>)
+
+    /**
+     * Stores [p] unless a newer check-in from the same partner for the same plan is already here (messages can arrive
+     * out of order). Returns true when it was stored.
+     */
+    @Transaction
+    open suspend fun putIfNewer(p: PartnerEntity): Boolean {
+        val existing = get(p.partnerId, p.planId)
+        if (existing != null && existing.asOf > p.asOf) return false
+        put(p)
+        return true
+    }
+
+    @Query("DELETE FROM plan_partners WHERE partner_id = :partnerId AND plan_id = :planId")
+    abstract suspend fun delete(partnerId: String, planId: String)
+
+    @Query("DELETE FROM plan_partners")
+    abstract suspend fun clear()
 }

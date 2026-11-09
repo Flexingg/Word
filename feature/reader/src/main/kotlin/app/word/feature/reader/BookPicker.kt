@@ -38,6 +38,11 @@ import app.word.core.designsystem.fluid.ModalBottomSheet
 import app.word.core.designsystem.fluid.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import app.word.core.data.PassageIndex
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -63,6 +68,8 @@ fun BookPickerSheet(
     currentChapter: Int,
     onPick: (book: Int, chapter: Int) -> Unit,
     onDismiss: () -> Unit,
+    /** Notes by chapter; chapters and books that have notes get a dot. */
+    passage: PassageIndex = PassageIndex.EMPTY,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var testament by rememberSaveable { mutableIntStateOf(if (currentBook > 39) 1 else 0) }
@@ -89,12 +96,13 @@ fun BookPickerSheet(
                             }
                         }
                         val list = books.filter { (it.testament == Testament.NT) == (testament == 1) }
-                        BookGrid(list, currentBook) { chosenBook = it.id }
+                        BookGrid(list, currentBook, passage) { chosenBook = it.id }
                     }
                 } else {
                     ChapterGrid(
                         book = book,
                         currentChapter = if (book.id == currentBook) currentChapter else -1,
+                        notesIn = passage.chaptersWithNotes(book.id),
                         onBack = { chosenBook = null },
                         onPick = { onPick(book.id, it) },
                     )
@@ -105,7 +113,7 @@ fun BookPickerSheet(
 }
 
 @Composable
-private fun BookGrid(books: List<Book>, currentBook: Int, onClick: (Book) -> Unit) {
+private fun BookGrid(books: List<Book>, currentBook: Int, passage: PassageIndex, onClick: (Book) -> Unit) {
     val state = rememberLazyGridState()
     LaunchedEffect(books) {
         val i = books.indexOfFirst { it.id == currentBook }
@@ -136,6 +144,7 @@ private fun BookGrid(books: List<Book>, currentBook: Int, onClick: (Book) -> Uni
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    if (passage.chaptersWithNotes(b.id).isNotEmpty()) NoteDot(selected, Modifier.align(Alignment.TopEnd))
                 }
             }
         }
@@ -143,7 +152,7 @@ private fun BookGrid(books: List<Book>, currentBook: Int, onClick: (Book) -> Uni
 }
 
 @Composable
-private fun ChapterGrid(book: Book, currentChapter: Int, onBack: () -> Unit, onPick: (Int) -> Unit) {
+private fun ChapterGrid(book: Book, currentChapter: Int, notesIn: Set<Int>, onBack: () -> Unit, onPick: (Int) -> Unit) {
     Column {
         Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) {
@@ -169,9 +178,21 @@ private fun ChapterGrid(book: Book, currentChapter: Int, onBack: () -> Unit, onP
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Text(ch.toString(), style = MaterialTheme.typography.titleMedium)
+                        if (ch in notesIn) NoteDot(selected, Modifier.align(Alignment.TopEnd).padding(6.dp))
                     }
                 }
             }
         }
     }
+}
+
+/** A small dot showing that notes reach this book or chapter. */
+@Composable
+private fun NoteDot(onPrimary: Boolean, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .size(7.dp)
+            .background(if (onPrimary) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.tertiary, CircleShape)
+            .semantics { contentDescription = "Has notes" },
+    )
 }

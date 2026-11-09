@@ -87,6 +87,7 @@ class BackupService @Inject constructor(
             NoteDto(
                 it.note.id, it.note.kind, it.note.title, it.note.bodyMd, it.note.anchorStart, it.note.anchorEnd,
                 it.tagNames, it.note.created, it.note.updated,
+                day = it.note.day, planId = it.note.planId, planDay = it.note.planDay,
             )
         }
         val settings = stores.mapValues { (_, store) ->
@@ -106,6 +107,8 @@ class BackupService @Inject constructor(
                 customPlans = db.planDao().customPlans().map { it.toDto() },
                 planOverrides = db.planDao().overrides().map { it.toDto() },
                 milestones = db.habitDao().milestones().map { it.toDto() },
+                verseFlags = db.verseFlagDao().all().map { it.toDto() },
+                partners = db.partnerDao().all().map { it.toDto() },
                 settings = settings,
             ),
         )
@@ -162,6 +165,8 @@ class BackupService @Inject constructor(
                 dataDao.clearHighlights(); dataDao.clearBookmarks(); dataDao.clearSessions()
                 dataDao.clearChapterProgress(); dataDao.clearPlansSubscribed(); dataDao.clearPlanProgress()
                 db.planDao().clearCustoms(); db.planDao().clearOverrides(); db.habitDao().clearMilestones()
+                db.verseFlagDao().clear()
+                db.partnerDao().clear()
             }
             for (n in d.notes) {
                 val old = existing[n.id]?.note
@@ -193,6 +198,8 @@ class BackupService @Inject constructor(
             db.planDao().putCustoms(d.customPlans.map { it.toEntity() })
             db.planDao().putOverrides(d.planOverrides.map { it.toEntity() })
             db.habitDao().upsertMilestones(d.milestones.map { it.toEntity() })
+            db.verseFlagDao().insertAll(d.verseFlags.map { it.toEntity() })
+            db.partnerDao().putAll(d.partners.map { it.toEntity() })
         }
         for ((name, values) in d.settings) {
             val store = stores[name] ?: continue

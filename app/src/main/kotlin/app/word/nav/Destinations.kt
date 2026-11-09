@@ -39,6 +39,15 @@ import kotlinx.serialization.Serializable
 /** A specific passage; [verse] is optional. Deep link: `word://reader/{book}/{chapter}?verse=`. */
 @Serializable data class Reader(val book: Int, val chapter: Int, val verse: Int? = null)
 
+/** The study queue: verses flagged while listening; `word://flagged`. */
+@Serializable data object FlagQueue
+
+/**
+ * An invite or check-in from a reading partner, as a `word://join?code=...` link or a pasted code. [code] is the
+ * `WORD1.` code itself (see PlanShare).
+ */
+@Serializable data class ShareImport(val code: String)
+
 /** Full-screen lexicon entry, e.g. `word://lexicon/G26`. */
 @Serializable data class Lexicon(val strongs: String)
 
@@ -47,13 +56,19 @@ import kotlinx.serialization.Serializable
 
 /**
  * The note editor. Open an existing note with [noteId]; start a new one with [kind] (verse, chapter, free) and,
- * for anchored notes, [anchorStart]/[anchorEnd] (VerseId values; chapter notes use verse 0).
+ * for anchored notes, [anchorStart]/[anchorEnd] (VerseId values; chapter notes use verse 0, a run of chapters ends at
+ * [app.word.core.model.VerseId.END_OF_CHAPTER]). A daily note is `kind = "day"` with its [day] (ISO date); a plan-day
+ * note is `kind = "plan"` with [planId], [planDay] and [day]. [title] pre-fills the title of a new note.
  */
 @Serializable data class NoteEditor(
     val noteId: String? = null,
     val kind: String? = null,
     val anchorStart: Int? = null,
     val anchorEnd: Int? = null,
+    val title: String? = null,
+    val day: String? = null,
+    val planId: String? = null,
+    val planDay: Int? = null,
 )
 
 const val DEEP_LINK_BASE = "word://"

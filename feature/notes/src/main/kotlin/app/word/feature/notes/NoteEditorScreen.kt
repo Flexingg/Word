@@ -181,6 +181,8 @@ fun NoteEditorScreen(
                                 NoteKind.VERSE -> "Verse note"
                                 NoteKind.CHAPTER -> "Chapter note"
                                 NoteKind.FREE -> "Note"
+                                NoteKind.DAY -> "Daily note"
+                                NoteKind.PLAN -> "Plan note"
                             },
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -256,6 +258,7 @@ private fun EditorBody(
     val pageGlass = rememberHazeState()
     var body by remember(state.loaded) { mutableStateOf(TextFieldValue(state.body, TextRange(state.body.length))) }
     var showLink by remember { mutableStateOf(false) }
+    var showPassage by remember { mutableStateOf(false) }
     var bodyFocused by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(state.isNew, state.loaded) {
@@ -380,7 +383,11 @@ private fun EditorBody(
                 .padding(horizontal = 24.dp)
                 .padding(bottom = TOOLBAR_CLEARANCE + if (showTranscriptDrawer) 180.dp else 0.dp),
         ) {
-            NoteHeader(state, suggestions, viewModel, onOpenReader, onTitleDone = { runCatching { focus.requestFocus() } })
+            NoteHeader(
+                state, suggestions, viewModel, onOpenReader,
+                onTitleDone = { runCatching { focus.requestFocus() } },
+                onEditPassage = { showPassage = true },
+            )
 
             AnimatedContent(
                 state.preview,
@@ -527,6 +534,16 @@ private fun EditorBody(
         )
     }
 
+    if (showPassage) {
+        PassageDialog(
+            viewModel,
+            hasPassage = state.anchorStart != null,
+            onDismiss = { showPassage = false },
+            onAttach = { c -> showPassage = false; viewModel.attach(c) },
+            onDetach = { showPassage = false; viewModel.detach() },
+        )
+    }
+
     if (showLink) {
         VerseLinkDialog(
             viewModel,
@@ -548,19 +565,38 @@ private fun NoteHeader(
     viewModel: NoteEditorViewModel,
     onOpenReader: (Int, Int, Int?) -> Unit,
     onTitleDone: () -> Unit,
+    onEditPassage: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        DatedChips(state)
         if (state.refLabel != null) {
-            AssistChip(
-                onClick = {
-                    val s = state.anchorStart ?: return@AssistChip
-                    onOpenReader(s / 1_000_000, s / 1_000 % 1_000, (s % 1_000).takeIf { it > 0 })
-                },
-                label = { Text(state.refLabel, style = MaterialTheme.typography.labelMedium) },
-                leadingIcon = { Icon(Icons.Outlined.MenuBook, null, Modifier.size(16.dp)) },
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                AssistChip(
+                    onClick = {
+                        val s = state.anchorStart ?: return@AssistChip
+                        onOpenReader(s / 1_000_000, s / 1_000 % 1_000, (s % 1_000).takeIf { it > 0 })
+                    },
+                    label = {
+                        Text(
+                            if (state.chapterCount > 1) "${state.refLabel} · ${state.chapterCount} chapters" else state.refLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    },
+                    leadingIcon = { Icon(Icons.Outlined.MenuBook, null, Modifier.size(16.dp)) },
+                )
+                IconButton(onClick = onEditPassage, modifier = Modifier.size(32.dp)) {
+                    Icon(Icons.Outlined.Edit, contentDescription = "Change passage", modifier = Modifier.size(16.dp))
+                }
+            }
             if (state.quote.isNotBlank()) QuoteBlock(state.quote)
+        } else if (!state.kind.isDated) {
+            // Any note can be attached to a passage, or a run of chapters, so it turns up while reading them.
+            SuggestionChip(
+                onClick = onEditPassage,
+                label = { Text("Attach to a passage", style = MaterialTheme.typography.labelMedium) },
+                icon = { Icon(Icons.Outlined.Link, null, Modifier.size(16.dp)) },
+            )
         }
         BasicTextField(
             value = state.title,
@@ -582,6 +618,20 @@ private fun NoteHeader(
         )
         TagLine(state.tags, suggestions, viewModel)
     }
+}
+
+/** The date (and plan day) a daily or plan-day note belongs to. */
+@Composable
+private fun DatedChips(state: EditorUiState) {
+    if (!state.kind.isDated) return
+    val date = state.day?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
+    val dateText = date?.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, MMMM d, yyyy"))
+    val text = when {
+        state.kind == NoteKind.PLAN && state.planDay != null && dateText != null -> "Plan day ${state.planDay} · $dateText"
+        state.kind == NoteKind.PLAN && state.planDay != null -> "Plan day ${state.planDay}"
+        else -> dateText
+    } ?: return
+    Text(text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
 }
 
 /** The anchored verse text, two lines until tapped. */
@@ -793,7 +843,10 @@ private fun VerseLinkDialog(
                 )
                 val c = candidate
                 if (c != null) {
-                    Text(c.label, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                    Text(
+                        if (c.chapters > 1) "${c.label} · ${c.chapters} chapters" else c.label,
+                        style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
+                    )
                     if (c.text.isNotBlank()) {
                         Text(c.text, style = MaterialTheme.typography.bodyMedium, maxLines = 5, overflow = TextOverflow.Ellipsis)
                     }
@@ -809,5 +862,64 @@ private fun VerseLinkDialog(
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+/**
+ * Attach the note to a passage: a verse, a run of verses (also across chapters, John 3:16-4:2) or a run of whole
+ * chapters (Genesis 1-9). The note then appears while reading any chapter it covers.
+ */
+@Composable
+private fun PassageDialog(
+    viewModel: NoteEditorViewModel,
+    hasPassage: Boolean,
+    onDismiss: () -> Unit,
+    onAttach: (RefCandidate) -> Unit,
+    onDetach: () -> Unit,
+) {
+    var input by remember { mutableStateOf("") }
+    val candidate by produceState<RefCandidate?>(null, input) {
+        delay(150)
+        value = viewModel.resolve(input)
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (hasPassage) "Change passage" else "Attach to a passage") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = { input = it },
+                    label = { Text("Passage") },
+                    placeholder = { Text("Genesis 1-9 or John 3:16-4:2") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                val c = candidate
+                if (c != null) {
+                    Text(c.label, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                    Text(
+                        if (c.chapters > 1) "Shows up in all ${c.chapters} chapters while you read." else "Shows up while you read it.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else if (input.isNotBlank()) {
+                    Text("Not a passage yet", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    Text(
+                        "Try a whole run of chapters, like Genesis 1-9, to link them all at once.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { candidate?.let(onAttach) }, enabled = candidate != null) { Text("Attach") } },
+        dismissButton = {
+            Row {
+                if (hasPassage) TextButton(onClick = onDetach) { Text("Remove passage") }
+                TextButton(onClick = onDismiss) { Text("Cancel") }
+            }
+        },
     )
 }

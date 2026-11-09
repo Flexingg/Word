@@ -34,6 +34,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Bookmark
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.FormatColorReset
+import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Search
@@ -269,7 +270,10 @@ private fun NoteCard(
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val start = note.anchorStart
-                if (note.kind != NoteKind.FREE && start != null) {
+                if (note.kind.isDated) {
+                    // Daily and plan-day notes are filed by date, not by passage.
+                    DatedLabel(note)
+                } else if (note.kind != NoteKind.FREE && start != null) {
                     val id = VerseId(start)
                     AssistChip(
                         onClick = { onOpenReader(id.book, id.chapter, id.verse.takeIf { it > 0 }) },
@@ -395,6 +399,22 @@ private fun HighlightRow(h: Highlight, viewModel: NotesViewModel, onOpenReader: 
         }
         IconButton(onClick = { viewModel.clearHighlight(h) }) {
             Icon(Icons.Outlined.FormatColorReset, contentDescription = "Clear highlight")
+        }
+    }
+}
+
+/** "Monday, Nov 9" for a daily note, "Plan day 5 · Nov 9" for a plan-day note. */
+@Composable
+private fun DatedLabel(note: Note) {
+    val date = note.date?.format(java.time.format.DateTimeFormatter.ofPattern("EEE, MMM d"))
+    val text = when {
+        note.kind == NoteKind.PLAN && note.planDay != null -> "Plan day ${note.planDay}" + (date?.let { " · $it" } ?: "")
+        else -> date ?: "Daily note"
+    }
+    Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.secondaryContainer) {
+        Row(Modifier.padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Icon(Icons.Outlined.CalendarMonth, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
+            Text(text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
         }
     }
 }

@@ -7,6 +7,8 @@ import app.word.core.database.user.NoteDao
 import app.word.core.database.user.NoteEntity
 import app.word.core.database.user.NoteWithTags
 import app.word.core.database.user.TagCount
+import app.word.core.database.user.VerseFlagDao
+import app.word.core.database.user.VerseFlagEntity
 import app.word.core.database.user.UserDatabase
 import app.word.core.markdown.ExportBookmark
 import app.word.core.markdown.ExportHighlight
@@ -38,12 +40,26 @@ data class Note(
     val tags: List<String>,
     val created: Long,
     val updated: Long,
+    /** ISO date of a daily or plan-day note. */
+    val day: String? = null,
+    /** The plan and 1-based plan day of a plan-day note. */
+    val planId: String? = null,
+    val planDay: Int? = null,
 ) {
     val isBlank get() = title.isBlank() && body.isBlank() && tags.isEmpty()
+
+    /** The calendar date of a daily or plan-day note. */
+    val date: java.time.LocalDate? get() = day?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
 }
 
 data class Highlight(val id: Long, val start: Int, val end: Int, val color: HighlightColor)
 data class Bookmark(val id: Long, val verseId: Int, val label: String, val created: Long)
+
+/**
+ * A verse flagged while listening, waiting in the study queue. [verse] has verse 0 for a chapter without verse
+ * timings; [positionMs] is where in the chapter's audio it was flagged.
+ */
+data class VerseFlag(val verse: VerseId, val positionMs: Long?, val created: Long)
 
 /** Mark category for unified search results. */
 enum class MarkKind { HIGHLIGHT, BOOKMARK }
@@ -82,6 +98,7 @@ class UserRepository @Inject constructor(
     private val highlightDao: HighlightDao,
     private val bookmarkDao: BookmarkDao,
     private val noteDao: NoteDao,
+    private val flagDao: VerseFlagDao,
     private val bible: BibleRepository,
 ) {
     /** Writes that must outlive a screen (autosave on back) run here. */
@@ -122,6 +139,24 @@ class UserRepository @Inject constructor(
 
     suspend fun removeBookmark(verse: Int) = bookmarkDao.deleteVerses(listOf(verse))
 
+    // ----- flagged verses (study queue) -----------------------------------------------------------------------
+
+    /** Most recently flagged first. */
+    val flags: Flow<List<VerseFlag>> = flagDao.observeAll().map { rows ->
+        rows.map { VerseFlag(VerseId(it.verseId), it.positionMs, it.created) }
+    }
+
+    /** Flags [verse], or unflags it if it is already in the queue. True when flagged. */
+    suspend fun toggleFlag(verse: VerseId, positionMs: Long?): Boolean =
+        flagDao.toggle(verse.value, positionMs, System.currentTimeMillis())
+
+    suspend fun removeFlag(verse: VerseId) = flagDao.delete(verse.value)
+
+    /** Puts a removed flag back as it was (Undo). */
+    suspend fun restoreFlag(flag: VerseFlag) {
+        flagDao.put(VerseFlagEntity(verseId = flag.verse.value, positionMs = flag.positionMs, created = flag.created))
+    }
+
     // ----- notes ---------------------------------------------------------------------------------------------
 
     fun newNoteId(): String = UUID.randomUUID().toString()
@@ -141,6 +176,22 @@ class UserRepository @Inject constructor(
     /** Verse notes covering [verse]. */
     suspend fun notesCovering(verse: VerseId): List<Note> = noteDao.covering(verse.value).map { it.toNote() }
 
+    // ----- daily notes -----------------------------------------------------------------------------------------
+
+    /** The general note for [date], if one was written. */
+    suspend fun dayNote(date: java.time.LocalDate): Note? = noteDao.dayNote(date.toString())?.toNote()
+
+    fun observeDayNote(date: java.time.LocalDate): Flow<Note?> = noteDao.observeDayNote(date.toString()).map { it?.toNote() }
+
+    /** The note for [planDay] of the plan [planId], if one was written. */
+    suspend fun planDayNote(planId: String, planDay: Int): Note? = noteDao.planDayNote(planId, planDay)?.toNote()
+
+    fun observePlanDayNote(planId: String, planDay: Int): Flow<Note?> =
+        noteDao.observePlanDayNote(planId, planDay).map { it?.toNote() }
+
+    /** Days of [planId] that have a note. */
+    fun observePlanNoteDays(planId: String): Flow<Set<Int>> = noteDao.observePlanNoteDays(planId).map { it.toSet() }
+
     suspend fun chapterNotes(book: Int, chapter: Int): List<Note> =
         noteDao.covering(chapterAnchor(book, chapter).value).filter { it.note.kind == NoteKind.CHAPTER.id }.map { it.toNote() }
 
@@ -152,6 +203,7 @@ class UserRepository @Inject constructor(
                 id = note.id, kind = note.kind.id, title = note.title, bodyMd = note.body,
                 anchorStart = note.anchorStart, anchorEnd = note.anchorEnd ?: note.anchorStart,
                 created = note.created, updated = now,
+                day = note.day, planId = note.planId, planDay = note.planDay,
             ),
             note.tags.map { it.trim().trimStart('#') }.filter { it.isNotEmpty() }.distinct(),
         )
@@ -189,6 +241,7 @@ class UserRepository @Inject constructor(
         ExportNote(
             it.note.id, NoteKind.fromId(it.note.kind), it.note.title, it.note.bodyMd, it.note.anchorStart,
             it.note.anchorEnd ?: it.note.anchorStart, it.tagNames, it.note.created, it.note.updated,
+            day = it.note.day, planId = it.note.planId, planDay = it.note.planDay,
         )
     }
 
@@ -336,9 +389,10 @@ fun filterMarks(
 internal fun NoteWithTags.toNote() = Note(
     id = note.id, kind = NoteKind.fromId(note.kind), title = note.title, body = note.bodyMd,
     anchorStart = note.anchorStart, anchorEnd = note.anchorEnd, tags = tagNames, created = note.created, updated = note.updated,
+    day = note.day, planId = note.planId, planDay = note.planDay,
 )
 
 internal fun Note.toEntity() = NoteEntity(
     id = id, kind = kind.id, title = title, bodyMd = body, anchorStart = anchorStart, anchorEnd = anchorEnd,
-    created = created, updated = updated,
+    created = created, updated = updated, day = day, planId = planId, planDay = planDay,
 )

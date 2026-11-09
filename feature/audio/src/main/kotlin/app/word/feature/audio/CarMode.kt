@@ -2,7 +2,7 @@ package app.word.feature.audio
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,7 +54,8 @@ import app.word.core.media.PlayerProgress
 /**
  * Car / glance mode for follow-along audio: the spoken verse fills the screen and shrinks to fit, while every
  * control and label is small. Tapping the verse toggles play/pause, so the whole screen is a big touch target
- * and the small buttons are only needed for skipping. Keeps the screen on while shown.
+ * and the small buttons are only needed for skipping. Holding anywhere flags the verse being read for later study
+ * (the safest gesture while driving: no aiming), as does the flag in the control row. Keeps the screen on while shown.
  */
 @Composable
 fun CarModeScreen(
@@ -65,6 +66,7 @@ fun CarModeScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val progress = viewModel.progress.collectAsStateWithLifecycle()
     val verse by viewModel.verse.collectAsStateWithLifecycle()
+    val flaggedNow by viewModel.flaggedNow.collectAsStateWithLifecycle()
 
     val view = LocalView.current
     DisposableEffect(view) {
@@ -88,10 +90,12 @@ fun CarModeScreen(
         modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.surface)
-            .clickable(
+            .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClickLabel = if (state.isPlaying) "Pause" else "Play",
+                onLongClickLabel = if (flaggedNow) "Remove flag" else "Flag this verse",
+                onLongClick = viewModel::toggleFlag,
                 onClick = viewModel::togglePlayPause,
             ),
     ) {
@@ -108,6 +112,14 @@ fun CarModeScreen(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).semantics { contentDescription = "Reading $reference" },
                 )
+                if (state.hasMedia) {
+                    Text(
+                        "Hold to flag",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                        modifier = Modifier.padding(end = 4.dp),
+                    )
+                }
                 IconButton(onClick = onExit) {
                     Icon(Icons.Outlined.Close, contentDescription = "Exit car mode", modifier = Modifier.size(20.dp))
                 }
@@ -148,10 +160,22 @@ fun CarModeScreen(
                     if (state.isPlaying) "Pause" else "Play",
                     viewModel::togglePlayPause,
                 )
+                IconButton(onClick = viewModel::toggleFlag) {
+                    FlagGlyph(
+                        flaggedNow,
+                        tint = if (flaggedNow) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(22.dp).semantics { contentDescription = if (flaggedNow) "Remove flag" else "Flag this verse" },
+                    )
+                }
                 SmallControl(Icons.Outlined.ChevronRight, "Next verse", viewModel::nextVerse)
                 SmallControl(Icons.Outlined.SkipNext, "Next chapter", viewModel::next)
             }
         }
+        FlagToast(
+            viewModel.flagEvents,
+            large = true,
+            modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 56.dp, start = 16.dp, end = 16.dp),
+        )
     }
 }
 

@@ -31,7 +31,7 @@ data class BookmarkEntity(
  * A note. [kind] is a NoteKind id (verse, chapter, free). Chapter notes anchor to verse 0 of the chapter.
  * [deleted] is a soft delete so the exported file can be removed before the row is purged.
  */
-@Entity(tableName = "notes", indices = [Index("updated"), Index("anchor_start")])
+@Entity(tableName = "notes", indices = [Index("updated"), Index("anchor_start"), Index("day"), Index("plan_id", "plan_day")])
 data class NoteEntity(
     @PrimaryKey val id: String,
     val kind: String,
@@ -44,6 +44,11 @@ data class NoteEntity(
     val deleted: Boolean = false,
     @ColumnInfo(name = "export_path") val exportPath: String? = null,
     @ColumnInfo(name = "export_hash") val exportHash: String? = null,
+    /** ISO date (yyyy-MM-dd) of a [day][app.word.core.model.NoteKind.DAY] or plan-day note. */
+    val day: String? = null,
+    /** The plan and 1-based plan day of a plan-day note. */
+    @ColumnInfo(name = "plan_id") val planId: String? = null,
+    @ColumnInfo(name = "plan_day") val planDay: Int? = null,
 )
 
 @Entity(
@@ -138,4 +143,38 @@ data class MilestoneEntity(
     @PrimaryKey val id: String,
     @ColumnInfo(name = "achieved_at") val achievedAt: Long,
     @ColumnInfo(defaultValue = "0") val seen: Boolean = false,
+)
+
+// ----- schema v3 (flagged verses) ------------------------------------------------------------------------------
+
+/**
+ * A verse flagged while listening, queued to study or write about later. [verseId] is a VerseId value; verse 0
+ * means a chapter without verse timings, where [positionMs] says where in the audio it was flagged.
+ */
+@Entity(tableName = "verse_flags", indices = [Index("verse_id", unique = true)])
+data class VerseFlagEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    @ColumnInfo(name = "verse_id") val verseId: Int,
+    @ColumnInfo(name = "position_ms") val positionMs: Long? = null,
+    val created: Long,
+)
+
+// ----- schema v4 (daily notes and reading partners) ------------------------------------------------------------
+
+/**
+ * A reading partner's latest progress on one plan, received as a shared check-in. [partnerId] is the sender's own
+ * id, so a newer check-in from the same person replaces the old one. [completed] lists their finished days as
+ * ranges ("1-10,12"); [asOf] is when they sent it, [updated] when it arrived here.
+ */
+@Entity(tableName = "plan_partners", primaryKeys = ["partner_id", "plan_id"])
+data class PartnerEntity(
+    @ColumnInfo(name = "partner_id") val partnerId: String,
+    @ColumnInfo(name = "plan_id") val planId: String,
+    val name: String,
+    @ColumnInfo(name = "plan_name") val planName: String,
+    @ColumnInfo(name = "start_date") val startDate: String,
+    @ColumnInfo(name = "total_days") val totalDays: Int,
+    val completed: String,
+    @ColumnInfo(name = "as_of") val asOf: Long,
+    val updated: Long,
 )

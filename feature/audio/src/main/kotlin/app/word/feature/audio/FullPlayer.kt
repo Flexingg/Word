@@ -28,6 +28,7 @@ import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -44,8 +45,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
-import androidx.compose.material.icons.automirrored.outlined.Redo
-import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Bedtime
@@ -54,6 +53,7 @@ import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DirectionsCar
+import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.ui.text.style.TextOverflow
@@ -62,6 +62,8 @@ import androidx.compose.material.icons.outlined.SkipPrevious
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import app.word.core.designsystem.fluid.FilledTonalButton
 import androidx.compose.material3.ButtonGroup
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ButtonGroupMenuState
@@ -110,6 +112,7 @@ fun FullPlayer(
     onCollapse: () -> Unit,
     onReadAlong: (book: Int, chapter: Int) -> Unit,
     onCarMode: () -> Unit,
+    onOpenQueue: () -> Unit,
     sharedScope: SharedTransitionScope,
     visibilityScope: AnimatedVisibilityScope,
     modifier: Modifier = Modifier,
@@ -121,6 +124,8 @@ fun FullPlayer(
     val verse by viewModel.verse.collectAsStateWithLifecycle()
     val loop by viewModel.loop.collectAsStateWithLifecycle()
     val followAlong by viewModel.followAlong.collectAsStateWithLifecycle()
+    val flagCount by viewModel.flagCount.collectAsStateWithLifecycle()
+    val flaggedNow by viewModel.flaggedNow.collectAsStateWithLifecycle()
     var showSpeed by remember { mutableStateOf(false) }
     var showSleep by remember { mutableStateOf(false) }
 
@@ -270,18 +275,26 @@ fun FullPlayer(
                     onNext = viewModel::next,
                 )
 
-                if (verse != null) {
-                    Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = viewModel::previousVerse) {
+                // Verse steps either side of the flag: one tap puts the verse being read into the study queue.
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (verse != null) {
+                        TextButton(onClick = viewModel::previousVerse, modifier = Modifier.semantics { contentDescription = "Previous verse" }) {
                             Icon(Icons.Outlined.ChevronLeft, contentDescription = null)
-                            Text("Previous verse")
+                            Text("Verse")
                         }
-                        TextButton(onClick = viewModel::nextVerse) {
-                            Text("Next verse")
+                    } else Spacer(Modifier.size(1.dp))
+                    FlagButton(flagged = flaggedNow, verseShown = verse != null, onClick = viewModel::toggleFlag)
+                    if (verse != null) {
+                        TextButton(onClick = viewModel::nextVerse, modifier = Modifier.semantics { contentDescription = "Next verse" }) {
+                            Text("Verse")
                             Icon(Icons.Outlined.ChevronRight, contentDescription = null)
                         }
-                    }
+                    } else Spacer(Modifier.size(1.dp))
                 }
 
                 Spacer(Modifier.height(16.dp))
@@ -302,6 +315,13 @@ fun FullPlayer(
                         label = { Text("Follow along") },
                         leadingIcon = { Icon(Icons.Outlined.MyLocation, contentDescription = null, modifier = Modifier.size(18.dp)) },
                     )
+                    if (flagCount > 0) {
+                        AssistChip(
+                            onClick = onOpenQueue,
+                            label = { Text("Study queue \u00B7 $flagCount") },
+                            leadingIcon = { Icon(Icons.Outlined.Flag, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                        )
+                    }
                     state.chapter?.let { ref ->
                         AssistChip(
                             onClick = { onReadAlong(ref.book, ref.chapter) },
@@ -311,6 +331,9 @@ fun FullPlayer(
                     }
                 }
                 Spacer(Modifier.weight(0.6f))
+            }
+            Box(Modifier.fillMaxSize().statusBarsPadding(), contentAlignment = Alignment.TopCenter) {
+                FlagToast(viewModel.flagEvents, large = false, modifier = Modifier.padding(top = 60.dp, start = 24.dp, end = 24.dp))
             }
         }
     }
@@ -397,7 +420,7 @@ private fun Transport(
         customItem(
             buttonGroupContent = {
                 FilledTonalIconButton(onClick = onBack, interactionSource = sources[1], modifier = Modifier.height(56.dp).animateWidth(sources[1])) {
-                    SkipIcon(Icons.AutoMirrored.Outlined.Undo, "Back 15 seconds")
+                    SkipIcon(forward = false, "Back 15 seconds")
                 }
             },
             menuContent = { state -> OverflowAction("Back 15 seconds", state, onBack) },
@@ -426,7 +449,7 @@ private fun Transport(
         customItem(
             buttonGroupContent = {
                 FilledTonalIconButton(onClick = onForward, interactionSource = sources[3], modifier = Modifier.height(56.dp).animateWidth(sources[3])) {
-                    SkipIcon(Icons.AutoMirrored.Outlined.Redo, "Forward 15 seconds")
+                    SkipIcon(forward = true, "Forward 15 seconds")
                 }
             },
             menuContent = { state -> OverflowAction("Forward 15 seconds", state, onForward) },
@@ -442,18 +465,38 @@ private fun Transport(
     }
 }
 
+/**
+ * Flags the verse being read for later study. Tonal and labelled so it is easy to find and hit while listening;
+ * it fills in (with a little pop) once the verse is in the queue, and tapping again takes it out.
+ */
+@Composable
+internal fun FlagButton(flagged: Boolean, verseShown: Boolean, onClick: () -> Unit) {
+    val what = if (verseShown) "verse" else "chapter"
+    FilledTonalButton(
+        onClick = onClick,
+        colors = if (flagged) ButtonDefaults.filledTonalButtonColors(
+            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+        ) else ButtonDefaults.filledTonalButtonColors(),
+        modifier = Modifier.semantics {
+            contentDescription = if (flagged) "Remove this $what from the study queue" else "Flag this $what to study later"
+        },
+    ) {
+        FlagGlyph(flagged, Modifier.size(18.dp))
+        Spacer(Modifier.size(8.dp))
+        Text(if (flagged) "Flagged" else "Flag $what")
+    }
+}
+
 @Composable
 private fun OverflowAction(label: String, state: ButtonGroupMenuState, onClick: () -> Unit) {
     DropdownMenuItem(text = { Text(label) }, onClick = { onClick(); state.dismiss() })
 }
 
-/** Undo/redo arrow with a small "15" so the ±15 s skip is legible. */
+/** The ±15 s skip glyph (see [SkipGlyph]), announced as [description]. */
 @Composable
-private fun SkipIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String) {
-    androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
-        Icon(icon, contentDescription = description, modifier = Modifier.size(28.dp))
-        Text("15", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 2.dp))
-    }
+private fun SkipIcon(forward: Boolean, description: String) {
+    SkipGlyph(forward, Modifier.size(32.dp).semantics { contentDescription = description })
 }
 
 @Composable

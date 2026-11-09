@@ -671,6 +671,8 @@ private fun NoteItem(
                         NoteKind.VERSE -> "Verse"
                         NoteKind.CHAPTER -> "Chapter"
                         NoteKind.FREE -> "Note"
+                        NoteKind.DAY -> "Daily"
+                        NoteKind.PLAN -> "Plan"
                     }
                     Text(
                         kindLabel,

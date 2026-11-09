@@ -19,7 +19,16 @@ class Annotations(
     private val sorted = highlights.sortedBy { it.start }
     private val starts = IntArray(sorted.size) { sorted[it].start }
     private val verseNotes = anchors.filter { it.kind != NoteKind.CHAPTER }
-    private val chapterNotes: Map<Int, Int> = anchors.filter { it.kind == NoteKind.CHAPTER }.groupingBy { it.start }.eachCount()
+    // A chapter note can cover a run of chapters (Genesis 1-9), so it counts once for each chapter it reaches.
+    private val chapterNotes: Map<Int, Int> = HashMap<Int, Int>().also { counts ->
+        for (a in anchors) {
+            if (a.kind != NoteKind.CHAPTER) continue
+            val s = VerseId(a.start)
+            val e = VerseId(a.end)
+            val last = if (e.book == s.book && e.chapter >= s.chapter) minOf(e.chapter, s.chapter + MAX_RUN - 1) else s.chapter
+            for (c in s.chapter..last) counts.merge(chapterAnchor(s.book, c).value, 1, Int::plus)
+        }
+    }
 
     fun highlightAt(verse: VerseId): HighlightColor? {
         var i = starts.binarySearch(verse.value)
@@ -49,6 +58,7 @@ class Annotations(
 
     companion object {
         val EMPTY = Annotations()
+        private const val MAX_RUN = 150
     }
 }
 

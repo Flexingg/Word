@@ -57,6 +57,9 @@ import androidx.compose.runtime.setValue
 import androidx.hilt.navigation.compose.hiltViewModel
 import app.word.core.media.PlaybackEvent
 import app.word.feature.audio.CarModeScreen
+import app.word.feature.audio.FlagQueueScreen
+import app.word.feature.plans.ShareImportScreen
+import app.word.core.model.NoteKind
 import app.word.feature.audio.FullPlayer
 import app.word.feature.audio.MiniPlayer
 import app.word.feature.audio.PlayerViewModel
@@ -160,7 +163,8 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: User
     val isSettings = isRoute(Settings)
     // Reader, Search, Lexicon, Progress and the plan screens draw their own top bars.
     val ownsTopBar = topLevel == TopLevelDestination.READ || isRouteOf(Search::class) || isRouteOf(Lexicon::class) ||
-        isRouteOf(NoteEditor::class) || isRoute(Progress) || isRoute(YearInReview) || isRouteOf(PlanDetail::class) || isRoute(PlanBuilder)
+        isRouteOf(NoteEditor::class) || isRoute(Progress) || isRoute(YearInReview) || isRouteOf(PlanDetail::class) || isRoute(PlanBuilder) ||
+        isRoute(FlagQueue) || isRouteOf(ShareImport::class)
     val showBottomBar = topLevel != null
     val reduceMotion = WordTheme.fluid.reduceMotion
     val density = LocalDensity.current
@@ -263,6 +267,12 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: User
                     onOpenProgress = { navController.navigate(Progress) },
                     onOpenPlans = { navController.navigateTopLevel(Plans) },
                     onOpenPlan = { navController.navigate(PlanDetail(it)) },
+                    onDayNote = { iso -> navController.navigate(NoteEditor(kind = NoteKind.DAY.id, day = iso)) },
+                    onPlanNote = { planId, name, day, iso ->
+                        navController.navigate(
+                            NoteEditor(kind = NoteKind.PLAN.id, planId = planId, planDay = day, day = iso, title = "$name - Day $day"),
+                        )
+                    },
                 )
             }
             fluidComposable<Progress>(
@@ -331,7 +341,16 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: User
                     onOpenNote = { id -> navController.navigate(NoteEditor(noteId = id)) },
                 )
             }
-            fluidComposable<Listen> { AudioScreen() }
+            fluidComposable<Listen> { AudioScreen(onOpenQueue = { navController.navigate(FlagQueue) }) }
+            fluidComposable<FlagQueue>(
+                deepLinks = listOf(navDeepLink<FlagQueue>(basePath = "${DEEP_LINK_BASE}flagged")),
+            ) {
+                FlagQueueScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenReader = { book, chapter, verse -> navController.navigate(Reader(book, chapter, verse)) },
+                    onWriteNote = { id -> navController.navigate(NoteEditor(kind = "verse", anchorStart = id, anchorEnd = id)) },
+                )
+            }
             fluidComposable<Notes> {
                 NotesScreen(
                     onOpenNote = { navController.navigate(NoteEditor(noteId = it)) },
@@ -350,6 +369,18 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: User
                 PlansScreen(
                     onOpenPlan = { navController.navigate(PlanDetail(it)) },
                     onNewPlan = { navController.navigate(PlanBuilder) },
+                    onJoinWithCode = { code -> navController.navigate(ShareImport(code)) },
+                )
+            }
+            fluidComposable<ShareImport>(
+                deepLinks = listOf(navDeepLink<ShareImport>(basePath = "${DEEP_LINK_BASE}join")),
+            ) {
+                ShareImportScreen(
+                    onBack = { navController.popBackStack() },
+                    onDone = { planId ->
+                        if (planId != null) navController.navigate(PlanDetail(planId)) { popUpTo<ShareImport> { inclusive = true } }
+                        else navController.popBackStack()
+                    },
                 )
             }
             fluidComposable<PlanDetail> { entry ->
@@ -357,6 +388,11 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: User
                     planId = entry.toRoute<PlanDetail>().planId,
                     onBack = { navController.popBackStack() },
                     onOpenReader = { book, chapter -> navController.navigate(Reader(book, chapter)) },
+                    onOpenPlanNote = { planId, name, day, iso ->
+                        navController.navigate(
+                            NoteEditor(kind = NoteKind.PLAN.id, planId = planId, planDay = day, day = iso, title = "$name - Day $day"),
+                        )
+                    },
                 )
             }
             fluidComposable<PlanBuilder> {
@@ -422,6 +458,10 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: User
         FullPlayer(
             onCollapse = { playerExpanded = false },
             onCarMode = { carMode = true },
+            onOpenQueue = {
+                playerExpanded = false
+                navController.navigate(FlagQueue)
+            },
             onReadAlong = { book, chapter ->
                 playerExpanded = false
                 navController.navigate(Reader(book, chapter))

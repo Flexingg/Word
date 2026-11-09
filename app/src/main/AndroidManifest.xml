@@ -29,7 +29,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
             <!-- Deep links: word://reader/{book}/{chapter}?verse=, word://lexicon/{strongs}, word://search?query=,
-                 word://today, word://progress, word://continue -->
+                 word://today, word://progress, word://continue, word://flagged, word://join?code= -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

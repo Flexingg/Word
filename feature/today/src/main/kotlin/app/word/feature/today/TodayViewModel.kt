@@ -8,6 +8,8 @@ import app.word.core.data.ContinueTarget
 import app.word.core.data.HabitRepository
 import app.word.core.data.HabitSettingsRepository
 import app.word.core.data.HabitStats
+import app.word.core.data.Note
+import app.word.core.data.UserRepository
 import app.word.core.data.PlanRepository
 import app.word.core.data.TodayPlanReading
 import app.word.core.data.VerseOfDayRepository
@@ -22,6 +24,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -35,6 +39,10 @@ data class TodayUiState(
     val target: ContinueTarget? = null,
     val verse: VerseOfTheDay? = null,
     val bookNames: Map<Int, String> = emptyMap(),
+    /** Today's general note, if one was written. */
+    val dayNote: Note? = null,
+    /** The note of each followed plan's current day, by plan id. */
+    val planNotes: Map<String, Note> = emptyMap(),
 )
 
 @HiltViewModel
@@ -46,6 +54,7 @@ class TodayViewModel @Inject constructor(
     private val verseRepo: VerseOfDayRepository,
     private val bible: BibleRepository,
     private val playback: PlaybackController,
+    private val users: UserRepository,
 ) : ViewModel() {
 
     private val verse = MutableStateFlow<VerseOfTheDay?>(null)
@@ -63,10 +72,28 @@ class TodayViewModel @Inject constructor(
         val target: ContinueTarget?,
     )
 
+    /** Today's general note; follows the date across midnight. */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val dayNoteFlow: Flow<Note?> = statsFlow.map { it?.today }.distinctUntilChanged()
+        .flatMapLatest { date -> if (date == null) flowOf(null) else users.observeDayNote(date) }
+        .catch { emit(null) }
+
+    /** The note of today's reading in each followed plan. */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val planNotesFlow: Flow<Map<String, Note>> = plansFlow.flatMapLatest { plans ->
+        if (plans.isEmpty()) flowOf(emptyMap())
+        else combine(plans.map { r -> users.observePlanDayNote(r.subscribed.plan.id, r.day.day).map { n -> r.subscribed.plan.id to n } }) { pairs ->
+            pairs.mapNotNull { (id, n) -> n?.let { id to it } }.toMap()
+        }
+    }.catch { emit(emptyMap()) }
+
     val state: StateFlow<TodayUiState> =
         combine(statsFlow, plansFlow, subsFlow, targetFlow) { s, p, sub, t -> Core(s, p, sub, t) }
             .combine(verse) { c, v -> c to v }
-            .combine(bookNames) { (c, v), names ->
+            .combine(bookNames) { (c, v), names -> Triple(c, v, names) }
+            .combine(dayNoteFlow) { (c, v, names), dayNote -> Pair(Triple(c, v, names), dayNote) }
+            .combine(planNotesFlow) { (cvn, dayNote), planNotes ->
+                val (c, v, names) = cvn
                 TodayUiState(
                     loading = c.stats == null,
                     stats = c.stats,
@@ -75,6 +102,8 @@ class TodayViewModel @Inject constructor(
                     target = c.target,
                     verse = v,
                     bookNames = names,
+                    dayNote = dayNote,
+                    planNotes = planNotes,
                 )
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodayUiState())

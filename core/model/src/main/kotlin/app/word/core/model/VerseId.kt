@@ -7,8 +7,17 @@ value class VerseId(val value: Int) {
     val chapter: Int get() = value / 1_000 % 1_000
     val verse: Int get() = value % 1_000
 
+    /** True for the end-of-chapter marker used by whole-chapter ranges (see [END_OF_CHAPTER]). */
+    val isChapterEnd: Boolean get() = verse == END_OF_CHAPTER
+
     companion object {
         fun of(book: Int, chapter: Int, verse: Int) = VerseId(book * 1_000_000 + chapter * 1_000 + verse)
+
+        /**
+         * Verse number standing for "to the end of this chapter", so a range such as Genesis 1-9 can be stored as
+         * Genesis 1:0 .. Genesis 9:999 and still compare correctly with every real verse id (no verse reaches 999).
+         */
+        const val END_OF_CHAPTER = 999
     }
 }
 
