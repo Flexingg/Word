@@ -12,7 +12,20 @@
           "package_name": "app.word.bible"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "92023758257-p4r789j0ujpk1ncrvk3okfvf3tkvmeah.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "app.word.bible",
+            "certificate_hash": "feeb82fa45526bbd2ac9bde7138682008072710f"
+          }
+        },
+        {
+          "client_id": "92023758257-s4jlk1cn1f3e20rh29j4vv1anh9mgejg.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyB7NJjO37T62QtM9jCSXBrfpX79zju4syY"
@@ -20,7 +33,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "92023758257-s4jlk1cn1f3e20rh29j4vv1anh9mgejg.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }
