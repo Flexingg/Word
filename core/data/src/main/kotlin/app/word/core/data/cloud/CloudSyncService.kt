@@ -58,7 +58,13 @@ class CloudSyncService @Inject constructor(
 
     /** Runs the engine for [uid], starting it afresh after a failure, until the user signs out or the scope is cancelled. */
     private suspend fun syncFor(uid: String) = coroutineScope {
-        launch { runCatching { backups.autoBackupIfDue() } }
+        launch {
+            // Checked on sign-in and then every half hour, so a long reading session is backed up while the app stays open.
+            while (true) {
+                runCatching { backups.autoBackupIfDue() }
+                delay(BACKUP_CHECK_MS)
+            }
+        }
         while (true) {
             try {
                 val engine = NoteSyncEngine(UserLocalNotes(users), remote.create(uid))
@@ -77,5 +83,6 @@ class CloudSyncService @Inject constructor(
 
     private companion object {
         const val RESTART_MS = 30_000L
+        const val BACKUP_CHECK_MS = 30L * 60 * 1000
     }
 }

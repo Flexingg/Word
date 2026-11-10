@@ -173,6 +173,7 @@ fun NotesScreen(
                 ) {
                     items(tags, key = { it.tag }) { t ->
                         FilterChip(
+                            modifier = Modifier.animateItem(FluidSpring.gentle(), FluidSpring.morph(), FluidSpring.calm()),
                             selected = tag == t.tag,
                             onClick = { viewModel.tag.value = if (tag == t.tag) null else t.tag },
                             label = { Text("#${t.tag} ${t.count}") },

@@ -167,6 +167,7 @@ fun SearchScreen(
                         items(state.recentSearches, key = { "recent-$it" }) { q ->
                             Row(
                                 modifier = Modifier
+                                    .animateItem(FluidSpring.gentle(), FluidSpring.morph(), FluidSpring.calm())
                                     .fillMaxWidth()
                                     .clickable { viewModel.onRecentSelected(q) }
                                     .padding(horizontal = 24.dp, vertical = 12.dp),

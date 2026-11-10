@@ -2,6 +2,7 @@
 
 package app.word.feature.reader
 
+import app.word.core.designsystem.FluidSpring
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -76,7 +77,7 @@ fun BookNotesSheet(
                     EmptyNotes("No notes on $bookName $chapter yet.", onNewChapterNote)
                 } else {
                     LazyColumn(Modifier.heightIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(inChapter, key = { it.id }) { n -> NoteRow(n, reach = null, onClick = { onOpenNote(n.id) }) }
+                        items(inChapter, key = { it.id }) { n -> NoteRow(n, reach = null, onClick = { onOpenNote(n.id) }, modifier = Modifier.animateItem(FluidSpring.gentle(), FluidSpring.morph(), FluidSpring.calm())) }
                     }
                 }
             } else {
@@ -84,7 +85,7 @@ fun BookNotesSheet(
                     EmptyNotes("No notes in $bookName yet.", onNewChapterNote)
                 } else {
                     LazyColumn(Modifier.heightIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(inBook, key = { it.note.id }) { e -> NoteRow(e.note, reach = e.reach, onClick = { onOpenNote(e.note.id) }) }
+                        items(inBook, key = { it.note.id }) { e -> NoteRow(e.note, reach = e.reach, onClick = { onOpenNote(e.note.id) }, modifier = Modifier.animateItem(FluidSpring.gentle(), FluidSpring.morph(), FluidSpring.calm())) }
                     }
                 }
             }
@@ -121,8 +122,8 @@ private fun EmptyNotes(text: String, onNew: () -> Unit) {
 }
 
 @Composable
-private fun NoteRow(note: PassageNote, reach: String?, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+private fun NoteRow(note: PassageNote, reach: String?, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(onClick = onClick, modifier = modifier, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(

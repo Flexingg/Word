@@ -22,9 +22,9 @@ sealed interface RestoreOutcome {
     data class Failed(val message: String) : RestoreOutcome
 }
 
-/** When an automatic backup is due: once the last one is a day old. */
+/** When an automatic backup is due: once the last one is six hours old, so recent reading is rarely lost. */
 object BackupSchedule {
-    const val INTERVAL_MS = 24L * 60 * 60 * 1000
+    const val INTERVAL_MS = 6L * 60 * 60 * 1000
 
     fun isDue(enabled: Boolean, lastBackupAt: Long, now: Long): Boolean = enabled && now - lastBackupAt >= INTERVAL_MS
 }

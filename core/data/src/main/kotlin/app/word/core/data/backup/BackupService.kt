@@ -222,7 +222,9 @@ class BackupService @Inject constructor(
             }
         }
         val verb = if (mode == RestoreMode.REPLACE) "Replaced with" else "Merged"
-        return RestoreResult("$verb backup: ${d.notes.size} notes, ${d.highlights.size} highlights, ${d.bookmarks.size} bookmarks")
+        return RestoreResult("$verb backup: ${d.notes.size} notes, ${d.highlights.size} highlights, ${d.bookmarks.size} bookmarks, " +
+            "${d.chapterProgress.size} chapters of reading progress, ${d.sessions.size} reading and listening sessions, " +
+            "${d.planProgress.size} plan days")
     }
 
     private fun maxOfNullable(a: Long?, b: Long?): Long? = if (a == null) b else if (b == null) a else maxOf(a, b)

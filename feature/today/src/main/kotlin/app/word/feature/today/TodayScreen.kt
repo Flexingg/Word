@@ -110,7 +110,9 @@ fun TodayScreen(
         var n = 0
 
         items(stats.unseenMilestones, key = { "ms-" + it.milestone.id }) { m ->
-            MilestoneBanner(m, onDismiss = { viewModel.dismissMilestone(m.milestone.id) })
+            Box(Modifier.animateItem(FluidSpring.gentle(), FluidSpring.morph(), FluidSpring.calm())) {
+                MilestoneBanner(m, onDismiss = { viewModel.dismissMilestone(m.milestone.id) })
+            }
         }
 
         state.target?.let { target ->
@@ -157,7 +159,9 @@ fun TodayScreen(
                     onOpenPlan = { onOpenPlan(reading.subscribed.plan.id) },
                     onRead = { ref -> onOpenReader(ref.book, ref.chapter, null) },
                     onListenAll = { chapters, start -> viewModel.playQueue(chapters, start) },
-                    modifier = Modifier.fluidAppear(appear, "plan-" + reading.subscribed.plan.id, first + i),
+                    modifier = Modifier
+                        .animateItem(FluidSpring.gentle(), FluidSpring.morph(), FluidSpring.calm())
+                        .fluidAppear(appear, "plan-" + reading.subscribed.plan.id, first + i),
                 )
             }
             n += state.plans.size
