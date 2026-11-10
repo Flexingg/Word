@@ -78,6 +78,8 @@ fun AccountScreen(
     val backup by viewModel.backup.collectAsStateWithLifecycle()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
+    // Google's account chooser is shown over the current Activity, so it needs the screen's own context.
+    val context = LocalContext.current
 
     LaunchedEffect(viewModel) { viewModel.refresh() }
     LaunchedEffect(viewModel) { viewModel.messages.collect { snackbar.showSnackbar(it) } }
@@ -110,6 +112,7 @@ fun AccountScreen(
                     onSignIn = viewModel::signIn,
                     onSignUp = viewModel::signUp,
                     onForgot = viewModel::resetPassword,
+                    onGoogle = { viewModel.signInWithGoogle(context) },
                 )
                 is AuthState.SignedIn -> {
                     AccountCard(a, onResend = viewModel::resendVerification, onRefresh = viewModel::refresh)
@@ -146,7 +149,13 @@ private fun NotConfiguredCard() {
 }
 
 @Composable
-private fun SignedOutCard(working: Boolean, onSignIn: (String, String) -> Unit, onSignUp: (String, String) -> Unit, onForgot: (String) -> Unit) {
+private fun SignedOutCard(
+    working: Boolean,
+    onSignIn: (String, String) -> Unit,
+    onSignUp: (String, String) -> Unit,
+    onForgot: (String) -> Unit,
+    onGoogle: () -> Unit,
+) {
     var mode by rememberSaveable { mutableIntStateOf(0) } // 0 sign in, 1 create account
     var email by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
@@ -190,6 +199,7 @@ private fun SignedOutCard(working: Boolean, onSignIn: (String, String) -> Unit, 
                 if (working) LoadingIndicator(Modifier.size(20.dp)) else Text(if (mode == 0) "Sign in" else "Create account")
             }
             if (mode == 0) TextButton(onClick = { onForgot(email) }, enabled = !working) { Text("Forgot password?") }
+            OutlinedButton(onClick = onGoogle, enabled = !working, modifier = Modifier.fillMaxWidth()) { Text("Continue with Google") }
             Text(
                 "Signing in uploads the notes on this phone to the account, and brings the account's notes here.",
                 style = MaterialTheme.typography.bodySmall,

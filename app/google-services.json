@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "92023758257",
+    "project_id": "word-957bf",
+    "storage_bucket": "word-957bf.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:92023758257:android:2589f907e6a9796cc9f190",
+        "android_client_info": {
+          "package_name": "app.word.bible"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB7NJjO37T62QtM9jCSXBrfpX79zju4syY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

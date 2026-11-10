@@ -36,7 +36,11 @@ sealed interface AuthState {
 /** Why an account action failed, in terms the screen can explain. */
 enum class AuthProblem {
     WRONG_CREDENTIALS, INVALID_EMAIL, WEAK_PASSWORD, EMAIL_IN_USE, NO_ACCOUNT, NETWORK, TOO_MANY_ATTEMPTS,
-    NEEDS_RECENT_SIGN_IN, NOT_CONFIGURED, OTHER,
+    NEEDS_RECENT_SIGN_IN, NOT_CONFIGURED,
+
+    /** The email already has an account that signs in another way (for example a password). */
+    USE_OTHER_SIGN_IN,
+    OTHER,
 }
 
 sealed interface AuthResult {
@@ -50,6 +54,9 @@ interface CloudAuth {
 
     suspend fun signIn(email: String, password: String): AuthResult
     suspend fun signUp(email: String, password: String): AuthResult
+
+    /** Signs in with the ID token Google gave the app (see [GoogleSignIn]); creates the account on first use. */
+    suspend fun signInWithGoogle(idToken: String): AuthResult
     suspend fun sendPasswordReset(email: String): AuthResult
     suspend fun sendVerificationEmail(): AuthResult
 
@@ -59,6 +66,27 @@ interface CloudAuth {
 
     /** Deletes the account itself. Fails with [AuthProblem.NEEDS_RECENT_SIGN_IN] if the sign-in is too old. */
     suspend fun deleteAccount(): AuthResult
+}
+
+/** What came of asking the user to pick a Google account. */
+sealed interface GoogleSignInResult {
+    data class Token(val idToken: String) : GoogleSignInResult
+
+    /** The user closed the account chooser. Not an error. */
+    data object Cancelled : GoogleSignInResult
+
+    /** The Firebase project has no web client ID for this app yet (no SHA-1 registered, or an old google-services.json). */
+    data object NotSetUp : GoogleSignInResult
+
+    data class Failed(val message: String) : GoogleSignInResult
+}
+
+/** Shows Google's account chooser and returns the signed ID token. Needs an Activity [Context]. */
+interface GoogleSignIn {
+    suspend fun requestIdToken(context: android.content.Context): GoogleSignInResult
+
+    /** Forgets the chosen account so the chooser appears again next time (on sign out). */
+    suspend fun clear()
 }
 
 // ----- notes -------------------------------------------------------------------------------------------------------

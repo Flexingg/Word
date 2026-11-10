@@ -10,6 +10,7 @@ import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.FirebaseTooManyRequestsException
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthException
+import com.google.firebase.auth.GoogleAuthProvider
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.awaitClose
@@ -62,6 +63,11 @@ class FirebaseCloudAuth @Inject constructor(@ApplicationContext private val cont
         auth.createUserWithEmailAndPassword(email.trim(), password).await()
         // A confirmation email is a courtesy, not a condition: the account exists even if it cannot be sent.
         runCatching { auth.currentUser?.sendEmailVerification()?.await() }
+    }
+
+    override suspend fun signInWithGoogle(idToken: String): AuthResult = attempt {
+        val credential = GoogleAuthProvider.getCredential(idToken, null)
+        FirebaseAuth.getInstance().signInWithCredential(credential).await()
     }
 
     override suspend fun sendPasswordReset(email: String): AuthResult =

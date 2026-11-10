@@ -1,5 +1,6 @@
 package app.word.feature.settings
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.word.core.data.backup.RestoreMode
@@ -13,6 +14,8 @@ import app.word.core.data.cloud.CloudAuth
 import app.word.core.data.cloud.CloudBackupRepository
 import app.word.core.data.cloud.CloudSettingsRepository
 import app.word.core.data.cloud.CloudSyncService
+import app.word.core.data.cloud.GoogleSignIn
+import app.word.core.data.cloud.GoogleSignInResult
 import app.word.core.data.cloud.RestoreOutcome
 import app.word.core.data.cloud.SyncStatus
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -39,6 +42,7 @@ class AccountViewModel @Inject constructor(
     private val backups: CloudBackupRepository,
     private val account: CloudAccountRepository,
     private val settings: CloudSettingsRepository,
+    private val google: GoogleSignIn,
 ) : ViewModel() {
 
     val authState: StateFlow<AuthState> =
@@ -97,7 +101,23 @@ class AccountViewModel @Inject constructor(
         viewModelScope.launch { if (handle(auth.sendVerificationEmail())) say("Confirmation email sent.") }
     }
 
-    fun signOut() = auth.signOut()
+    /** Shows Google's account chooser ([context] must be an Activity) and signs in with the account picked. */
+    fun signInWithGoogle(context: Context) = run(AccountBusy.SIGN_IN) {
+        when (val r = google.requestIdToken(context)) {
+            is GoogleSignInResult.Token -> handle(auth.signInWithGoogle(r.idToken))
+            GoogleSignInResult.Cancelled -> Unit
+            GoogleSignInResult.NotSetUp -> say(
+                "Google sign-in is not set up yet. Add this app's SHA-1 in Firebase, then add the new google-services.json " +
+                    "(see docs/CLOUD_SETUP.md).",
+            )
+            is GoogleSignInResult.Failed -> say("Google sign-in failed: ${r.message}")
+        }
+    }
+
+    fun signOut() {
+        auth.signOut()
+        viewModelScope.launch { google.clear() }
+    }
 
     fun setSyncEnabled(on: Boolean) {
         viewModelScope.launch { settings.setSyncEnabled(on) }
@@ -153,6 +173,7 @@ class AccountViewModel @Inject constructor(
             AuthProblem.INVALID_EMAIL -> "That does not look like an email address."
             AuthProblem.WEAK_PASSWORD -> "Choose a longer password (at least 6 characters)."
             AuthProblem.EMAIL_IN_USE -> "There is already an account with that email. Try signing in."
+            AuthProblem.USE_OTHER_SIGN_IN -> "That email already has an account that signs in another way. Use your password, or Google, as you did before."
             AuthProblem.NO_ACCOUNT -> "There is no account with that email."
             AuthProblem.NETWORK -> "No connection. Check your internet and try again."
             AuthProblem.TOO_MANY_ATTEMPTS -> "Too many attempts. Wait a few minutes and try again."
