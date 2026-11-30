@@ -403,7 +403,9 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: User
                     },
                 )
             }
-            fluidComposable<Settings> { SettingsScreen() }
+            fluidComposable<Settings>(
+                deepLinks = listOf(navDeepLink<Settings>(basePath = "${DEEP_LINK_BASE}settings")),
+            ) { SettingsScreen() }
         }
         }
     }

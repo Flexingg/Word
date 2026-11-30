@@ -146,6 +146,29 @@ fun SettingsScreen(modifier: Modifier = Modifier, viewModel: SettingsViewModel =
         }
 
         NotesExportSection(viewModel)
+
+        val launchers by viewModel.launchers.collectAsStateWithLifecycle()
+        FluidSectionHeader("Launchers")
+        FluidGroup {
+            Text(
+                if (launchers.isEmpty()) {
+                    "Launchers like Omalauncher can show your streak, today's goal, the verse of the day and where to continue in their widgets. One that asks shows up here; nothing is shared until you turn it on."
+                } else {
+                    "These launchers asked to show your streak, goal, verse of the day and where to continue in their widgets."
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(16.dp),
+            )
+            launchers.forEach { app ->
+                FluidGroupDivider()
+                SettingSwitch(
+                    app.label,
+                    if (app.allowed) "Can read your reading summary" else "Asked to read your reading summary",
+                    app.allowed,
+                ) { viewModel.allowLauncher(app.pkg, it) }
+            }
+        }
     }
     SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
     }

@@ -21,6 +21,33 @@ Memory-friendly settings live in `gradle.properties`.
 
 `app`, `core:{designsystem,model,database,data,media}`, `feature:{today,reader,audio,notes,plans,search,settings}`.
 
+## In launcher widgets (Omalauncher)
+
+Launchers can show your reading in widgets of their own. In [Omalauncher](https://github.com/Flexingg/omalauncher), a widget reads it with `source w = android.app("app.word.bible")`, and the launcher ships `examples/word.owl` as a starting point. It reads the same figures Word's own widgets show, on the phone: no account or network.
+
+No launcher can read anything until you allow it. The first time one asks, it shows up in **Settings → Launchers**; turn it on there (`word://settings` opens Settings). Word has no app lock, so a launcher you allowed always gets the summary. Launchers showing it are told to read it again when you read or listen, when where you'd continue changes, and with Word's widgets every two hours.
+
+What a launcher gets (`w.data`), version 1. Dates are the phone's local `YYYY-MM-DD`; durations are whole minutes:
+
+| field | |
+|---|---|
+| `v` | `1` |
+| `date` | today, the day the figures are for |
+| `streak`, `longestStreak` | the current streak and the longest, in days |
+| `graceDays`, `todayDone` | grace days held, and whether today already counts for the streak |
+| `goal` | today's goal: `{type, current, target, met, fraction}`; `type` is `minutes`, `chapters` or `plan` (today's plan readings), `fraction` 0 to 1 |
+| `today` | `{minutes, readMinutes, listenMinutes, chapters}` |
+| `week` | this week a day at a time, as the Today screen's dots: `{date, day, active, today, future, protected}`; `day` is `mon` to `sun`, `protected` a missed day a grace day covered |
+| `last7Days` | `{minutes, activeDays, chapters}` for the 7 days up to today |
+| `plan` | today's readings in your plans, `{done, total}`, or null with none today |
+| `bible` | `{chapters, covered, fraction}`: chapters read or listened to of the whole Bible |
+| `totalMinutes` | all the time in the Word, ever |
+| `verse` | the verse of the day, `{ref, text, link}`, or null; `link` opens it in the reader |
+| `continue` | where Continue resumes, `{mode, fresh, label, book, chapter, verse, link}`: `mode` is `read` or `listen`, `fresh` true before you've read anything, `label` like `John 3`; or null |
+| `links` | `word://` links for a widget's taps: `today`, `continue`, `progress`, `search`, `flagged`, `settings` |
+
+Fields are only ever added. It's served by `LauncherDataProvider` in the `widget` module (authority `app.word.bible.omalauncher`), following Omalauncher's `docs/APP_DATA.md`.
+
 ## Licenses
 
 Scripture font: Source Serif 4 (SIL OFL 1.1), see `core/designsystem/FONT-LICENSE-SourceSerif4.md`.

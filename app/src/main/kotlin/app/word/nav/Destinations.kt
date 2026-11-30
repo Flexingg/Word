@@ -19,6 +19,7 @@ import kotlinx.serialization.Serializable
 @Serializable data object Listen
 @Serializable data object Notes
 @Serializable data object Plans
+/** Deep link: `word://settings` (where launchers are allowed to read Word's summary). */
 @Serializable data object Settings
 
 /** Heatmap, coverage map and milestones. Deep link: `word://progress`. */
