@@ -8,6 +8,12 @@ import app.word.core.database.user.PlanOverrideEntity
 import app.word.core.database.user.HighlightEntity
 import app.word.core.database.user.NoteEntity
 import app.word.core.database.user.PartnerEntity
+import app.word.core.database.user.PrayerEntity
+import app.word.core.database.user.PrayerGroupEntity
+import app.word.core.database.user.PrayerPersonEntity
+import app.word.core.database.user.PrayerReminderEntity
+import app.word.core.database.user.PrayerVerseEntity
+import app.word.core.database.user.PrayerWithLinks
 import app.word.core.database.user.NoteTagEntity
 import app.word.core.database.user.PlanProgressEntity
 import app.word.core.database.user.PlanSubscribedEntity
@@ -29,7 +35,7 @@ data class BackupFile(
 ) {
     companion object {
         const val FORMAT = "word-backup"
-        const val CURRENT_VERSION = 4
+        const val CURRENT_VERSION = 5
     }
 }
 
@@ -50,6 +56,10 @@ data class BackupData(
     val verseFlags: List<VerseFlagDto> = emptyList(),
     /** Added in version 4: reading partners' latest check-ins. */
     val partners: List<PartnerDto> = emptyList(),
+    /** Added in version 5: the prayer list. */
+    val prayerGroups: List<PrayerGroupDto> = emptyList(),
+    val prayerPeople: List<PrayerPersonDto> = emptyList(),
+    val prayers: List<PrayerDto> = emptyList(),
     /** DataStore name to key to value. */
     val settings: Map<String, Map<String, PrefDto>> = emptyMap(),
 )
@@ -96,6 +106,30 @@ data class PartnerDto(
 @Serializable data class VerseFlagDto(val verseId: Int, val positionMs: Long? = null, val created: Long)
 @Serializable data class PlanProgressDto(val planId: String, val day: Int, val completedAt: Long, val via: String)
 
+@Serializable data class PrayerGroupDto(val id: String, val name: String, val sort: Int, val created: Long)
+@Serializable
+data class PrayerPersonDto(val id: String, val name: String, val note: String = "", val groupIds: List<String> = emptyList(), val created: Long, val updated: Long)
+@Serializable data class PrayerPassageDto(val start: Int, val end: Int)
+@Serializable data class PrayerReminderDto(val minuteOfDay: Int, val days: Int, val date: String? = null, val enabled: Boolean = true)
+
+@Serializable
+data class PrayerDto(
+    val id: String,
+    val title: String,
+    val details: String = "",
+    val personId: String? = null,
+    val groupId: String? = null,
+    val status: String = "active",
+    val created: Long,
+    val updated: Long,
+    val answeredAt: Long? = null,
+    val answerNote: String = "",
+    val prayedCount: Int = 0,
+    val lastPrayed: Long? = null,
+    val passages: List<PrayerPassageDto> = emptyList(),
+    val reminders: List<PrayerReminderDto> = emptyList(),
+)
+
 /** A DataStore value: [type] is boolean, int, long, float, double, string or stringSet. */
 @Serializable
 data class PrefDto(val type: String, val value: String = "", val values: List<String> = emptyList())
@@ -128,3 +162,16 @@ fun PlanOverrideEntity.toDto() = PlanOverrideDto(planId, json, updated)
 fun PlanOverrideDto.toEntity() = PlanOverrideEntity(planId, json, updated)
 fun MilestoneEntity.toDto() = MilestoneDto(id, achievedAt, seen)
 fun MilestoneDto.toEntity() = MilestoneEntity(id, achievedAt, seen)
+
+fun PrayerGroupEntity.toDto() = PrayerGroupDto(id, name, sort, created)
+fun PrayerGroupDto.toEntity() = PrayerGroupEntity(id, name, sort, created)
+fun PrayerPersonDto.toEntity() = PrayerPersonEntity(id, name, note, created, updated)
+fun PrayerWithLinks.toDto() = PrayerDto(
+    prayer.id, prayer.title, prayer.details, prayer.personId, prayer.groupId, prayer.status, prayer.created, prayer.updated,
+    prayer.answeredAt, prayer.answerNote, prayer.prayedCount, prayer.lastPrayed,
+    verses.map { PrayerPassageDto(it.verseStart, it.verseEnd) },
+    reminders.map { PrayerReminderDto(it.minuteOfDay, it.days, it.date, it.enabled) },
+)
+fun PrayerDto.toEntity() = PrayerEntity(id, title, details, personId, groupId, status, created, updated, answeredAt, answerNote, prayedCount, lastPrayed)
+fun PrayerDto.verseEntities() = passages.map { PrayerVerseEntity(id, it.start, it.end) }
+fun PrayerDto.reminderEntities() = reminders.map { PrayerReminderEntity(0, id, it.minuteOfDay, it.days, it.date, it.enabled) }

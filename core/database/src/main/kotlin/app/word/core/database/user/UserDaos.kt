@@ -344,3 +344,84 @@ abstract class PartnerDao {
     @Query("DELETE FROM plan_partners")
     abstract suspend fun clear()
 }
+
+// ----- schema v5 ---------------------------------------------------------------------------------------------------
+
+/** Prayer requests, the people and groups they're for, linked passages and reminders. */
+@Dao
+abstract class PrayerDao {
+    // groups
+    @Query("SELECT * FROM prayer_groups ORDER BY sort, name COLLATE NOCASE") abstract fun observeGroups(): Flow<List<PrayerGroupEntity>>
+    @Query("SELECT * FROM prayer_groups ORDER BY sort, name COLLATE NOCASE") abstract suspend fun groups(): List<PrayerGroupEntity>
+    // Never REPLACE groups or people: that deletes the row first and the foreign keys would clear or cascade.
+    @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insertGroup(g: PrayerGroupEntity)
+    @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insertGroups(g: List<PrayerGroupEntity>)
+    @Query("DELETE FROM prayer_groups WHERE id = :id") abstract suspend fun deleteGroup(id: String)
+    @Query("SELECT COALESCE(MAX(sort), -1) + 1 FROM prayer_groups") abstract suspend fun nextGroupSort(): Int
+
+    // people
+    @Transaction @Query("SELECT * FROM prayer_people ORDER BY name COLLATE NOCASE") abstract fun observePeople(): Flow<List<PersonWithGroups>>
+    @Transaction @Query("SELECT * FROM prayer_people ORDER BY name COLLATE NOCASE") abstract suspend fun people(): List<PersonWithGroups>
+    @Transaction @Query("SELECT * FROM prayer_people WHERE id = :id") abstract suspend fun person(id: String): PersonWithGroups?
+    @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insertPeople(p: List<PrayerPersonEntity>)
+    @Query("DELETE FROM prayer_people WHERE id = :id") abstract suspend fun deletePerson(id: String)
+    @Query("DELETE FROM prayer_person_groups WHERE person_id = :id") abstract suspend fun clearPersonGroups(id: String)
+    @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insertPersonGroups(l: List<PrayerPersonGroupEntity>)
+    @Query("SELECT * FROM prayer_person_groups") abstract suspend fun personGroups(): List<PrayerPersonGroupEntity>
+
+    /** Inserts or updates a person and replaces their group memberships. An update keeps [PrayerPersonEntity.created]. */
+    @Transaction
+    open suspend fun savePerson(p: PrayerPersonEntity, groupIds: List<String>) {
+        val old = person(p.id)?.person
+        if (old != null) updatePerson(p.id, p.name, p.note, p.updated) else insertPeople(listOf(p))
+        clearPersonGroups(p.id)
+        insertPersonGroups(groupIds.distinct().map { PrayerPersonGroupEntity(p.id, it) })
+    }
+
+    @Query("UPDATE prayer_people SET name = :name, note = :note, updated = :updated WHERE id = :id")
+    abstract suspend fun updatePerson(id: String, name: String, note: String, updated: Long)
+
+    @Query("UPDATE prayer_groups SET name = :name WHERE id = :id")
+    abstract suspend fun renameGroup(id: String, name: String)
+
+    // prayers
+    @Transaction @Query("SELECT * FROM prayers ORDER BY updated DESC") abstract fun observePrayers(): Flow<List<PrayerWithLinks>>
+    @Transaction @Query("SELECT * FROM prayers ORDER BY created, id") abstract suspend fun prayers(): List<PrayerWithLinks>
+    @Transaction @Query("SELECT * FROM prayers WHERE id = :id") abstract fun observePrayer(id: String): Flow<PrayerWithLinks?>
+    @Transaction @Query("SELECT * FROM prayers WHERE id = :id") abstract suspend fun prayer(id: String): PrayerWithLinks?
+    @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insertPrayer(p: PrayerEntity): Long
+    @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insertPrayers(p: List<PrayerEntity>)
+    @androidx.room.Update abstract suspend fun updatePrayer(p: PrayerEntity)
+    @Query("DELETE FROM prayers WHERE id = :id") abstract suspend fun deletePrayer(id: String)
+
+    /** Inserts or updates a prayer without touching its passages and reminders (a REPLACE would cascade-delete them). */
+    @Transaction
+    open suspend fun savePrayer(p: PrayerEntity) {
+        if (insertPrayer(p) == -1L) updatePrayer(p)
+    }
+
+    @Query("UPDATE prayers SET prayed_count = prayed_count + 1, last_prayed = :now WHERE id = :id")
+    abstract suspend fun markPrayed(id: String, now: Long)
+
+    // passages
+    @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insertVerses(l: List<PrayerVerseEntity>)
+    @Query("DELETE FROM prayer_verses WHERE prayer_id = :prayerId AND verse_start = :start AND verse_end = :end")
+    abstract suspend fun deleteVerse(prayerId: String, start: Int, end: Int)
+    @Query("SELECT * FROM prayer_verses") abstract suspend fun verses(): List<PrayerVerseEntity>
+
+    // reminders
+    @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun upsertReminder(r: PrayerReminderEntity): Long
+    @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun upsertReminders(l: List<PrayerReminderEntity>)
+    @Query("DELETE FROM prayer_reminders WHERE id = :id") abstract suspend fun deleteReminder(id: Long)
+    @Query("UPDATE prayer_reminders SET enabled = :enabled WHERE id = :id") abstract suspend fun setReminderEnabled(id: Long, enabled: Boolean)
+    @Query("SELECT * FROM prayer_reminders") abstract suspend fun reminders(): List<PrayerReminderEntity>
+    @Query("SELECT * FROM prayer_reminders WHERE id = :id") abstract suspend fun reminder(id: Long): PrayerReminderEntity?
+
+    /** Every reminder with its prayer's status, for the scheduler. */
+    @Query("SELECT prayer_reminders.*, prayers.status AS status FROM prayer_reminders JOIN prayers ON prayers.id = prayer_id")
+    abstract fun observeReminderRows(): Flow<List<ReminderRow>>
+
+    @Query("DELETE FROM prayers") abstract suspend fun clearPrayers()
+    @Query("DELETE FROM prayer_people") abstract suspend fun clearPeople()
+    @Query("DELETE FROM prayer_groups") abstract suspend fun clearGroups()
+}

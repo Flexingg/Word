@@ -178,3 +178,120 @@ data class PartnerEntity(
     @ColumnInfo(name = "as_of") val asOf: Long,
     val updated: Long,
 )
+
+// ----- schema v5 (prayer) ----------------------------------------------------------------------------------------
+
+/** A group of people to pray for (family, church, small group...), named by the user. [sort] orders the chips. */
+@Entity(tableName = "prayer_groups")
+data class PrayerGroupEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val sort: Int,
+    val created: Long,
+)
+
+/** Someone the user prays for. [note] is free text (how they're doing, how to reach them). */
+@Entity(tableName = "prayer_people")
+data class PrayerPersonEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val note: String = "",
+    val created: Long,
+    val updated: Long,
+)
+
+/** Membership of a person in a group; a person can be in several. */
+@Entity(
+    tableName = "prayer_person_groups",
+    primaryKeys = ["person_id", "group_id"],
+    foreignKeys = [
+        ForeignKey(PrayerPersonEntity::class, parentColumns = ["id"], childColumns = ["person_id"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(PrayerGroupEntity::class, parentColumns = ["id"], childColumns = ["group_id"], onDelete = ForeignKey.CASCADE),
+    ],
+    indices = [Index("group_id")],
+)
+data class PrayerPersonGroupEntity(
+    @ColumnInfo(name = "person_id") val personId: String,
+    @ColumnInfo(name = "group_id") val groupId: String,
+)
+
+/**
+ * A prayer request. For someone when [personId] is set, for a whole group when only [groupId] is, and part of the
+ * user's own prayer life when neither is. [status] is "active" or "answered"; an answered prayer keeps
+ * [answeredAt] and the user's [answerNote] on how it was answered. Deleting the person deletes their prayers;
+ * deleting a group only clears [groupId].
+ */
+@Entity(
+    tableName = "prayers",
+    foreignKeys = [
+        ForeignKey(PrayerPersonEntity::class, parentColumns = ["id"], childColumns = ["person_id"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(PrayerGroupEntity::class, parentColumns = ["id"], childColumns = ["group_id"], onDelete = ForeignKey.SET_NULL),
+    ],
+    indices = [Index("person_id"), Index("group_id"), Index("status")],
+)
+data class PrayerEntity(
+    @PrimaryKey val id: String,
+    val title: String,
+    val details: String = "",
+    @ColumnInfo(name = "person_id") val personId: String? = null,
+    @ColumnInfo(name = "group_id") val groupId: String? = null,
+    val status: String = STATUS_ACTIVE,
+    val created: Long,
+    val updated: Long,
+    @ColumnInfo(name = "answered_at") val answeredAt: Long? = null,
+    @ColumnInfo(name = "answer_note") val answerNote: String = "",
+    @ColumnInfo(name = "prayed_count") val prayedCount: Int = 0,
+    @ColumnInfo(name = "last_prayed") val lastPrayed: Long? = null,
+) {
+    companion object {
+        const val STATUS_ACTIVE = "active"
+        const val STATUS_ANSWERED = "answered"
+    }
+}
+
+/** A passage linked to a prayer, [verseStart]..[verseEnd] as VerseId values (verse 0 for whole chapters, as notes). */
+@Entity(
+    tableName = "prayer_verses",
+    primaryKeys = ["prayer_id", "verse_start", "verse_end"],
+    foreignKeys = [ForeignKey(PrayerEntity::class, parentColumns = ["id"], childColumns = ["prayer_id"], onDelete = ForeignKey.CASCADE)],
+)
+data class PrayerVerseEntity(
+    @ColumnInfo(name = "prayer_id") val prayerId: String,
+    @ColumnInfo(name = "verse_start") val verseStart: Int,
+    @ColumnInfo(name = "verse_end") val verseEnd: Int,
+)
+
+/**
+ * A reminder to pray for one prayer: at [minuteOfDay] on the weekdays in [days] (bit 0 Monday .. bit 6 Sunday), or once
+ * on [date] (ISO yyyy-MM-dd) when [days] is 0. See app.word.core.model.prayer.ReminderRule.
+ */
+@Entity(
+    tableName = "prayer_reminders",
+    foreignKeys = [ForeignKey(PrayerEntity::class, parentColumns = ["id"], childColumns = ["prayer_id"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("prayer_id")],
+)
+data class PrayerReminderEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    @ColumnInfo(name = "prayer_id") val prayerId: String,
+    @ColumnInfo(name = "minute_of_day") val minuteOfDay: Int,
+    val days: Int,
+    val date: String? = null,
+    @ColumnInfo(defaultValue = "1") val enabled: Boolean = true,
+)
+
+data class PrayerWithLinks(
+    @Embedded val prayer: PrayerEntity,
+    @Relation(parentColumn = "id", entityColumn = "prayer_id") val verses: List<PrayerVerseEntity>,
+    @Relation(parentColumn = "id", entityColumn = "prayer_id") val reminders: List<PrayerReminderEntity>,
+)
+
+data class PersonWithGroups(
+    @Embedded val person: PrayerPersonEntity,
+    @Relation(parentColumn = "id", entityColumn = "person_id") val groups: List<PrayerPersonGroupEntity>,
+)
+
+/** A reminder with the state of its prayer, for scheduling. */
+data class ReminderRow(
+    @Embedded val reminder: PrayerReminderEntity,
+    val status: String,
+)

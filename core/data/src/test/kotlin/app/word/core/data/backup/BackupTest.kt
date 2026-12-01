@@ -31,6 +31,17 @@ class BackupTest {
             plansSubscribed = listOf(PlanSubscribedDto("niv-90", "2026-01-01", "calendar")),
             planProgress = listOf(PlanProgressDto("niv-90", 1, 99, "listen")),
             verseFlags = listOf(VerseFlagDto(43003016, null, 30), VerseFlagDto(19023000, 61_000, 31)),
+            prayerGroups = listOf(PrayerGroupDto("fam", "Family", 0, 1)),
+            prayerPeople = listOf(PrayerPersonDto("anna", "Anna", "Moved to Denver", listOf("fam"), 2, 3)),
+            prayers = listOf(
+                PrayerDto(
+                    "r1", "New job", "Interviews this week", personId = "anna", created = 4, updated = 5,
+                    status = "answered", answeredAt = 6, answerNote = "Offered the job!", prayedCount = 3, lastPrayed = 5,
+                    passages = listOf(PrayerPassageDto(50004006, 50004007)),
+                    reminders = listOf(PrayerReminderDto(420, 127), PrayerReminderDto(540, 0, "2026-12-24", enabled = false)),
+                ),
+                PrayerDto("r2", "Patience", created = 7, updated = 7),
+            ),
             settings = mapOf(
                 "reader" to mapOf(
                     "font_size_sp" to BackupCodec.prefToDto(21.5f)!!,
@@ -65,6 +76,11 @@ class BackupTest {
         assertEquals("2026-11-09", plan.day); assertEquals("bible-in-a-year", plan.planId); assertEquals(5, plan.planDay)
         val p = app.word.core.database.user.PartnerEntity("p1", "bible-in-a-year", "Anna", "Bible in a Year", "2026-11-01", 365, "1-8,10", 100, 101)
         assertEquals(p, p.toDto().toEntity())
+        val r = sample().data.prayers[0]
+        assertEquals("anna", r.toEntity().personId)
+        assertEquals("Offered the job!", r.toEntity().answerNote)
+        assertEquals(listOf(50004006 to 50004007), r.verseEntities().map { it.verseStart to it.verseEnd })
+        assertEquals(listOf("2026-12-24"), r.reminderEntities().mapNotNull { it.date })
     }
 
     @Test fun prefValuesRoundTrip() {

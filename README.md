@@ -19,7 +19,18 @@ Memory-friendly settings live in `gradle.properties`.
 
 ## Modules
 
-`app`, `core:{designsystem,model,database,data,media}`, `feature:{today,reader,audio,notes,plans,search,settings}`.
+`app`, `core:{designsystem,model,database,data,media}`, `feature:{today,reader,audio,notes,prayer,plans,search,settings,progress}`.
+
+## Prayer
+
+The **Prayer** tab keeps a prayer list: requests for the people in your life, for whole groups, and for your own prayer life.
+
+- **People and groups.** Add people and put them in groups you name yourself (Family, Church, Small group…); a person can be in several. The Praying list is sectioned by person or by group (⋮ menu), and the group chips filter every view.
+- **Scripture.** Link passages to a prayer by typing a reference (`Phil 4:6-7`, `Psalm 23`); tap one to open it in the reader.
+- **Reminders.** Each prayer can have reminders: every day, weekdays, chosen days, or once on a date. The notification's **Prayed** button counts the prayer as prayed; tapping it opens the prayer (`word://prayer/{id}`). Reminders pause while a prayer is marked answered.
+- **Answered.** Mark a prayer answered with the date and a note on how it was answered; it moves to the Answered list, grouped by month. **Still praying** reopens it.
+
+Prayers live in the user database (schema 5) and are part of the JSON backup.
 
 ## In launcher widgets (Omalauncher)
 

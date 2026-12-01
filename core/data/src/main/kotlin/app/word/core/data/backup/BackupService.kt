@@ -109,6 +109,14 @@ class BackupService @Inject constructor(
                 milestones = db.habitDao().milestones().map { it.toDto() },
                 verseFlags = db.verseFlagDao().all().map { it.toDto() },
                 partners = db.partnerDao().all().map { it.toDto() },
+                prayerGroups = db.prayerDao().groups().map { it.toDto() },
+                prayerPeople = db.prayerDao().let { dao ->
+                    val members = dao.personGroups().groupBy({ it.personId }, { it.groupId })
+                    dao.people().map { p ->
+                        PrayerPersonDto(p.person.id, p.person.name, p.person.note, members[p.person.id].orEmpty(), p.person.created, p.person.updated)
+                    }
+                },
+                prayers = db.prayerDao().prayers().map { it.toDto() },
                 settings = settings,
             ),
         )
@@ -167,6 +175,8 @@ class BackupService @Inject constructor(
                 db.planDao().clearCustoms(); db.planDao().clearOverrides(); db.habitDao().clearMilestones()
                 db.verseFlagDao().clear()
                 db.partnerDao().clear()
+                // people and prayers go with their groups' cascades; clear all three explicitly anyway
+                db.prayerDao().clearPrayers(); db.prayerDao().clearPeople(); db.prayerDao().clearGroups()
             }
             for (n in d.notes) {
                 val old = existing[n.id]?.note
@@ -200,6 +210,7 @@ class BackupService @Inject constructor(
             db.habitDao().upsertMilestones(d.milestones.map { it.toEntity() })
             db.verseFlagDao().insertAll(d.verseFlags.map { it.toEntity() })
             db.partnerDao().putAll(d.partners.map { it.toEntity() })
+            restorePrayers(d)
         }
         for ((name, values) in d.settings) {
             val store = stores[name] ?: continue
@@ -209,7 +220,35 @@ class BackupService @Inject constructor(
             }
         }
         val verb = if (mode == RestoreMode.REPLACE) "Replaced with" else "Merged"
-        return RestoreResult("$verb backup: ${d.notes.size} notes, ${d.highlights.size} highlights, ${d.bookmarks.size} bookmarks")
+        return RestoreResult("$verb backup: ${d.notes.size} notes, ${d.highlights.size} highlights, ${d.bookmarks.size} bookmarks" +
+            if (d.prayers.isNotEmpty()) ", ${d.prayers.size} prayers" else "")
+    }
+
+    /** Groups, people and memberships are added when missing; a prayer replaces the local copy when it is newer. */
+    private suspend fun restorePrayers(d: BackupData) {
+        val dao = db.prayerDao()
+        dao.insertGroups(d.prayerGroups.map { it.toEntity() })
+        val groupIds = dao.groups().map { it.id }.toSet()
+        dao.insertPeople(d.prayerPeople.map { it.toEntity() })
+        dao.insertPersonGroups(
+            d.prayerPeople.flatMap { p -> p.groupIds.filter { it in groupIds }.map { app.word.core.database.user.PrayerPersonGroupEntity(p.id, it) } },
+        )
+        val personIds = dao.people().map { it.person.id }.toSet()
+        for (p in d.prayers) {
+            val entity = p.toEntity().copy(
+                personId = p.personId?.takeIf { it in personIds },
+                groupId = p.groupId?.takeIf { it in groupIds },
+            )
+            val old = dao.prayer(p.id)
+            if (old == null) {
+                dao.insertPrayer(entity)
+                dao.insertVerses(p.verseEntities())
+                dao.upsertReminders(p.reminderEntities())
+            } else if (old.prayer.updated < p.updated) {
+                dao.updatePrayer(entity)
+                dao.insertVerses(p.verseEntities())
+            }
+        }
     }
 
     private fun maxOfNullable(a: Long?, b: Long?): Long? = if (a == null) b else if (b == null) a else maxOf(a, b)
