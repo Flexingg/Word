@@ -15,6 +15,8 @@ import androidx.room.RoomDatabase
         HighlightEntity::class, BookmarkEntity::class, NoteEntity::class, NoteTagEntity::class,
         SessionEntity::class, ChapterProgressEntity::class, PlanSubscribedEntity::class, PlanProgressEntity::class,
         CustomPlanEntity::class, PlanOverrideEntity::class, MilestoneEntity::class, VerseFlagEntity::class, PartnerEntity::class,
+        PrayerGroupEntity::class, PrayerPersonEntity::class, PrayerPersonGroupEntity::class, PrayerEntity::class,
+        PrayerVerseEntity::class, PrayerReminderEntity::class,
     ],
     version = UserDatabase.VERSION,
     exportSchema = true,
@@ -28,9 +30,10 @@ abstract class UserDatabase : RoomDatabase() {
     abstract fun planDao(): PlanDao
     abstract fun verseFlagDao(): VerseFlagDao
     abstract fun partnerDao(): PartnerDao
+    abstract fun prayerDao(): PrayerDao
 
     companion object {
-        const val VERSION = 4
+        const val VERSION = 5
         const val NAME = "user.db"
 
         /** 1 -> 2: custom plans, per-subscription plan overrides (catch-up) and achieved milestones. */
@@ -80,8 +83,59 @@ abstract class UserDatabase : RoomDatabase() {
             }
         }
 
+        /** 4 -> 5: the prayer list (groups, people, prayers, linked passages and reminders). */
+        val MIGRATION_4_5 = object : androidx.room.migration.Migration(4, 5) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `prayer_groups` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `sort` " +
+                        "INTEGER NOT NULL, `created` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `prayer_people` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `note` " +
+                        "TEXT NOT NULL, `created` INTEGER NOT NULL, `updated` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `prayer_person_groups` (`person_id` TEXT NOT NULL, `group_id` TEXT " +
+                        "NOT NULL, PRIMARY KEY(`person_id`, `group_id`), FOREIGN KEY(`person_id`) REFERENCES " +
+                        "`prayer_people`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`group_id`) " +
+                        "REFERENCES `prayer_groups`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_prayer_person_groups_group_id` ON `prayer_person_groups` " +
+                        "(`group_id`)",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `prayers` (`id` TEXT NOT NULL, `title` TEXT NOT NULL, `details` TEXT " +
+                        "NOT NULL, `person_id` TEXT, `group_id` TEXT, `status` TEXT NOT NULL, `created` INTEGER NOT " +
+                        "NULL, `updated` INTEGER NOT NULL, `answered_at` INTEGER, `answer_note` TEXT NOT NULL, " +
+                        "`prayed_count` INTEGER NOT NULL, `last_prayed` INTEGER, PRIMARY KEY(`id`), FOREIGN " +
+                        "KEY(`person_id`) REFERENCES `prayer_people`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , " +
+                        "FOREIGN KEY(`group_id`) REFERENCES `prayer_groups`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL " +
+                        ")",
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_prayers_person_id` ON `prayers` (`person_id`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_prayers_group_id` ON `prayers` (`group_id`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_prayers_status` ON `prayers` (`status`)")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `prayer_verses` (`prayer_id` TEXT NOT NULL, `verse_start` INTEGER " +
+                        "NOT NULL, `verse_end` INTEGER NOT NULL, PRIMARY KEY(`prayer_id`, `verse_start`, `verse_end`), " +
+                        "FOREIGN KEY(`prayer_id`) REFERENCES `prayers`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `prayer_reminders` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`prayer_id` TEXT NOT NULL, `minute_of_day` INTEGER NOT NULL, `days` INTEGER NOT NULL, `date` " +
+                        "TEXT, `enabled` INTEGER NOT NULL DEFAULT 1, FOREIGN KEY(`prayer_id`) REFERENCES `prayers`(`id`) " +
+                        "ON UPDATE NO ACTION ON DELETE CASCADE )",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_prayer_reminders_prayer_id` ON `prayer_reminders` " +
+                        "(`prayer_id`)",
+                )
+            }
+        }
+
         /** All migrations, in order. */
-        val MIGRATIONS: Array<androidx.room.migration.Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+        val MIGRATIONS: Array<androidx.room.migration.Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
 
         fun create(context: Context): UserDatabase = builder(context, NAME).build()
 

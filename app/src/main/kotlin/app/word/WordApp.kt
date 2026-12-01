@@ -3,6 +3,7 @@ package app.word
 import android.app.Application
 import app.word.core.data.HabitEngine
 import app.word.core.data.vault.VaultSyncScheduler
+import app.word.core.habit.PrayerReminderScheduler
 import app.word.core.habit.ReminderScheduler
 import app.word.widget.WidgetUpdater
 import dagger.hilt.android.HiltAndroidApp
@@ -14,6 +15,7 @@ class WordApp : Application() {
     @Inject lateinit var habitEngine: HabitEngine
     @Inject lateinit var reminders: ReminderScheduler
     @Inject lateinit var widgets: WidgetUpdater
+    @Inject lateinit var prayerReminders: PrayerReminderScheduler
 
     override fun onCreate() {
         super.onCreate()
@@ -21,5 +23,6 @@ class WordApp : Application() {
         habitEngine.start()
         reminders.start()
         widgets.start()
+        prayerReminders.start()
     }
 }

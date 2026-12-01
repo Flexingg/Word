@@ -83,6 +83,25 @@ class UserDatabaseMigrationTest {
         }
     }
 
+    @Test fun migration4To5KeepsNotesAndAddsThePrayerTables() {
+        helper.createDatabase("migration-test-6", 4).use { db ->
+            db.execSQL("INSERT INTO notes (id, kind, title, body_md, created, updated, deleted) VALUES ('a','free','t','b',1,1,0)")
+        }
+        helper.runMigrationsAndValidate("migration-test-6", 5, true, UserDatabase.MIGRATION_4_5).use { db ->
+            db.query("SELECT title FROM notes WHERE id = 'a'").use { assertEquals(true, it.moveToFirst()); assertEquals("t", it.getString(0)) }
+            db.execSQL("INSERT INTO prayer_groups (id, name, sort, created) VALUES ('g','Family',0,1)")
+            db.execSQL("INSERT INTO prayer_people (id, name, note, created, updated) VALUES ('p','Anna','',1,1)")
+            db.execSQL("INSERT INTO prayer_person_groups (person_id, group_id) VALUES ('p','g')")
+            db.execSQL(
+                "INSERT INTO prayers (id, title, details, person_id, group_id, status, created, updated, answer_note, prayed_count) " +
+                    "VALUES ('r','Healing','','p',NULL,'active',1,1,'',0)",
+            )
+            db.execSQL("INSERT INTO prayer_verses (prayer_id, verse_start, verse_end) VALUES ('r', 50004006, 50004007)")
+            db.execSQL("INSERT INTO prayer_reminders (prayer_id, minute_of_day, days) VALUES ('r', 420, 127)")
+            db.query("SELECT enabled FROM prayer_reminders").use { assertEquals(true, it.moveToFirst()); assertEquals(1, it.getInt(0)) }
+        }
+    }
+
     @Test fun migrateAll() {
         helper.createDatabase("migration-test-2", 1).close()
         helper.runMigrationsAndValidate("migration-test-2", UserDatabase.VERSION, true, *UserDatabase.MIGRATIONS).close()

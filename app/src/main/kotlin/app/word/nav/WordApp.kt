@@ -114,6 +114,9 @@ import androidx.navigation.navDeepLink
 import app.word.feature.audio.AudioScreen
 import app.word.feature.notes.NoteEditorScreen
 import app.word.feature.notes.NotesScreen
+import app.word.feature.prayer.PersonScreen
+import app.word.feature.prayer.PrayerEditorScreen
+import app.word.feature.prayer.PrayerScreen
 import app.word.feature.plans.PlanBuilderScreen
 import app.word.feature.plans.PlanDetailScreen
 import app.word.feature.plans.PlansScreen
@@ -164,7 +167,8 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: User
     // Reader, Search, Lexicon, Progress and the plan screens draw their own top bars.
     val ownsTopBar = topLevel == TopLevelDestination.READ || isRouteOf(Search::class) || isRouteOf(Lexicon::class) ||
         isRouteOf(NoteEditor::class) || isRoute(Progress) || isRoute(YearInReview) || isRouteOf(PlanDetail::class) || isRoute(PlanBuilder) ||
-        isRoute(FlagQueue) || isRouteOf(ShareImport::class)
+        isRoute(FlagQueue) || isRouteOf(ShareImport::class) ||
+        isRouteOf(PrayerEditor::class) || isRouteOf(PrayerLink::class) || isRouteOf(PrayerPerson::class)
     val showBottomBar = topLevel != null
     val reduceMotion = WordTheme.fluid.reduceMotion
     val density = LocalDensity.current
@@ -362,6 +366,41 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: User
                 NoteEditorScreen(
                     sharedKey = entry.toRoute<NoteEditor>().noteId?.let { "note-$it" },
                     onBack = { navController.popBackStack() },
+                    onOpenReader = { book, chapter, verse -> navController.navigate(Reader(book, chapter, verse)) },
+                )
+            }
+            fluidComposable<Prayer>(
+                deepLinks = listOf(navDeepLink<Prayer>(basePath = "${DEEP_LINK_BASE}prayer")),
+            ) {
+                PrayerScreen(
+                    onOpenPrayer = { navController.navigate(PrayerEditor(prayerId = it)) },
+                    onNewPrayer = { personId, groupId -> navController.navigate(PrayerEditor(personId = personId, groupId = groupId)) },
+                    onOpenPerson = { navController.navigate(PrayerPerson(it)) },
+                    onOpenReader = { book, chapter, verse -> navController.navigate(Reader(book, chapter, verse)) },
+                )
+            }
+            fluidComposable<PrayerEditor> {
+                PrayerEditorScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenReader = { book, chapter, verse -> navController.navigate(Reader(book, chapter, verse)) },
+                )
+            }
+            fluidComposable<PrayerLink>(
+                deepLinks = listOf(navDeepLink<PrayerLink>(basePath = "${DEEP_LINK_BASE}prayer")),
+            ) {
+                PrayerEditorScreen(
+                    onBack = {
+                        // Opened from a notification: Back goes to the prayer list rather than out of the app.
+                        if (!navController.popBackStack()) navController.navigateTopLevel(Prayer)
+                    },
+                    onOpenReader = { book, chapter, verse -> navController.navigate(Reader(book, chapter, verse)) },
+                )
+            }
+            fluidComposable<PrayerPerson> {
+                PersonScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenPrayer = { navController.navigate(PrayerEditor(prayerId = it)) },
+                    onNewPrayer = { navController.navigate(PrayerEditor(personId = it)) },
                     onOpenReader = { book, chapter, verse -> navController.navigate(Reader(book, chapter, verse)) },
                 )
             }

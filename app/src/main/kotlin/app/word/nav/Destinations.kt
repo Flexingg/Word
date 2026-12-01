@@ -11,6 +11,8 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.VolunteerActivism
+import androidx.compose.material.icons.outlined.VolunteerActivism
 import androidx.compose.ui.graphics.vector.ImageVector
 import kotlinx.serialization.Serializable
 
@@ -19,6 +21,8 @@ import kotlinx.serialization.Serializable
 @Serializable data object Listen
 @Serializable data object Notes
 @Serializable data object Plans
+/** The prayer list. Deep link: `word://prayer`. */
+@Serializable data object Prayer
 /** Deep link: `word://settings` (where launchers are allowed to read Word's summary). */
 @Serializable data object Settings
 
@@ -72,6 +76,17 @@ import kotlinx.serialization.Serializable
     val planDay: Int? = null,
 )
 
+/**
+ * A prayer: open one with [prayerId], or start one, optionally for a person ([personId]) or a whole group ([groupId]).
+ */
+@Serializable data class PrayerEditor(val prayerId: String? = null, val personId: String? = null, val groupId: String? = null)
+
+/** One prayer, as reminder notifications open it: `word://prayer/{prayerId}`. */
+@Serializable data class PrayerLink(val prayerId: String)
+
+/** Someone on the prayer list, with the prayers for them. */
+@Serializable data class PrayerPerson(val personId: String)
+
 const val DEEP_LINK_BASE = "word://"
 
 /** Top-level bottom-bar destinations. */
@@ -85,5 +100,6 @@ enum class TopLevelDestination(
     READ(Read, "Read", Icons.Outlined.AutoStories, Icons.Filled.AutoStories),
     LISTEN(Listen, "Listen", Icons.Outlined.Headphones, Icons.Filled.Headphones),
     NOTES(Notes, "Notes", Icons.Outlined.Edit, Icons.Filled.Edit),
+    PRAYER(Prayer, "Prayer", Icons.Outlined.VolunteerActivism, Icons.Filled.VolunteerActivism),
     PLANS(Plans, "Plans", Icons.Outlined.CalendarMonth, Icons.Filled.CalendarMonth),
 }
