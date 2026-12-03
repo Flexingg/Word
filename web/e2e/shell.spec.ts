@@ -12,10 +12,9 @@ test.describe('app shell', () => {
     await expect(page.getByRole('heading', { name: /Good|Peace/ })).toBeVisible();
     await expect(nav.getByRole('link', { name: 'Today' })).toHaveAttribute('aria-current', 'page');
 
-    // Each tab loads its (lazy) feature placeholder.
+    // Each tab loads its (lazy) feature module.
     await goTab(page, 'Listen');
     await expect(page.getByRole('heading', { name: 'Listen', level: 1 })).toBeVisible();
-    await expect(page.getByText('Coming soon')).toBeVisible();
     await goTab(page, 'Plans');
     await expect(page.getByRole('heading', { name: 'Plans', level: 1 })).toBeVisible();
     await goTab(page, 'Notes');

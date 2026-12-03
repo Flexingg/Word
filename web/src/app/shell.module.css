@@ -51,7 +51,7 @@
   justify-content: space-between;
   height: calc(var(--header-h) + var(--safe-top));
   padding: var(--safe-top) var(--gutter) 0;
-  background: color-mix(in srgb, var(--bg) 72%, transparent);
+  background: color-mix(in srgb, var(--bg) 94%, transparent);
   -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.4);
   backdrop-filter: blur(var(--glass-blur)) saturate(1.4);
 }
