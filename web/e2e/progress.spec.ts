@@ -46,7 +46,7 @@ async function openProgress(page: Page) {
 }
 
 test('coverage map shows read, listened and both chapters and the book count', async ({ page }) => {
-  const { uid } = await signIn(page, uniqueName('Progress'));
+  const { uid } = await signIn(page, uniqueName('Progress1'));
   await seedProgress(uid);
   await openProgress(page);
 
@@ -60,7 +60,7 @@ test('coverage map shows read, listened and both chapters and the book count', a
 });
 
 test('a seeded session lights up today in the heatmap and the stats', async ({ page }) => {
-  const { uid } = await signIn(page, uniqueName('Progress'));
+  const { uid } = await signIn(page, uniqueName('Progress2'));
   await seedProgress(uid);
   await openProgress(page);
 
@@ -74,7 +74,7 @@ test('a seeded session lights up today in the heatmap and the stats', async ({ p
 });
 
 test('tapping a coverage cell opens the reader', async ({ page }) => {
-  const { uid } = await signIn(page, uniqueName('Progress'));
+  const { uid } = await signIn(page, uniqueName('Progress3'));
   await seedProgress(uid);
   await openProgress(page);
 
@@ -83,7 +83,7 @@ test('tapping a coverage cell opens the reader', async ({ page }) => {
 });
 
 test('Year in Review shows the seeded numbers', async ({ page }) => {
-  const { uid } = await signIn(page, uniqueName('Progress'));
+  const { uid } = await signIn(page, uniqueName('Progress4'));
   await seedProgress(uid);
   await openProgress(page);
 
@@ -104,7 +104,7 @@ test('Year in Review shows the seeded numbers', async ({ page }) => {
 });
 
 test('a brand new account sees an encouraging empty year', async ({ page }) => {
-  await signIn(page, uniqueName('Progress'));
+  await signIn(page, uniqueName('Progress5'));
   await page.goto('/progress/year');
   await expect(page.getByText(/is a fresh page/)).toBeVisible();
 });

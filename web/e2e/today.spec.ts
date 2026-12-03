@@ -106,3 +106,36 @@ test('unseen milestones are celebrated once and marked seen', async ({ page }) =
   await expect(page.getByTestId('goal-ring')).toBeVisible();
   await expect(page.getByTestId('milestone-sheet')).toHaveCount(0);
 });
+
+// Phone screenshots for docs: HABIT_SHOTS=1 EMU_PORT_BASE=... npm run e2e:full -- e2e/today.spec.ts -g screenshots
+test('habit screenshots (390x844 @2x)', async ({ browser }) => {
+  test.skip(!process.env.HABIT_SHOTS, 'set HABIT_SHOTS=1');
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  const { uid } = await signIn(page, uniqueName('Shots'));
+  for (const id of ['first_chapter', 'first_book', 'streak_7', 'streak_30']) await seed(uid, 'milestones', id, { achievedAt: int(Date.now()), seen: { booleanValue: true } });
+  for (const d of [0, 1, 2, 3, 4, 5, 6, 9, 10, 20, 35, 60, 90]) await seedSession(uid, d, d === 0 ? 420 : 300 + ((d * 97) % 900), d % 3 === 0 ? 'listen' : 'read');
+  for (let c = 1; c <= 21; c++) await seed(uid, 'chapterProgress', String(43000 + c), { readAt: int(Date.now() - c * DAY), ...(c % 2 ? { listenedAt: int(Date.now() - c * DAY) } : {}), readCount: int(1), listenCount: int(c % 2) });
+  for (let c = 1; c <= 31; c++) await seed(uid, 'chapterProgress', String(19000 + c), { listenedAt: int(Date.now() - c * DAY), readCount: int(0), listenCount: int(1) });
+  const start = new Date(Date.now() - 3 * DAY);
+  const p = (n: number) => String(n).padStart(2, '0');
+  await seed(uid, 'plans', 'gospels-30', {
+    startDate: str(`${start.getFullYear()}-${p(start.getMonth() + 1)}-${p(start.getDate())}`),
+    mode: str('subscription'),
+    progress: { mapValue: { fields: { '1': { mapValue: { fields: { completedAt: int(Date.now() - 2 * DAY), via: str('read') } } } } } },
+  });
+  await page.goto('/');
+  await expect(page.getByTestId('goal-ring')).toBeVisible();
+  await expect(page.getByTestId('plan-reading')).toBeVisible();
+  await page.waitForTimeout(1200);
+  await page.screenshot({ path: 'docs/habit-today.png', fullPage: true });
+  await page.goto('/plans/gospels-30');
+  await expect(page.getByTestId('plan-day')).toBeVisible();
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: 'docs/habit-plan.png', fullPage: true });
+  await page.goto('/progress');
+  await expect(page.getByTestId('cov-43-3')).toBeVisible();
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: 'docs/habit-progress.png' });
+  await ctx.close();
+});

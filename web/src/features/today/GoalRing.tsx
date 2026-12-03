@@ -58,7 +58,7 @@ export function GoalRing({ progress }: { progress: GoalProgress }) {
       </svg>
       <div className={s.ringText}>
         {progress.met ? <span className={s.ringCheck}>{'✓'}</span> : <strong>{big}</strong>}
-        <span>{progress.met ? 'Done today' : small}</span>
+        {progress.met ? <span className="sr-only">Done today</span> : <span>{small}</span>}
       </div>
       {celebrate && (
         <span className={s.sparks} aria-hidden="true">
