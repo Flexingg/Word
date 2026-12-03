@@ -105,13 +105,10 @@ export function todayProgress(list: readonly TodayPlanReading[]): PlanDayProgres
   return { done, total };
 }
 
-export type ProgressMap = Record<string, { completedAt: number; via: 'read' | 'listen' }>;
+export type ProgressMap = Record<string, { completedAt: number; via: 'read' | 'listen' | 'manual' }>;
 
-/**
- * Progress map with `day` marked done. The shared schema only carries `read | listen` (Android's `manual` is read back as
- * `read`), so a hand-made mark is stored as `read`.
- */
-export function markedDay(progress: Readonly<ProgressMap>, day: number, now: number, via: 'read' | 'listen' = 'read'): ProgressMap {
+/** Progress map with `day` marked done. A hand-made mark is stored as `manual`, as on Android. */
+export function markedDay(progress: Readonly<ProgressMap>, day: number, now: number, via: 'read' | 'listen' | 'manual' = 'manual'): ProgressMap {
   return { ...progress, [String(day)]: { completedAt: now, via } };
 }
 

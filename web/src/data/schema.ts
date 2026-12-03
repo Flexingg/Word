@@ -92,7 +92,7 @@ export interface ChapterProgressData {
 
 // ---- plans ------------------------------------------------------------------------------------------------------------
 
-export type PlanVia = 'read' | 'listen';
+export type PlanVia = 'read' | 'listen' | 'manual';
 export interface PlanProgressEntry {
   completedAt: number;
   via: PlanVia;

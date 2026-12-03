@@ -70,7 +70,7 @@ const planProgress: Field<Record<string, PlanProgressEntry>> = {
     const out: Record<string, PlanProgressEntry> = {};
     for (const [day, e] of Object.entries(v)) {
       if (!isObj(e) || typeof e.completedAt !== 'number') continue;
-      out[day] = { completedAt: e.completedAt, via: e.via === 'listen' ? 'listen' : 'read' };
+      out[day] = { completedAt: e.completedAt, via: e.via === 'listen' || e.via === 'manual' ? e.via : 'read' };
     }
     return out;
   },

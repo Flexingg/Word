@@ -4,7 +4,8 @@ import { useSetting } from '../../data';
 import { books, formatPassage, readPath } from '../../lib/bible';
 import { useHabit, useMilestoneEngine } from '../../lib/habit/hooks';
 import { usePlanAutoComplete, usePlans, useTodayReadings } from '../../lib/plans/hooks';
-import { player, usePosition } from '../../lib/stores';
+import { loadResume } from '../../lib/audio/resume';
+import { player, usePlayer, usePosition } from '../../lib/stores';
 import { Button, Card, Icon, PageHeader, Spinner } from '../../ui';
 import { GoalRing } from './GoalRing';
 import { MilestoneHost } from './MilestoneHost';
@@ -30,10 +31,19 @@ export default function TodayPage() {
   usePlanAutoComplete(plans);
 
   const first = (user?.displayName ?? '').split(' ')[0];
-  const fresh = pos.updatedAt === 0;
-  const target = fresh ? { book: 43, chapter: 1, verse: 1 } : pos;
-  const where = formatPassage(books.name(target.book), target.chapter);
   const listenFirst = lastMode === 'listen';
+  const playerIdle = usePlayer((p) => p.chapter === null);
+  // Last listened chapter on this device (audio engine's resume point). When listening was the last thing done and it is
+  // newer than the reading position, the card continues the listening instead.
+  const resume = listenFirst ? loadResume() : null;
+  const resumeListening = resume !== null && resume.updatedAt >= pos.updatedAt;
+  const fresh = pos.updatedAt === 0 && !resumeListening;
+  const target = resumeListening ? { book: resume.book, chapter: resume.chapter, verse: 1 } : fresh ? { book: 43, chapter: 1, verse: 1 } : pos;
+  const where = formatPassage(books.name(target.book), target.chapter);
+  const listen = () => {
+    if (resumeListening && playerIdle) player.resume();
+    else player.play({ book: target.book, chapter: target.chapter });
+  };
   const { stats } = model;
 
   const readBtn = (
@@ -42,7 +52,7 @@ export default function TodayPage() {
     </Button>
   );
   const listenBtn = (
-    <Button icon="listen" variant={listenFirst ? 'filled' : 'tonal'} onClick={() => player.play({ book: target.book, chapter: target.chapter })}>
+    <Button icon="listen" variant={listenFirst ? 'filled' : 'tonal'} onClick={listen}>
       Listen
     </Button>
   );
@@ -55,7 +65,7 @@ export default function TodayPage() {
         <span className={s.heroEyebrow}>{fresh ? 'Begin' : 'Continue'}</span>
         <h2 className={s.heroTitle}>{where}</h2>
         <p className={s.heroText}>
-          {fresh ? 'A good place to start: the Gospel of John.' : target.verse > 1 ? `Pick up at verse ${target.verse}.` : 'Pick up exactly where you left off.'}
+          {resumeListening ? 'Keep listening where you stopped.' : fresh ? 'A good place to start: the Gospel of John.' : target.verse > 1 ? `Pick up at verse ${target.verse}.` : 'Pick up exactly where you left off.'}
         </p>
         <div className={s.heroActions}>
           {listenFirst ? (
