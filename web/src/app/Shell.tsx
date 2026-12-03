@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, NavLink, Outlet, useLocation } from 'react-router';
+import { Link, NavLink, Outlet, useLocation, useNavigationType } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
 import { usePlayer } from '../lib/stores/player';
 import { Icon, IconButton, ToastHost, type IconName } from '../ui';
@@ -112,11 +112,18 @@ function LivingGlow() {
 
 export function Shell({ tabs, menu }: { tabs: readonly NavTab[]; menu: readonly MenuItem[] }) {
   const { pathname } = useLocation();
-  const first = useRef(true);
+  const navType = useNavigationType();
+  const prevPath = useRef<string | null>(null);
   useEffect(() => {
-    if (first.current) first.current = false;
-    else window.scrollTo(0, 0);
-  }, [pathname]);
+    const prev = prevPath.current;
+    prevPath.current = pathname;
+    if (prev === null) return;
+    // New screens start at the top, but not when a screen only rewrites its own URL (REPLACE, e.g. the reader following
+    // the visible chapter while you scroll) or moves within the reader, which positions itself.
+    if (navType === 'REPLACE') return;
+    if (prev.startsWith('/read') && pathname.startsWith('/read')) return;
+    window.scrollTo(0, 0);
+  }, [pathname, navType]);
 
   return (
     <div className={s.shell}>

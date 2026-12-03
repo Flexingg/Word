@@ -188,3 +188,37 @@ test('screenshots', async ({ browser }) => {
     await ctx.close();
   }
 });
+
+// Regression: scrolling used to jump backwards (the shell reset scroll on the reader's own URL updates) and
+// scrolling up raced through chapters. Down must only ever move forward; up must walk back one chapter at a time.
+test('continuous scroll moves steadily down and back up across chapters', async ({ page }) => {
+  await openJohn3(page, 'Reader scroll');
+  await page.waitForTimeout(800);
+  const state = () =>
+    page.evaluate(() => ({ y: window.scrollY, chapter: Number(location.pathname.split('/').pop()), book: location.pathname.split('/')[2] }));
+  await page.mouse.move(200, 400);
+  let prev = await state();
+  for (let i = 0; i < 24; i++) {
+    await page.mouse.wheel(0, 400);
+    await page.waitForTimeout(120);
+    const s = await state();
+    expect(s.y, `scrolling down moved back at step ${i}`).toBeGreaterThanOrEqual(prev.y);
+    expect(s.book).toBe('john');
+    expect(s.chapter).toBeGreaterThanOrEqual(prev.chapter);
+    prev = s;
+  }
+  expect(prev.chapter).toBeGreaterThan(3);
+  const seen: string[] = [];
+  for (let i = 0; i < 70; i++) {
+    await page.mouse.wheel(0, -400);
+    await page.waitForTimeout(120);
+    const s = await state();
+    const key = `${s.book} ${s.chapter}`;
+    if (seen[seen.length - 1] !== key) seen.push(key);
+  }
+  // Every chapter on the way up is visited in order, none skipped: john N .. john 1, then luke 24.
+  const johns = seen.filter((k) => k.startsWith('john')).map((k) => Number(k.split(' ')[1]));
+  for (let i = 1; i < johns.length; i++) expect(johns[i]).toBe(johns[i - 1]! - 1);
+  expect(seen).toContain('john 1');
+  expect(seen).toContain('luke 24');
+});
