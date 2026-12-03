@@ -176,8 +176,7 @@ const { doc } = useDoc('prayers', id);
 * Identical subscriptions share one Firestore listener; subscribing in several components is cheap.
 * Writes work offline and resolve `done` when the server acknowledges. Show state with `<SyncBadge fromCache hasPendingWrites />`.
 * Non-React: `subscribe(uid, name, listener, spec)`, `put(uid, name, data, id?)`, `patch`, `remove`.
-* Times inside docs are epoch ms numbers; `created`/`updated` are Dates. Note `kind` for day notes is `'daily'` (what the rules
-  allow); Android calls it `day`.
+* Times inside docs are epoch ms numbers; `created`/`updated` are Dates. Note `kind` for day notes is `'day'`, as on Android.
 * Rules reject anything else: unknown collections, note `kind`s, wrong types. The emulator test
   `src/data/collection.emulator.test.ts` proves every collection round-trips; run `npm run test:emu` if you change nothing but
   doubt a write.

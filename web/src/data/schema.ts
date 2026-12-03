@@ -8,8 +8,7 @@
  *  - `deleted: true` is a tombstone. Documents are never hard-deleted by the app; every layer filters tombstones.
  *  - Verse numbers are VerseIds (BBCCCVVV, see `lib/bible/verseId.ts`). Verse 0 anchors a whole chapter; a run of
  *    chapters ends at verse 999 of the last (`END_OF_CHAPTER`).
- *  - `kind` of a day note is `'daily'` on the web (what firestore.rules allows). Android calls it `day`; the sync layer
- *    on Android must map day <-> daily.
+ *  - `kind` of a day note is `'day'`, the same id Android uses (NoteKind.DAY).
  *
  * The firestore.rules (platform repo, do not edit) accept only the collections listed in `COLLECTION_NAMES`.
  */
@@ -27,8 +26,8 @@ export interface SyncMeta {
 
 // ---- notes ------------------------------------------------------------------------------------------------------------
 
-export type NoteKind = 'free' | 'verse' | 'chapter' | 'plan' | 'daily';
-export const NOTE_KINDS: readonly NoteKind[] = ['free', 'verse', 'chapter', 'plan', 'daily'];
+export type NoteKind = 'free' | 'verse' | 'chapter' | 'plan' | 'day';
+export const NOTE_KINDS: readonly NoteKind[] = ['free', 'verse', 'chapter', 'plan', 'day'];
 
 /** doc id: uuid. Rules validate this collection strictly (title <= 500, bodyMd <= 200000, tags <= 50). */
 export interface NoteData {
@@ -40,7 +39,7 @@ export interface NoteData {
   /** Verse notes: first verse id. Chapter notes: verse 0 of the chapter. */
   anchorStart?: number;
   anchorEnd?: number;
-  /** ISO date yyyy-MM-dd of a `daily` or `plan` note. */
+  /** ISO date yyyy-MM-dd of a `day` or `plan` note. */
   day?: string;
   /** Plan id and 1-based day of a `plan` note. */
   planId?: string;
