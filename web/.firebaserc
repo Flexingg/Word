@@ -1,4 +1,16 @@
 {
-  "projects": { "default": "demo-cor925" },
-  "targets": {}
+  "projects": {
+    "default": "cor-1-9-25",
+    "demo": "demo-cor925"
+  },
+  "targets": {
+    "cor-1-9-25": {
+      "hosting": {
+        "word": [
+          "word-cor925"
+        ]
+      }
+    }
+  },
+  "etags": {}
 }
