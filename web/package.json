@@ -5,11 +5,16 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "content": "python3 ../tools/pipeline/export_web.py",
+    "prebuild": "node scripts/ensure-content.mjs",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "typecheck": "tsc -b",
-    "test": "vitest run --passWithNoTests --exclude 'e2e/**' --exclude 'node_modules/**'",
+    "test": "vitest run --passWithNoTests --exclude 'e2e/**' --exclude 'node_modules/**' --exclude 'src/**/*.emulator.test.ts'",
+    "test:emu": "node scripts/e2e-full.mjs --vitest",
+    "emulators": "node scripts/emulators.mjs",
     "e2e": "playwright test --trace off",
+    "e2e:full": "node scripts/e2e-full.mjs",
     "deploy": "firebase deploy --only hosting:word"
   },
   "dependencies": {

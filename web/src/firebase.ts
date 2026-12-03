@@ -3,6 +3,7 @@ import { connectAuthEmulator, getAuth } from 'firebase/auth';
 import {
   connectFirestoreEmulator,
   initializeFirestore,
+  memoryLocalCache,
   persistentLocalCache,
   persistentMultipleTabManager,
 } from 'firebase/firestore';
@@ -22,12 +23,16 @@ export const app = initializeApp({
 
 export const auth = getAuth(app);
 
-// Offline support: IndexedDB cache shared between tabs.
+// Offline support: IndexedDB cache shared between tabs (memory cache where there is no IndexedDB, e.g. node tests).
 export const db = initializeFirestore(app, {
-  localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
+  localCache:
+    typeof indexedDB === 'undefined'
+      ? memoryLocalCache()
+      : persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
 });
 
 if (useEmulators) {
-  connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
-  connectFirestoreEmulator(db, '127.0.0.1', 8180);
+  // Ports come from vite.config.ts (VITE_*_EMULATOR_PORT, else EMU_PORT_BASE, else the 9099 / 8180 defaults).
+  connectAuthEmulator(auth, `http://127.0.0.1:${__AUTH_EMULATOR_PORT__}`, { disableWarnings: true });
+  connectFirestoreEmulator(db, '127.0.0.1', __FIRESTORE_EMULATOR_PORT__);
 }
