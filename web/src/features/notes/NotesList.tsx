@@ -117,7 +117,7 @@ export function NotesList() {
           icon="notes"
           title={filtered ? 'No matching notes' : 'No notes yet'}
           description={filtered ? 'Try a different search or clear the filters.' : 'Tap a verse in the reader, or start a note here.'}
-          action={filtered ? <Button variant="tonal" onClick={() => setFilter(NO_FILTER)}>Clear filters</Button> : <Button to="/notes/new">New note</Button>}
+          action={filtered ? <Button variant="tonal" onClick={() => setFilter(NO_FILTER)}>Clear filters</Button> : <Button to="/notes/new">Write your first note</Button>}
         />
       )}
       {groups.map((g) => (

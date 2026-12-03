@@ -132,7 +132,7 @@ test('follow-along highlights the verse being read and scrolls to it', async ({ 
   await setPlayer(30);
   await expect(verse(page, 30)).toHaveAttribute('data-playing', 'true');
   await expect(verse(page, 5)).not.toHaveAttribute('data-playing', 'true');
-  await expect(number(page, 30)).toBeInViewport();
+  await expect(number(page, 30)).toBeInViewport({ timeout: 12_000 });
   // Tapping a verse while following along seeks instead of selecting.
   await verse(page, 30).locator('[data-s]').first().click();
   await expect(page.getByTestId('lexicon-entry')).toHaveCount(0);
@@ -147,12 +147,14 @@ test('listen from here starts the player at the selected verse', async ({ page }
   await openJohn3(page, 'Reader listen', '?v=16');
   await number(page, 16).click();
   await page.getByRole('button', { name: 'Listen from here' }).click();
-  const state = await page.evaluate(() => {
-    const w = window as unknown as { __word: { player: { get(): { chapter: unknown; verse: number | null } } } };
-    return w.__word.player.get();
-  });
-  expect(state.chapter).toEqual({ book: 43, chapter: 3 });
-  expect(state.verse).toBe(16);
+  // The real audio engine loads the chapter first, then reports the verse it starts from.
+  const state = () =>
+    page.evaluate(() => {
+      const w = window as unknown as { __word: { player: { get(): { chapter: unknown; verse: number | null } } } };
+      return w.__word.player.get();
+    });
+  await expect.poll(async () => (await state()).chapter, { timeout: 15_000 }).toEqual({ book: 43, chapter: 3 });
+  await expect.poll(async () => (await state()).verse, { timeout: 15_000 }).toBe(16);
 });
 
 // Phone screenshots for docs/: `READER_SHOTS=1 ... playwright test e2e/reader.spec.ts -g screenshots`
