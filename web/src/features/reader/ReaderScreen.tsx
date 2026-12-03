@@ -237,6 +237,18 @@ function Reader({ target, verse }: { target: ChapterKey; verse?: number }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chapters]);
 
+  // The reader keeps the text in place itself when chapters are added above or trimmed (scrollAnchor below). Turn off the
+  // browser's own scroll anchoring while it is mounted, or both corrections apply and the page jumps (Chrome), and so
+  // every browser (Safari has no anchoring) behaves the same.
+  useLayoutEffect(() => {
+    const el = document.documentElement;
+    const prev = el.style.overflowAnchor;
+    el.style.overflowAnchor = 'none';
+    return () => {
+      el.style.overflowAnchor = prev;
+    };
+  }, []);
+
   // ---- scroll: current chapter, extension, visible verses ---------------------------------------------------------------
   const measure = useCallback((): { current: ChapterKey; visible: Visible[]; firstVerse: number } | null => {
     const root = readingRef.current;
