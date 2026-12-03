@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { Button, Card, EmptyState, Icon, PageHeader, Segmented, Spinner } from '../../ui';
+import { Button, Card, EmptyState, PageHeader, Segmented, Spinner } from '../../ui';
 import { addDays, formatDate, isValidDate } from '../../lib/habit/dates';
 import { usePlanActions, usePlanAutoComplete, usePlans } from '../../lib/plans/hooks';
 import { dayChapters, isEmptyDay, totalDays } from '../../lib/plans/model';
@@ -32,9 +32,7 @@ export function PlanDetail() {
     return (
       <>
         <PageHeader title="Plan" />
-        <EmptyState icon="plans" title="We could not find that plan" text="It may have been removed.">
-          <Button to="/plans">Back to plans</Button>
-        </EmptyState>
+        <EmptyState icon="plans" title="We could not find that plan" description="It may have been removed." action={<Button to="/plans">Back to plans</Button>} />
       </>
     );
   }
@@ -112,9 +110,6 @@ export function PlanDetail() {
           About custom plans
         </Button>
       )}
-      <span className="sr-only">
-        <Icon name="check" />
-      </span>
     </>
   );
 }

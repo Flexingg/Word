@@ -86,7 +86,7 @@ export function PlansHome() {
           <section aria-label="Browse plans" className={s.section}>
             <h2 className={s.h2}>Browse</h2>
             {plans.bundled.length === 0 ? (
-              <EmptyState icon="plans" title="Plans are not available offline yet" text="Connect once and they will be saved for later." />
+              <EmptyState icon="plans" title="Plans are not available offline yet" description="Connect once and they will be saved for later." />
             ) : (
               plans.bundled.map((p) => <Browse key={p.id} plan={p} following={followingIds.has(p.id)} />)
             )}
