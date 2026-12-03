@@ -1,7 +1,16 @@
+import { Link } from 'react-router';
 import { useAuth } from '../../auth/AuthContext';
+import { useSetting } from '../../data';
 import { books, formatPassage, readPath } from '../../lib/bible';
-import { usePosition } from '../../lib/stores';
-import { Button, Card, Chip, Icon, PageHeader } from '../../ui';
+import { useHabit, useMilestoneEngine } from '../../lib/habit/hooks';
+import { usePlanAutoComplete, usePlans, useTodayReadings } from '../../lib/plans/hooks';
+import { player, usePosition } from '../../lib/stores';
+import { Button, Card, Icon, PageHeader, Spinner } from '../../ui';
+import { GoalRing } from './GoalRing';
+import { MilestoneHost } from './MilestoneHost';
+import { PlanReadings } from './PlanReadings';
+import { StreakCard } from './StreakCard';
+import { VerseCard } from './VerseCard';
 import s from './today.module.css';
 
 function greeting(d = new Date()): string {
@@ -9,65 +18,96 @@ function greeting(d = new Date()): string {
   return h < 5 ? 'Peace to you' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
 }
 
-/**
- * Today: the habit engine (continue card, daily goal ring, streak, verse of the day, today's plan readings).
- * Owned by the today feature agent; this placeholder shows the intended layout.
- */
+/** Today: continue card, daily goal ring, streak, verse of the day, today's plan readings and milestone celebrations. */
 export default function TodayPage() {
   const { user } = useAuth();
   const pos = usePosition();
+  const lastMode = useSetting((x) => x.lastMode);
+  const plans = usePlans();
+  const model = useHabit(plans);
+  const { readings } = useTodayReadings(plans);
+  useMilestoneEngine(model);
+  usePlanAutoComplete(plans);
+
   const first = (user?.displayName ?? '').split(' ')[0];
-  const where = formatPassage(books.name(pos.book), pos.chapter);
+  const fresh = pos.updatedAt === 0;
+  const target = fresh ? { book: 43, chapter: 1, verse: 1 } : pos;
+  const where = formatPassage(books.name(target.book), target.chapter);
+  const listenFirst = lastMode === 'listen';
+  const { stats } = model;
+
+  const readBtn = (
+    <Button to={readPath({ book: target.book, chapter: target.chapter, verse: target.verse })} icon="read" variant={listenFirst ? 'tonal' : 'filled'}>
+      Read
+    </Button>
+  );
+  const listenBtn = (
+    <Button icon="listen" variant={listenFirst ? 'filled' : 'tonal'} onClick={() => player.play({ book: target.book, chapter: target.chapter })}>
+      Listen
+    </Button>
+  );
 
   return (
     <>
       <PageHeader title={first ? `${greeting()}, ${first}` : greeting()} subtitle="A few quiet minutes in the Word" />
 
-      <Card variant="tonal" padding="lg" className={s.hero}>
-        <span className={s.heroEyebrow}>Continue</span>
+      <Card variant="tonal" padding="lg" className={s.hero} data-testid="continue-card">
+        <span className={s.heroEyebrow}>{fresh ? 'Begin' : 'Continue'}</span>
         <h2 className={s.heroTitle}>{where}</h2>
-        <p className={s.heroText}>Pick up exactly where you left off.</p>
+        <p className={s.heroText}>
+          {fresh ? 'A good place to start: the Gospel of John.' : target.verse > 1 ? `Pick up at verse ${target.verse}.` : 'Pick up exactly where you left off.'}
+        </p>
         <div className={s.heroActions}>
-          <Button to={readPath({ book: pos.book, chapter: pos.chapter, verse: pos.verse })} icon="read">
-            Read
-          </Button>
-          <Button to="/listen" variant="tonal" icon="listen">
-            Listen
-          </Button>
+          {listenFirst ? (
+            <>
+              {listenBtn}
+              {readBtn}
+            </>
+          ) : (
+            <>
+              {readBtn}
+              {listenBtn}
+            </>
+          )}
         </div>
       </Card>
 
-      <div className={s.grid}>
-        <Card variant="surface" className={s.tile}>
-          <span className={s.ring} aria-hidden="true" />
-          <div>
-            <h3 className={s.tileTitle}>Daily goal</h3>
-            <p className={s.muted}>5 minutes</p>
-          </div>
-        </Card>
-        <Card variant="gold" className={s.tile}>
-          <Icon name="flame" size={36} />
-          <div>
-            <h3 className={s.tileTitle}>Streak</h3>
-            <p className={s.mutedOn}>Starts with today</p>
-          </div>
-        </Card>
-      </div>
-
-      <Card variant="outline" className={s.block}>
-        <h3 className={s.tileTitle}>Verse of the day</h3>
-        <p className={`${s.verse} scripture`}>Your word is a lamp to my feet and a light to my path.</p>
-        <p className={s.muted}>Psalm 119:105</p>
-      </Card>
-
-      <Card variant="surface" className={s.block}>
-        <h3 className={s.tileTitle}>Today’s plan readings</h3>
-        <div className={s.chips}>
-          <Chip icon="plans">Genesis 1</Chip>
-          <Chip icon="plans">Matthew 1</Chip>
+      {model.loading ? (
+        <div className={s.loading}>
+          <Spinner />
         </div>
-        <p className={s.muted}>Coming soon: subscribe to a plan and tick off each day.</p>
-      </Card>
+      ) : (
+        <>
+          <div className={s.grid}>
+            <Card variant="surface" className={s.tile}>
+              <GoalRing progress={stats.goalProgress} />
+              <div>
+                <h3 className={s.tileTitle}>Daily goal</h3>
+                <p className={s.muted}>
+                  {stats.goal.type === 'minutes'
+                    ? `${stats.goal.value} minutes`
+                    : stats.goal.type === 'chapters'
+                      ? `${stats.goal.value} ${stats.goal.value === 1 ? 'chapter' : 'chapters'}`
+                      : 'Today’s plan reading'}
+                </p>
+              </div>
+            </Card>
+            <Link to="/progress" className={s.progressLink} aria-label="Open progress">
+              <Icon name="progress" size={28} />
+              <span>
+                <strong>{stats.weekly.readMinutes + stats.weekly.listenMinutes} min</strong>
+                <br />
+                this week
+              </span>
+            </Link>
+          </div>
+          <StreakCard streak={stats.streak} dots={stats.weekDots} />
+        </>
+      )}
+
+      <VerseCard date={plans.today} />
+      <PlanReadings readings={readings} hasSubscriptions={plans.subs.length > 0} />
+      <MilestoneHost />
     </>
   );
 }
