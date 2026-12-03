@@ -28,10 +28,12 @@ const POPUP_FALLBACK_CODES = new Set([
   'auth/web-storage-unsupported',
 ]);
 
-/** Small touch screens handle popups badly, so go straight to redirect there. */
-function preferRedirect(): boolean {
-  return window.matchMedia('(pointer: coarse)').matches && window.matchMedia('(max-width: 820px)').matches;
-}
+/*
+ * Always try the popup first, phones included. Redirect sign-in only works when the
+ * Firebase authDomain is the same site as the app: browsers now partition third-party
+ * storage, so a redirect through <project>.firebaseapp.com comes back with no result and
+ * the user lands on the sign-in screen again. Redirect is only a fallback for blocked popups.
+ */
 
 function errorCode(e: unknown): string {
   return typeof e === 'object' && e !== null && 'code' in e ? String((e as { code: unknown }).code) : '';
@@ -69,10 +71,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signInWithGoogle = useCallback(async () => {
     setError(null);
     try {
-      if (preferRedirect()) {
-        await signInWithRedirect(auth, provider());
-        return;
-      }
       await signInWithPopup(auth, provider());
     } catch (e) {
       const code = errorCode(e);
