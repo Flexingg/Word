@@ -1,17 +1,49 @@
-import { ComingSoon } from '../../ui';
+import { useState } from 'react';
+import { Navigate, Route, Routes } from 'react-router';
+import { usePlayer } from '../../lib/stores';
+import { PageHeader, Button } from '../../ui';
+import { Chooser } from './Chooser';
+import { FlagList } from './FlagList';
+import { FullPlayer } from './FullPlayer';
+import s from './audio.module.css';
 
-/** Listen: chapter browser, full player, queue, sleep timer. Owned by the audio feature agent. */
-export default function AudioPage() {
+function ListenPage() {
+  const loaded = usePlayer((p) => p.chapter !== null);
+  const [browse, setBrowse] = useState(false);
+  const showPlayer = loaded && !browse;
   return (
-    <ComingSoon
-      title="Listen"
-      subtitle="Hear the Bible read aloud"
-      icon="listen"
-      items={[
-        { icon: 'play', title: 'Follow along', text: 'Verses highlight as they are read; tap a verse to jump to it.' },
-        { icon: 'list', title: 'Queue', text: 'Play through a book or a plan day.' },
-        { icon: 'clock', title: 'Sleep timer', text: 'Drift off to the Word.' },
-      ]}
-    />
+    <>
+      {showPlayer ? (
+        <FullPlayer onBrowse={() => setBrowse(true)} />
+      ) : (
+        <>
+          <PageHeader
+            title="Listen"
+            subtitle="Hear the Bible read aloud"
+            actions={
+              loaded ? (
+                <Button variant="tonal" size="sm" icon="play" onClick={() => setBrowse(false)}>
+                  Now playing
+                </Button>
+              ) : undefined
+            }
+          />
+          <Chooser onStarted={() => setBrowse(false)} />
+        </>
+      )}
+      <div className={s.below}>
+        <FlagList />
+      </div>
+    </>
+  );
+}
+
+/** Listen, mounted at `/listen/*`: chooser when idle, full player when something is loaded. */
+export default function AudioRoutes() {
+  return (
+    <Routes>
+      <Route index element={<ListenPage />} />
+      <Route path="*" element={<Navigate to="/listen" replace />} />
+    </Routes>
   );
 }
