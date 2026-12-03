@@ -1,0 +1,421 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate, useParams, useSearchParams } from 'react-router';
+import { Button, Chip, IconButton, Segmented, Sheet, Spinner, SyncBadge } from '../../ui';
+import { toast } from '../../lib/stores';
+import { useCollection, useNotes, useWriter, type NoteData, type NoteKind } from '../../data';
+import { NOTE_KINDS } from '../../data/schema';
+import { BODY_MAX, TAGS_MAX, TITLE_MAX } from '../../data/noteModel';
+import { parseReference, refRange } from '../../lib/bible';
+import * as Edit from '../../lib/notes/edit';
+import { dayTitle, KIND_LABELS, refLabelOf, tagCounts } from '../../lib/notes/filters';
+import { toggleTask } from '../../lib/notes/markdown';
+import * as RefText from '../../lib/notes/refText';
+import { tryExpand } from '../../lib/notes/shorthand';
+import { insertAtCursor, insertBelow, quote, typedReferenceAt } from '../../lib/notes/verseInsert';
+import { versesInRange } from '../../lib/notes/verses';
+import { MarkdownView } from './MarkdownView';
+import s from './notes.module.css';
+
+const SAVE_DELAY = 700;
+
+interface Fields {
+  kind: NoteKind;
+  title: string;
+  body: string;
+  tags: string[];
+  anchorStart?: number;
+  anchorEnd?: number;
+  day?: string;
+  planId?: string;
+  planDay?: number;
+}
+
+function toData(f: Fields): NoteData {
+  const d: NoteData = { kind: f.kind, title: f.title.trim().slice(0, TITLE_MAX), bodyMd: f.body.slice(0, BODY_MAX), tags: f.tags.slice(0, TAGS_MAX) };
+  if (f.anchorStart !== undefined) d.anchorStart = f.anchorStart;
+  if (f.anchorEnd !== undefined) d.anchorEnd = f.anchorEnd;
+  if (f.day) d.day = f.day;
+  if (f.planId) d.planId = f.planId;
+  if (f.planDay !== undefined) d.planDay = f.planDay;
+  return d;
+}
+
+const intParam = (v: string | null): number | undefined => (v !== null && /^\d+$/.test(v) ? Number(v) : undefined);
+
+/** An unsaved new note with nothing worth keeping is never stored (as on Android). */
+function isBlank(f: Fields): boolean {
+  const defaultTitle = f.kind === 'day' && f.day ? dayTitle(f.day) : '';
+  const t = f.title.trim();
+  return f.body.trim() === '' && f.tags.length === 0 && (t === '' || t === defaultTitle);
+}
+
+export function NoteEditor() {
+  const { id: routeId } = useParams();
+  const isNew = routeId === undefined;
+  const [params] = useSearchParams();
+  const { notes, loading, fromCache, hasPendingWrites } = useNotes();
+  const existing = useMemo(() => (routeId ? notes.find((n) => n.id === routeId) : undefined), [notes, routeId]);
+
+  if (!isNew && loading) return <Spinner />;
+  if (!isNew && !existing) {
+    return (
+      <div className={s.editor}>
+        <p className={s.muted}>This note no longer exists.</p>
+        <Button to="/notes" variant="tonal">Back to notes</Button>
+      </div>
+    );
+  }
+  const initial: Fields = existing
+    ? {
+        kind: existing.kind,
+        title: existing.title,
+        body: existing.bodyMd,
+        tags: existing.tags,
+        ...(existing.anchorStart !== undefined ? { anchorStart: existing.anchorStart } : {}),
+        ...(existing.anchorEnd !== undefined ? { anchorEnd: existing.anchorEnd } : {}),
+        ...(existing.day ? { day: existing.day } : {}),
+        ...(existing.planId ? { planId: existing.planId } : {}),
+        ...(existing.planDay !== undefined ? { planDay: existing.planDay } : {}),
+      }
+    : newFields(params);
+  // The editor owns its state after mount; keyed so navigating between notes starts fresh.
+  return <Editor key={routeId ?? 'new'} id={routeId ?? null} initial={initial} remote={existing?.updated.getTime() ?? 0} sync={{ fromCache, hasPendingWrites }} />;
+}
+
+function newFields(params: URLSearchParams): Fields {
+  const rawKind = params.get('kind');
+  const anchorStart = intParam(params.get('anchorStart'));
+  const anchorEnd = intParam(params.get('anchorEnd'));
+  const day = params.get('day') ?? undefined;
+  let kind: NoteKind = NOTE_KINDS.includes(rawKind as NoteKind) ? (rawKind as NoteKind) : anchorStart !== undefined ? (anchorStart % 1000 === 0 ? 'chapter' : 'verse') : day ? 'day' : 'free';
+  if (kind === 'day' && !day) kind = 'free';
+  const planDay = intParam(params.get('planDay'));
+  const planId = params.get('planId') ?? undefined;
+  return {
+    kind,
+    title: kind === 'day' && day ? dayTitle(day) : '',
+    body: '',
+    tags: [],
+    ...(anchorStart !== undefined ? { anchorStart } : {}),
+    ...(anchorEnd !== undefined ? { anchorEnd } : {}),
+    ...(day ? { day } : {}),
+    ...(planId ? { planId } : {}),
+    ...(planDay !== undefined ? { planDay } : {}),
+  };
+}
+
+function Editor({ id: routeId, initial, remote, sync }: { id: string | null; initial: Fields; remote: number; sync: { fromCache: boolean; hasPendingWrites: boolean } }) {
+  const navigate = useNavigate();
+  const writer = useWriter('notes');
+  const { notes } = useNotes();
+  const [id] = useState(() => routeId ?? crypto.randomUUID());
+  const [f, setF] = useState<Fields>(initial);
+  const [mode, setMode] = useState<'write' | 'preview'>('write');
+  const [tagDraft, setTagDraft] = useState('');
+  const [verseSheet, setVerseSheet] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+
+  const fRef = useRef(f);
+  fRef.current = f;
+  const dirtyRef = useRef(false);
+  const persisted = useRef(routeId !== null);
+  const deleted = useRef(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const areaRef = useRef<HTMLTextAreaElement>(null);
+  const pendingSel = useRef<[number, number] | null>(null);
+  const [cursor, setCursor] = useState(0);
+
+  const save = useCallback(() => {
+    clearTimeout(timer.current);
+    if (deleted.current || !dirtyRef.current) return;
+    const cur = fRef.current;
+    if (!persisted.current && isBlank(cur)) return;
+    dirtyRef.current = false;
+    setDirty(false);
+    persisted.current = true;
+    writer.put(toData(cur), id).done.then(
+      () => setSaveError(null),
+      (e: unknown) => setSaveError(`Save failed: ${e instanceof Error ? e.message : String(e)}`),
+    );
+  }, [writer, id]);
+
+  const change = useCallback(
+    (patch: Partial<Fields>) => {
+      setF((p) => {
+        const next = { ...p, ...patch };
+        fRef.current = next;
+        return next;
+      });
+      dirtyRef.current = true;
+      setDirty(true);
+      clearTimeout(timer.current);
+      timer.current = setTimeout(save, SAVE_DELAY);
+    },
+    [save],
+  );
+
+  // Flush when leaving (route change, tab close).
+  useEffect(() => {
+    const onHide = () => save();
+    window.addEventListener('pagehide', onHide);
+    return () => {
+      window.removeEventListener('pagehide', onHide);
+      save();
+    };
+  }, [save]);
+
+  // A change from another device lands while nothing local is pending.
+  const seenRemote = useRef(remote);
+  useEffect(() => {
+    if (remote !== seenRemote.current && !dirtyRef.current && routeId) {
+      seenRemote.current = remote;
+      const n = notes.find((x) => x.id === routeId);
+      if (n && (n.title !== fRef.current.title || n.bodyMd !== fRef.current.body)) {
+        setF((p) => ({ ...p, title: n.title, body: n.bodyMd, tags: n.tags }));
+      }
+    }
+  }, [remote, notes, routeId]);
+
+  useLayoutEffect(() => {
+    const sel = pendingSel.current;
+    const el = areaRef.current;
+    if (sel && el) {
+      el.setSelectionRange(sel[0], sel[1]);
+      setCursor(sel[1]);
+      pendingSel.current = null;
+    }
+  });
+
+  // ---- body editing ----
+  function applyState(st: Edit.EditState) {
+    pendingSel.current = [st.start, st.end];
+    change({ body: st.text });
+  }
+  function apply(fn: (s: Edit.EditState) => Edit.EditState) {
+    const el = areaRef.current;
+    if (!el) return;
+    applyState(fn({ text: el.value, start: el.selectionStart, end: el.selectionEnd }));
+    el.focus();
+  }
+
+  function onBodyChange(e: React.ChangeEvent<HTMLTextAreaElement>) {
+    const text = e.target.value;
+    const c = e.target.selectionStart;
+    const type = (e.nativeEvent as InputEvent).inputType ?? 'insertText';
+    if (type.startsWith('insert') && (text[c - 1] === ' ' || text[c - 1] === '\n')) {
+      const exp = tryExpand(text, c);
+      if (exp) return applyState(exp);
+    }
+    setCursor(c);
+    change({ body: text });
+  }
+
+  // Offer to paste the verse text when the cursor sits right after a typed reference.
+  const typed = useMemo(() => (mode === 'write' ? typedReferenceAt(f.body, cursor) : undefined), [f.body, cursor, mode]);
+  const typedKey = typed ? `${typed.ref.book}:${typed.ref.chapter}:${typed.ref.verseStart}-${typed.ref.verseEnd ?? ''}` : '';
+  const [offer, setOffer] = useState<{ key: string; text: string; label: string } | null>(null);
+  useEffect(() => {
+    if (!typed) return setOffer(null);
+    const range = refRange(typed.ref);
+    let live = true;
+    const h = setTimeout(() => {
+      void versesInRange(range.start, range.end, 40).then((v) => {
+        if (live && v.length) setOffer({ key: typedKey, text: RefText.quoteText(v), label: RefText.label(range.start, range.end) });
+      });
+    }, 250);
+    return () => {
+      live = false;
+      clearTimeout(h);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [typedKey]);
+  const activeOffer = typed && offer && offer.key === typedKey ? offer : null;
+
+  function insertOffered() {
+    if (!typed || !activeOffer) return;
+    const q = quote(activeOffer.text, typed.wholeLine ? undefined : RefText.wikilink(refRange(typed.ref).start, refRange(typed.ref).end));
+    applyState(insertBelow(f.body, typed, q));
+    areaRef.current?.focus();
+  }
+
+  // ---- tags ----
+  function addTags(raw: string) {
+    const add = raw.split(/[,\n]/).map((t) => t.trim().replace(/^#/, '')).filter(Boolean);
+    if (!add.length) return;
+    const next = [...f.tags];
+    for (const t of add) if (!next.some((x) => x.toLowerCase() === t.toLowerCase())) next.push(t);
+    change({ tags: next.slice(0, TAGS_MAX) });
+    setTagDraft('');
+  }
+  const known = useMemo(() => tagCounts(notes).map((t) => t.tag), [notes]);
+
+  // ---- delete + undo ----
+  function remove() {
+    clearTimeout(timer.current);
+    const snapshot = toData(fRef.current);
+    deleted.current = true;
+    if (persisted.current) {
+      void writer.remove(id);
+      toast('Note deleted', {
+        action: { label: 'Undo', onClick: () => void writer.put(snapshot, id) },
+        duration: 6000,
+      });
+    }
+    navigate('/notes', { replace: true });
+  }
+
+  const label = refLabelOf(f);
+  const wide = f.body.length;
+
+  return (
+    <div className={s.editor}>
+      <div className={s.editorBar}>
+        <IconButton icon="close" label="Back to notes" to="/notes" />
+        <span className={s.kind}>{KIND_LABELS[f.kind]}</span>
+        <span className={s.grow} />
+        {dirty ? <span className={s.hint} aria-live="polite">Saving…</span> : null}
+        <SyncBadge fromCache={sync.fromCache} hasPendingWrites={sync.hasPendingWrites || dirty} />
+        <IconButton icon="trash" label="Delete note" onClick={remove} />
+      </div>
+
+      <input
+        className={s.titleInput}
+        aria-label="Title"
+        placeholder={label ?? 'Title'}
+        value={f.title}
+        maxLength={TITLE_MAX}
+        onChange={(e) => change({ title: e.target.value })}
+      />
+      {label && (
+        <div className={s.tagRow}>
+          <Chip icon="link" {...(f.kind === 'free' ? {} : { onRemove: () => change({ kind: 'free' }) })}>{label}</Chip>
+        </div>
+      )}
+
+      <div className={`${s.modeSwitch}`}>
+        <Segmented label="Editor mode" size="sm" value={mode} onChange={setMode} options={[{ value: 'write', label: 'Write', icon: 'edit' }, { value: 'preview', label: 'Preview', icon: 'eye' }]} />
+      </div>
+
+      <div className={s.toolbar} role="toolbar" aria-label="Formatting">
+        <IconButton size="sm" icon="type" label="Bold" onClick={() => apply(Edit.bold)} />
+        <IconButton size="sm" icon="highlight" label="Italic" onClick={() => apply(Edit.italic)} />
+        <IconButton size="sm" icon="menu" label="Heading" onClick={() => apply(Edit.heading)} />
+        <IconButton size="sm" icon="list" label="List" onClick={() => apply(Edit.bullet)} />
+        <IconButton size="sm" icon="check" label="Checklist" onClick={() => apply(Edit.checklist)} />
+        <IconButton size="sm" icon="notes" label="Quote" onClick={() => apply(Edit.quote)} />
+        <IconButton size="sm" icon="link" label="Link" onClick={() => apply(Edit.link)} />
+        <IconButton size="sm" icon="read" label="Insert verse" onClick={() => setVerseSheet(true)} />
+      </div>
+
+      {activeOffer && (
+        <div className={s.offer} role="status">
+          <span>Insert {activeOffer.label} text?</span>
+          <Button size="sm" variant="tonal" onClick={insertOffered}>Insert verse</Button>
+        </div>
+      )}
+
+      <div className={s.panes}>
+        <div className={s.pane} data-active={mode === 'write'}>
+          <textarea
+            ref={areaRef}
+            className={s.body}
+            aria-label="Note body (Markdown)"
+            placeholder="Start writing. Type a reference like John 3:16, then v18 for a follow-up verse."
+            value={f.body}
+            maxLength={BODY_MAX}
+            onChange={onBodyChange}
+            onSelect={(e) => setCursor(e.currentTarget.selectionEnd)}
+          />
+        </div>
+        <div className={`${s.pane} ${s.preview}`} data-active={mode === 'preview'} aria-label="Preview">
+          {wide === 0 ? <p className={s.muted}>Nothing to preview yet.</p> : <MarkdownView md={f.body} onToggleTask={(line) => change({ body: toggleTask(fRef.current.body, line) })} />}
+        </div>
+      </div>
+
+      <div className={s.tagRow}>
+        {f.tags.map((t) => (
+          <Chip key={t} icon="tag" onRemove={() => change({ tags: f.tags.filter((x) => x !== t) })}>{t}</Chip>
+        ))}
+        <input
+          className={s.tagInput}
+          aria-label="Add tag"
+          placeholder="Add tag"
+          value={tagDraft}
+          list="note-tag-suggestions"
+          onChange={(e) => (e.target.value.endsWith(',') ? addTags(e.target.value) : setTagDraft(e.target.value))}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              addTags(tagDraft);
+            }
+          }}
+          onBlur={() => addTags(tagDraft)}
+        />
+        <datalist id="note-tag-suggestions">
+          {known.filter((t) => !f.tags.includes(t)).map((t) => <option key={t} value={t} />)}
+        </datalist>
+      </div>
+      {saveError && <p className={s.error} role="alert">{saveError}</p>}
+
+      <VerseSheet
+        open={verseSheet}
+        onClose={() => setVerseSheet(false)}
+        onInsert={(text, start, end) => {
+          setVerseSheet(false);
+          const el = areaRef.current;
+          const st = { text: fRef.current.body, start: el?.selectionStart ?? fRef.current.body.length, end: el?.selectionEnd ?? fRef.current.body.length };
+          applyState(insertAtCursor(st, quote(text, RefText.wikilink(start, end))));
+        }}
+        onAttach={(start, end) => {
+          setVerseSheet(false);
+          change({ anchorStart: start, anchorEnd: end, kind: start % 1000 === 0 ? 'chapter' : 'verse' });
+        }}
+      />
+    </div>
+  );
+}
+
+function VerseSheet({ open, onClose, onInsert, onAttach }: { open: boolean; onClose: () => void; onInsert: (text: string, start: number, end: number) => void; onAttach: (start: number, end: number) => void }) {
+  const [input, setInput] = useState('');
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const ref = parseReference(input.trim());
+  const range = useMemo(() => {
+    if (!ref) return undefined;
+    const r = refRange(ref);
+    return ref.verseStart === undefined ? { start: r.start - 1, end: r.end, whole: true, first: r.start } : { start: r.start, end: r.end, whole: false, first: r.start };
+  }, [ref]);
+
+  useEffect(() => {
+    setText('');
+    if (!range) return;
+    let live = true;
+    setBusy(true);
+    void versesInRange(range.first, range.end, 40).then((v) => {
+      if (live) {
+        setText(RefText.quoteText(v));
+        setBusy(false);
+      }
+    });
+    return () => {
+      live = false;
+    };
+  }, [range?.first, range?.end]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return (
+    <Sheet open={open} onClose={onClose} title="Insert verse">
+      <div className={s.sheetBody}>
+        <label className={s.field}>
+          Reference
+          <input value={input} onChange={(e) => setInput(e.target.value)} placeholder="John 3:16-18" autoFocus />
+        </label>
+        {input.trim() && !ref && <p className={s.error}>Could not find that reference.</p>}
+        {busy && <Spinner />}
+        {text && <p className={`${s.versePreview} scripture`}>{text}</p>}
+        <Button disabled={!text || !range} onClick={() => range && onInsert(text, range.start, range.end)}>Insert as quote</Button>
+        <Button variant="tonal" disabled={!range} onClick={() => range && onAttach(range.start, range.end)}>Attach to this note</Button>
+      </div>
+    </Sheet>
+  );
+}

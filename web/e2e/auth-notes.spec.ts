@@ -26,12 +26,13 @@ test('Google sign-in, profile doc, and a note round-trip between two browsers', 
   expect(profile.createdAt.timestampValue).toBeTruthy();
   expect(profile.apps.mapValue.fields.word.booleanValue).toBe(true);
 
-  // Create a note in context A.
+  // Create a note in context A (the Markdown editor autosaves; leaving flushes).
   await goTab(a.page, 'Notes');
   const title = `Psalm 23 ${NAME}`;
-  await a.page.getByLabel('Title').first().fill(title);
-  await a.page.getByLabel('Note (Markdown)').first().fill('# The Lord is my shepherd');
-  await a.page.getByRole('button', { name: 'Add note' }).click();
+  await a.page.getByRole('link', { name: 'New note' }).click();
+  await a.page.getByLabel('Title').fill(title);
+  await a.page.getByLabel('Note body (Markdown)').fill('# The Lord is my shepherd');
+  await a.page.getByRole('link', { name: 'Back to notes' }).click();
   await expect(a.page.getByTestId('note').filter({ hasText: title })).toBeVisible();
   await expect(a.page.getByTestId('sync-status')).toHaveAttribute('data-state', 'synced');
 
@@ -41,14 +42,12 @@ test('Google sign-in, profile doc, and a note round-trip between two browsers', 
   await expect(b.page.getByTestId('note').filter({ hasText: title })).toBeVisible();
 
   // Edit in A shows up in B.
-  const noteA = a.page.getByTestId('note').filter({ hasText: title });
-  await noteA.getByRole('button', { name: 'Edit' }).click();
-  await a.page.getByTestId('note').getByLabel('Note (Markdown)').fill('Updated body');
-  await a.page.getByRole('button', { name: 'Save' }).click();
+  await a.page.getByTestId('note').filter({ hasText: title }).click();
+  await a.page.getByLabel('Note body (Markdown)').fill('Updated body');
   await expect(b.page.getByTestId('note').filter({ hasText: 'Updated body' })).toBeVisible();
 
   // Delete in A (tombstone) disappears in B, but the doc remains with deleted=true and the rule-required fields.
-  await a.page.getByTestId('note').filter({ hasText: title }).getByRole('button', { name: 'Delete' }).click();
+  await a.page.getByRole('button', { name: 'Delete note' }).click();
   await expect(a.page.getByTestId('note').filter({ hasText: title })).toHaveCount(0);
   await expect(b.page.getByTestId('note').filter({ hasText: title })).toHaveCount(0);
   const list = (await (
