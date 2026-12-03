@@ -1,0 +1,97 @@
+.wrap {
+  display: grid;
+  gap: 12px;
+  padding-bottom: 12px;
+}
+.books {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+}
+.book {
+  display: grid;
+  gap: 2px;
+  min-height: 64px;
+  padding: 10px 12px 8px;
+  border: 1px solid var(--outline-soft);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text);
+  text-align: left;
+  transition: transform var(--dur) var(--ease-spring), background var(--dur-fast) var(--ease-out);
+}
+.book:active {
+  transform: scale(0.96);
+}
+.book.current {
+  border-color: var(--primary);
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+}
+.bookName {
+  font-weight: 600;
+}
+.bookMeta {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.current .bookMeta {
+  color: inherit;
+  opacity: 0.8;
+}
+.bar {
+  height: 3px;
+  margin-top: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--outline-soft);
+}
+.bar > span {
+  display: block;
+  height: 100%;
+  background: var(--primary);
+}
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  justify-self: start;
+  min-height: 44px;
+  padding: 0 14px 0 8px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+  color: var(--text);
+  font-size: 18px;
+  font-weight: 600;
+}
+.chapters {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(52px, 1fr));
+  gap: 8px;
+}
+.chapter {
+  display: grid;
+  place-items: center;
+  min-height: 48px;
+  border: 1px solid var(--outline-soft);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 600;
+  transition: transform var(--dur) var(--ease-spring);
+}
+.chapter:active {
+  transform: scale(0.92);
+}
+.chapter.read {
+  border-color: transparent;
+  background: var(--secondary-container);
+  color: var(--on-secondary-container);
+}
+.chapter.current {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--on-primary);
+}

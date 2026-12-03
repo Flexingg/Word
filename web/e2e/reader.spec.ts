@@ -1,0 +1,188 @@
+import { expect, test, type Page } from '@playwright/test';
+import { adminDoc, adminList, signIn, uniqueName } from './helpers';
+
+const verse = (page: Page, v: number) => page.locator(`[data-v="${43003000 + v}"]`).first();
+const number = (page: Page, v: number) => page.getByRole('region', { name: 'John 3' }).getByRole('button', { name: `Select verse ${v}`, exact: true });
+
+async function openJohn3(page: Page, name: string, query = '') {
+  const user = await signIn(page, uniqueName(name));
+  await page.goto(`/read/john/3${query}`);
+  await expect(page.getByTestId('reader-reference')).toHaveText('John 3');
+  await expect(number(page, 16)).toBeVisible();
+  return user;
+}
+
+test('opens John 3 at verse 16 and shows headings, footnotes and supplied words', async ({ page }) => {
+  await openJohn3(page, 'Reader open', '?v=16');
+  await expect(number(page, 16)).toBeInViewport();
+  await expect(page.getByRole('heading', { name: 'Jesus and Nicodemus' })).toBeAttached();
+  await expect(page.getByRole('button', { name: 'Footnote a' }).first()).toBeAttached();
+  await expect(page.locator('i').first()).toBeAttached();
+  // It starts to flow into the next chapter without a click.
+  await expect(page.getByRole('region', { name: 'John 4' })).toBeAttached();
+  // A footnote marker opens a small popover.
+  const marker = page.getByRole('region', { name: 'John 3' }).getByRole('button', { name: 'Footnote a' }).first();
+  await marker.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await marker.click();
+  await expect(page.getByRole('dialog', { name: 'Footnote a' })).toContainText('born from above');
+});
+
+test('tapping a Strong\'s word opens the lexicon sheet with occurrences', async ({ page }) => {
+  await openJohn3(page, 'Reader lexicon', '?v=16');
+  await verse(page, 16).locator('[data-s="G25"]').first().click();
+  const entry = page.getByTestId('lexicon-entry');
+  await expect(entry).toBeVisible();
+  await expect(entry).toContainText('G25');
+  await expect(entry).toContainText('agap');
+  await entry.getByRole('button', { name: /See every occurrence/ }).click();
+  const list = entry.getByRole('list', { name: 'Occurrences' }).or(page.getByLabel('Occurrences'));
+  await expect(list.getByRole('link').first()).toBeVisible();
+  await list.getByRole('link').first().click();
+  await expect(page).toHaveURL(/\/read\//);
+  await expect(page.getByTestId('lexicon-entry')).toHaveCount(0);
+});
+
+test('highlighting a verse persists and can be removed', async ({ page }) => {
+  const { uid } = await openJohn3(page, 'Reader highlight', '?v=16');
+  await number(page, 16).click();
+  await expect(page.getByRole('toolbar', { name: 'Verse actions' })).toBeVisible();
+  await page.getByRole('button', { name: 'Highlight', exact: true }).click();
+  await page.getByRole('button', { name: 'Highlight yellow' }).click();
+  await expect(verse(page, 16)).toHaveAttribute('data-hl', 'yellow');
+  await expect(page.getByRole('toolbar', { name: 'Verse actions' })).toHaveCount(0);
+
+  await expect
+    .poll(async () => {
+      const docs = await adminList(`users/${uid}/apps/word/highlights`);
+      return docs
+        .map((d) => d.fields)
+        .filter((f) => !f.deleted?.booleanValue)
+        .map((f) => `${f.verseStart.integerValue}-${f.verseEnd.integerValue}-${f.color.stringValue}`);
+    })
+    .toEqual(['43003016-43003016-yellow']);
+
+  await number(page, 16).click();
+  await page.getByRole('button', { name: 'Highlight', exact: true }).click();
+  await page.getByRole('button', { name: 'Remove highlight' }).click();
+  await expect(verse(page, 16)).not.toHaveAttribute('data-hl', /.+/);
+});
+
+test('bookmarks a verse range with shift-click and toggles it off', async ({ page }) => {
+  const { uid } = await openJohn3(page, 'Reader bookmark', '?v=16');
+  await number(page, 16).click();
+  await number(page, 18).click({ modifiers: ['Shift'] });
+  await expect(page.getByRole('toolbar', { name: 'Verse actions' })).toContainText('John 3:16-18');
+  await page.getByRole('button', { name: 'Bookmark', exact: true }).click();
+  for (const v of [16, 17, 18]) {
+    await expect.poll(async () => (await adminDoc(`users/${uid}/apps/word/bookmarks/${43003000 + v}`)).status).toBe(200);
+  }
+  await number(page, 17).click();
+  await expect(page.getByRole('button', { name: 'Remove bookmark' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('toolbar', { name: 'Verse actions' })).toHaveCount(0);
+});
+
+test('a verse note is created from the selection and opens in the notes editor', async ({ page }) => {
+  const { uid } = await openJohn3(page, 'Reader note', '?v=16');
+  await number(page, 16).click();
+  await page.getByRole('button', { name: 'Add note' }).click();
+  await expect(page).toHaveURL(/\/notes\/[\w-]+/);
+  await expect
+    .poll(async () => {
+      const docs = await adminList(`users/${uid}/apps/word/notes`);
+      return docs.map((d) => `${d.fields.kind.stringValue}:${d.fields.anchorStart?.integerValue}:${d.fields.anchorEnd?.integerValue}`);
+    })
+    .toEqual(['verse:43003016:43003016']);
+});
+
+test('cross references sheet lists verses with previews', async ({ page }) => {
+  await openJohn3(page, 'Reader xrefs', '?v=16');
+  await number(page, 16).click();
+  await page.getByRole('button', { name: 'Cross references' }).click();
+  const list = page.getByRole('list', { name: 'Cross references' });
+  await expect(list.getByRole('link').first()).toBeVisible();
+  await expect(list.getByRole('link').first()).not.toContainText('…', { timeout: 10_000 });
+});
+
+test('next chapter, the picker and keyboard shortcuts navigate', async ({ page }) => {
+  await openJohn3(page, 'Reader nav');
+  await page.getByRole('link', { name: 'Next chapter' }).click();
+  await expect(page.getByTestId('reader-reference')).toHaveText('John 4');
+  await expect(page).toHaveURL(/\/read\/john\/4$/);
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.getByTestId('reader-reference')).toHaveText('John 3');
+
+  await page.getByRole('button', { name: /choose book and chapter/ }).click();
+  await page.getByRole('tab', { name: 'Old Testament' }).click();
+  await page.getByRole('button', { name: /^Psalms/ }).click();
+  await page.getByRole('button', { name: 'Psalms 23', exact: true }).click();
+  await expect(page.getByTestId('reader-reference')).toHaveText('Psalms 23');
+  await expect(page).toHaveURL(/\/read\/ps\/23$/);
+});
+
+test('follow-along highlights the verse being read and scrolls to it', async ({ page }) => {
+  await openJohn3(page, 'Reader follow');
+  const setPlayer = (verseNo: number) =>
+    page.evaluate((v) => {
+      const w = window as unknown as { __word: { player: { set(p: object): void } } };
+      w.__word.player.set({ status: 'playing', playing: true, chapter: { book: 43, chapter: 3 }, verse: v });
+    }, verseNo);
+  await setPlayer(5);
+  await expect(verse(page, 5)).toHaveAttribute('data-playing', 'true');
+  await setPlayer(30);
+  await expect(verse(page, 30)).toHaveAttribute('data-playing', 'true');
+  await expect(verse(page, 5)).not.toHaveAttribute('data-playing', 'true');
+  await expect(number(page, 30)).toBeInViewport();
+  // Tapping a verse while following along seeks instead of selecting.
+  await verse(page, 30).locator('[data-s]').first().click();
+  await expect(page.getByTestId('lexicon-entry')).toHaveCount(0);
+  await page.evaluate(() => {
+    const w = window as unknown as { __word: { player: { set(p: object): void } } };
+    w.__word.player.set({ status: 'paused', playing: false });
+  });
+  await expect(verse(page, 30)).not.toHaveAttribute('data-playing', 'true');
+});
+
+test('listen from here starts the player at the selected verse', async ({ page }) => {
+  await openJohn3(page, 'Reader listen', '?v=16');
+  await number(page, 16).click();
+  await page.getByRole('button', { name: 'Listen from here' }).click();
+  const state = await page.evaluate(() => {
+    const w = window as unknown as { __word: { player: { get(): { chapter: unknown; verse: number | null } } } };
+    return w.__word.player.get();
+  });
+  expect(state.chapter).toEqual({ book: 43, chapter: 3 });
+  expect(state.verse).toBe(16);
+});
+
+// Phone screenshots for docs/: `READER_SHOTS=1 ... playwright test e2e/reader.spec.ts -g screenshots`
+test('screenshots', async ({ browser }) => {
+  test.skip(!process.env.READER_SHOTS, 'set READER_SHOTS=1 to refresh docs/reader-*.png');
+  const name = uniqueName('Reader shots');
+  for (const scheme of ['dark', 'light'] as const) {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, colorScheme: scheme, baseURL: test.info().project.use.baseURL });
+    const page = await ctx.newPage();
+    await signIn(page, name);
+    await page.goto('/read/john/3?v=16');
+    await expect(number(page, 16)).toBeInViewport();
+    await page.waitForTimeout(2200);
+    await page.screenshot({ path: `docs/reader-${scheme}.png` });
+    if (scheme === 'dark') {
+      await verse(page, 16).locator('[data-s="G25"]').first().click();
+      await expect(page.getByTestId('lexicon-entry')).toBeVisible();
+      await page.waitForTimeout(600);
+      await page.screenshot({ path: 'docs/reader-lexicon.png' });
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('lexicon-entry')).toHaveCount(0);
+      await number(page, 16).click();
+      await number(page, 17).click();
+      await page.getByRole('button', { name: 'Highlight', exact: true }).click();
+      await page.getByRole('button', { name: 'Highlight yellow' }).click();
+      await number(page, 16).click();
+      await number(page, 17).click();
+      await page.waitForTimeout(500);
+      await page.screenshot({ path: 'docs/reader-selection.png' });
+    }
+    await ctx.close();
+  }
+});
