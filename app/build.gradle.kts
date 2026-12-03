@@ -11,7 +11,7 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "app.word.bible"
+        applicationId = "com.cor925.word"
         minSdk = 26
         targetSdk = 36
         // CI passes WORD_VERSION_CODE / WORD_VERSION_NAME; local builds use the defaults.
@@ -49,7 +49,17 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+    // `play`: Firebase Auth + Firestore sync and Sign in with Google (Google Play build).
+    // `foss`: local-only, no Google Play Services / Firebase / ML Kit classes at all (F-Droid, sideload).
+    flavorDimensions += "distribution"
+    productFlavors {
+        create("play") { dimension = "distribution" }
+        create("foss") { dimension = "distribution" }
+    }
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
@@ -65,6 +75,7 @@ dependencies {
     implementation(project(":core:data"))
     implementation(project(":core:media"))
     implementation(project(":core:habit"))
+    implementation(project(":core:sync"))
     implementation(project(":widget"))
     implementation(project(":feature:today"))
     implementation(project(":feature:reader"))
@@ -93,6 +104,16 @@ dependencies {
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
     implementation(libs.hilt.navigation.compose)
+    // Everything Google (Firebase, Credential Manager, ML Kit) is play-only; the foss APK must stay free of it.
+    "playImplementation"(platform(libs.firebase.bom))
+    "playImplementation"(libs.firebase.auth)
+    "playImplementation"(libs.firebase.firestore)
+    "playImplementation"(libs.androidx.credentials)
+    "playImplementation"(libs.androidx.credentials.play)
+    "playImplementation"(libs.googleid)
+    "playImplementation"(libs.kotlinx.coroutines.play.services)
+    "playImplementation"(libs.google.mlkit.text.recognition)
+    implementation(libs.androidx.work.runtime)
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)

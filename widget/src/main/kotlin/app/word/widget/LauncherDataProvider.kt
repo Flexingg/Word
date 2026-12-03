@@ -11,7 +11,7 @@ import kotlinx.coroutines.runBlocking
 
 /**
  * Word's reading habit, verse of the day and where to continue, for launchers, as Omalauncher's
- * `android.app("app.word.bible")` reads them: its contract is docs/APP_DATA.md in Omalauncher's repository.
+ * `android.app("com.cor925.word")` reads them: its contract is docs/APP_DATA.md in Omalauncher's repository.
  * call("read") answers `ask` until the user allows the calling launcher in Settings → Launchers, and otherwise `ok`
  * with [LauncherSummary]'s JSON, from what's on the phone (the same data Word's own widgets show). Word has no app
  * lock, so it never answers `locked`.

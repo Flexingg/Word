@@ -2,39 +2,21 @@ package app.word.feature.notes
 
 import android.content.Context
 import android.net.Uri
-import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.text.TextRecognition
-import com.google.mlkit.vision.text.latin.TextRecognizerOptions
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
+
+/** Recognizes the text in a photo. Only the `play` build has an implementation (on-device ML Kit). */
+fun interface SlideTextRecognizer {
+    suspend fun recognize(context: Context, imageUri: Uri): String
+}
 
 object SlideOcr {
-    /**
-     * Recognizes text from a slide photo at [imageUri] using on-device ML Kit Text Recognition.
-     */
-    suspend fun recognize(context: Context, imageUri: Uri): String = suspendCancellableCoroutine { cont ->
-        try {
-            runCatching { com.google.mlkit.common.MlKit.initialize(context.applicationContext) }
-            val image = InputImage.fromFilePath(context, imageUri)
-            val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-            recognizer.process(image)
-                .addOnSuccessListener { visionText ->
-                    recognizer.close()
-                    // Clean up and format lines from recognized text blocks
-                    val clean = visionText.textBlocks.joinToString("\n\n") { block ->
-                        block.lines.joinToString("\n") { it.text.trim() }
-                    }.trim()
-                    cont.resume(clean)
-                }
-                .addOnFailureListener { e ->
-                    recognizer.close()
-                    cont.resumeWithException(e)
-                }
-        } catch (t: Throwable) {
-            cont.resumeWithException(t)
-        }
-    }
+    /** Installed by the app at startup; null in the foss build, which ships no Google libraries. */
+    @Volatile var recognizer: SlideTextRecognizer? = null
+
+    /** True when this build can scan slides. The UI hides the entry otherwise. */
+    val available: Boolean get() = recognizer != null
+
+    suspend fun recognize(context: Context, imageUri: Uri): String =
+        (recognizer ?: error("Slide scanning is not available in this build")).recognize(context, imageUri)
 
     /**
      * Formats recognized [text] as a Markdown blockquote, prepending `> ` to every non-empty line.

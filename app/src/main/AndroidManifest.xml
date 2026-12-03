@@ -71,12 +71,5 @@
         <meta-data
             android:name="com.google.android.gms.car.application"
             android:resource="@xml/automotive_app_desc" />
-
-        <!-- Disable ML Kit's auto-init ContentProvider so startup is clean, instant, and never crashes
-             if Google Play Services is missing or incompatible. ML Kit is initialized on demand in SlideOcr. -->
-        <provider
-            android:name="com.google.mlkit.common.internal.MlKitInitProvider"
-            android:authorities="${applicationId}.mlkitinitprovider"
-            tools:node="remove" />
     </application>
 </manifest>

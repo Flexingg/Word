@@ -128,3 +128,15 @@ interface RemoteStore {
     /** Creates `users/{uid}` (createdAt only on create) or refreshes the profile fields; `apps.word = true`. */
     suspend fun ensureProfile(profile: Profile)
 }
+
+/** Process-level foreground/background callbacks (main thread registration is handled here). */
+object AppForeground {
+    fun observe(onForeground: () -> Unit, onBackground: () -> Unit) {
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.addObserver(object : androidx.lifecycle.DefaultLifecycleObserver {
+                override fun onStart(owner: androidx.lifecycle.LifecycleOwner) = onForeground()
+                override fun onStop(owner: androidx.lifecycle.LifecycleOwner) = onBackground()
+            })
+        }
+    }
+}

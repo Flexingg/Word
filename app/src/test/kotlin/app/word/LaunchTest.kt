@@ -32,7 +32,7 @@ class LaunchTest {
         Thread.setDefaultUncaughtExceptionHandler { _, e -> crashes += e }
         val app = ApplicationProvider.getApplicationContext<Application>()
         // Robolectric hands onServiceConnected a null name for the media session service; skip that fake bind.
-        shadowOf(app).declareComponentUnbindable(ComponentName("app.word.bible", "app.word.core.media.PlaybackService"))
+        shadowOf(app).declareComponentUnbindable(ComponentName("com.cor925.word", "app.word.core.media.PlaybackService"))
 
         val launch = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         Robolectric.buildActivity(MainActivity::class.java, launch).setup()

@@ -177,4 +177,4 @@ Rough order of effort: phases 0–5 give a usable daily-driver MVP (read, listen
 1. **Notes:** one-way vault sync (SAF folder) + zip export. Two-way sync deferred.
 2. **Audio:** re-encode all chapters to Opus and save locally at `~/Desktop/Word/audio-opus/`; the user uploads to R2 manually. Forced alignment for verse timings runs locally (Phase 8).
 3. **Enrichments:** add BSB section headings and OpenBible.info cross-references.
-4. **Distribution:** sideload / F-Droid only. Package id `app.word.bible`. No Google Play Services dependencies; everything FOSS-compatible.
+4. **Distribution:** originally sideload / F-Droid only with id `app.word.bible`. Now two flavors (see WEB_PLAN.md §4): `foss` (no Google libraries) and `play` (Firebase sync); package id `com.cor925.word` for both.

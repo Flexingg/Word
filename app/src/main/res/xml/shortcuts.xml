@@ -10,7 +10,7 @@
             android:action="android.intent.action.VIEW"
             android:data="word://continue"
             android:targetClass="app.word.MainActivity"
-            android:targetPackage="app.word.bible" />
+            android:targetPackage="com.cor925.word" />
     </shortcut>
     <shortcut
         android:shortcutId="today"
@@ -22,7 +22,7 @@
             android:action="android.intent.action.VIEW"
             android:data="word://today"
             android:targetClass="app.word.MainActivity"
-            android:targetPackage="app.word.bible" />
+            android:targetPackage="com.cor925.word" />
     </shortcut>
     <shortcut
         android:shortcutId="search"
@@ -34,6 +34,6 @@
             android:action="android.intent.action.VIEW"
             android:data="word://search"
             android:targetClass="app.word.MainActivity"
-            android:targetPackage="app.word.bible" />
+            android:targetPackage="com.cor925.word" />
     </shortcut>
 </shortcuts>

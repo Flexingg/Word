@@ -75,6 +75,8 @@ fun SettingsScreen(modifier: Modifier = Modifier, viewModel: SettingsViewModel =
             .navigationBarsPadding(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        AccountSection()
+
         HabitSection(viewModel, appear)
 
         FluidSectionHeader("Reader", Modifier.fluidAppear(appear, "reader", 3))

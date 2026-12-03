@@ -788,7 +788,7 @@ private fun FormatBar(
             FormatButton(Icons.Outlined.Checklist, "Checklist") { onFormat(MarkdownEdit::checklist) }
             FormatButton(Icons.Outlined.FormatQuote, "Quote") { onFormat(MarkdownEdit::quote) }
             FormatButton(Icons.Outlined.Link, "Link to a verse", onClick = onLink)
-            FormatButton(Icons.Outlined.PhotoCamera, "Scan slide text", onClick = onCamera)
+            if (SlideOcr.available) FormatButton(Icons.Outlined.PhotoCamera, "Scan slide text", onClick = onCamera)
             FormatButton(
                 icon = if (isTranscribing) Icons.Outlined.Mic else Icons.Outlined.MicOff,
                 label = "Live sermon transcript",

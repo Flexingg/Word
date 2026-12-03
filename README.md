@@ -34,7 +34,9 @@ Prayers live in the user database (schema 5) and are part of the JSON backup.
 
 ## In launcher widgets (Omalauncher)
 
-Launchers can show your reading in widgets of their own. In [Omalauncher](https://github.com/Flexingg/omalauncher), a widget reads it with `source w = android.app("app.word.bible")`, and the launcher ships `examples/word.owl` as a starting point. It reads the same figures Word's own widgets show, on the phone: no account or network.
+Launchers can show your reading in widgets of their own. In [Omalauncher](https://github.com/Flexingg/omalauncher), a widget reads it with `source w = android.app("com.cor925.word")`, and the launcher ships `examples/word.owl` as a starting point. It reads the same figures Word's own widgets show, on the phone: no account or network.
+
+> **Package id changed.** Word's application id is now `com.cor925.word` (it was `app.word.bible`), for both the `play` and `foss` builds. Update launcher widgets that call `android.app("app.word.bible")`; the content authority is now `com.cor925.word.omalauncher`. Existing sideloaded installs of the old id must be reinstalled once; export a backup first.
 
 No launcher can read anything until you allow it. The first time one asks, it shows up in **Settings → Launchers**; turn it on there (`word://settings` opens Settings). Word has no app lock, so a launcher you allowed always gets the summary. Launchers showing it are told to read it again when you read or listen, when where you'd continue changes, and with Word's widgets every two hours.
 
@@ -57,7 +59,7 @@ What a launcher gets (`w.data`), version 1. Dates are the phone's local `YYYY-MM
 | `continue` | where Continue resumes, `{mode, fresh, label, book, chapter, verse, link}`: `mode` is `read` or `listen`, `fresh` true before you've read anything, `label` like `John 3`; or null |
 | `links` | `word://` links for a widget's taps: `today`, `continue`, `progress`, `search`, `flagged`, `settings` |
 
-Fields are only ever added. It's served by `LauncherDataProvider` in the `widget` module (authority `app.word.bible.omalauncher`), following Omalauncher's `docs/APP_DATA.md`.
+Fields are only ever added. It's served by `LauncherDataProvider` in the `widget` module (authority `com.cor925.word.omalauncher`), following Omalauncher's `docs/APP_DATA.md`.
 
 ## Licenses
 
