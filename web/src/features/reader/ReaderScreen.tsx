@@ -374,15 +374,31 @@ function Reader({ target, verse }: { target: ChapterKey; verse?: number }) {
 
   // ---- follow along: scroll gently to the verse being read --------------------------------------------------------------
   useEffect(() => {
-    if (!followActive || pVerse === null || !pChapter || !sameChapter(pChapter, currentRef.current)) return;
-    if (Date.now() - lastUserInput.current < USER_SCROLL_PAUSE_MS) return;
-    const el = readingRef.current?.querySelector(`[data-vn="${verseId(pChapter.book, pChapter.chapter, pVerse)}"]`);
-    if (!el) return;
-    const r = el.getBoundingClientRect();
-    const top = topOffset();
-    if (r.top > top + 24 && r.top < window.innerHeight * 0.6) return;
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.dataset.reduceMotion === 'true';
-    window.scrollTo({ top: window.scrollY + r.top - window.innerHeight * 0.3, behavior: reduce ? 'auto' : 'smooth' });
+    if (!followActive || pVerse === null || !pChapter) return;
+    // Retry instead of giving up: the user may have just scrolled (respect a short pause), or the verse may not be laid
+    // out yet while neighbouring chapters load. Otherwise the reader would only catch up at the next verse change.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let tries = 0;
+    const attempt = () => {
+      if (!sameChapter(pChapter, currentRef.current)) return;
+      const idle = Date.now() - lastUserInput.current;
+      if (idle < USER_SCROLL_PAUSE_MS) {
+        timer = setTimeout(attempt, USER_SCROLL_PAUSE_MS - idle + 50);
+        return;
+      }
+      const el = readingRef.current?.querySelector(`[data-vn="${verseId(pChapter.book, pChapter.chapter, pVerse)}"]`);
+      if (!el) {
+        if (++tries < 10) timer = setTimeout(attempt, 300);
+        return;
+      }
+      const r = el.getBoundingClientRect();
+      const top = topOffset();
+      if (r.top > top + 24 && r.top < window.innerHeight * 0.6) return;
+      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.dataset.reduceMotion === 'true';
+      window.scrollTo({ top: window.scrollY + r.top - window.innerHeight * 0.3, behavior: reduce ? 'auto' : 'smooth' });
+    };
+    attempt();
+    return () => clearTimeout(timer);
   }, [followActive, pVerse, pChapter]);
 
   // ---- chapter navigation -----------------------------------------------------------------------------------------------
