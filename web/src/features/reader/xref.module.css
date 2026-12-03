@@ -1,0 +1,37 @@
+.center {
+  display: grid;
+  place-items: center;
+  min-height: 140px;
+}
+.empty {
+  color: var(--text-muted);
+}
+.list {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0 0 12px;
+  list-style: none;
+}
+.item {
+  display: grid;
+  gap: 2px;
+  min-height: 48px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  text-decoration: none;
+}
+.item:hover {
+  background: var(--surface-3);
+}
+.ref {
+  color: var(--primary);
+  font-size: 13px;
+  font-weight: 700;
+}
+.text {
+  font-family: var(--font-scripture);
+  font-size: 16px;
+  line-height: 1.45;
+}

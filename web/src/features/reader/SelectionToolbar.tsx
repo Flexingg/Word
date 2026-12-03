@@ -1,0 +1,78 @@
+import { useState } from 'react';
+import { HIGHLIGHT_COLORS, type HighlightColorId } from '../../data';
+import { formatSelection } from '../../lib/bible';
+import { Icon, type IconName } from '../../ui';
+import s from './toolbar.module.css';
+
+interface Props {
+  selected: readonly number[];
+  bookmarked: boolean;
+  /** Colour shared by every selected verse, when there is one. */
+  color?: HighlightColorId;
+  onHighlight: (color: HighlightColorId | null) => void;
+  onBookmark: () => void;
+  onNote: () => void;
+  onCopy: () => void;
+  onShare: () => void;
+  onListen: () => void;
+  onXrefs: () => void;
+  onClear: () => void;
+}
+
+/** Floating toolbar above the nav island while verses are selected. */
+export function SelectionToolbar(p: Props) {
+  const [palette, setPalette] = useState(false);
+  const btn = (icon: IconName, label: string, onClick: () => void, extra?: { active?: boolean; pressed?: boolean }) => (
+    <button type="button" className={`${s.btn} ${extra?.active ? s.active : ''}`} aria-label={label} title={label} aria-pressed={extra?.pressed} onClick={onClick}>
+      <Icon name={icon} size={22} />
+    </button>
+  );
+  return (
+    <div className={s.dock} role="toolbar" aria-label="Verse actions">
+      {palette && (
+        <div className={`${s.palette} glass`} role="group" aria-label="Highlight colour">
+          {HIGHLIGHT_COLORS.map((c) => (
+            <button
+              key={c}
+              type="button"
+              className={`${s.swatch} ${p.color === c ? s.swatchOn : ''}`}
+              style={{ background: `var(--hl-${c})` }}
+              aria-label={`Highlight ${c}`}
+              aria-pressed={p.color === c}
+              onClick={() => {
+                p.onHighlight(c);
+                setPalette(false);
+              }}
+            />
+          ))}
+          <button
+            type="button"
+            className={s.swatch}
+            aria-label="Remove highlight"
+            onClick={() => {
+              p.onHighlight(null);
+              setPalette(false);
+            }}
+          >
+            <Icon name="close" size={18} />
+          </button>
+        </div>
+      )}
+      <div className={`${s.bar} glass`}>
+        <span className={s.label} aria-live="polite">
+          {formatSelection(p.selected)}
+        </span>
+        <div className={s.buttons}>
+          {btn('highlight', 'Highlight', () => setPalette((v) => !v), { active: palette || !!p.color, pressed: palette })}
+          {btn('bookmark', p.bookmarked ? 'Remove bookmark' : 'Bookmark', p.onBookmark, { active: p.bookmarked })}
+          {btn('notes', 'Add note', p.onNote)}
+          {btn('copy', 'Copy', p.onCopy)}
+          {btn('share', 'Share', p.onShare)}
+          {btn('listen', 'Listen from here', p.onListen)}
+          {btn('link', 'Cross references', p.onXrefs)}
+          {btn('close', 'Clear selection', p.onClear)}
+        </div>
+      </div>
+    </div>
+  );
+}
