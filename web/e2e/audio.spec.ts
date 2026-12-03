@@ -246,6 +246,10 @@ test('listening is recorded as a session and chapterProgress', async ({ page }) 
   await expect.poll(async () => (await adminList(`users/${uid}/apps/word/chapterProgress`)).length, { timeout: 15_000 }).toBeGreaterThan(0);
   const progress = (await adminList(`users/${uid}/apps/word/chapterProgress`)).find((d) => d.name.endsWith('/43003'));
   expect(progress.fields.listenCount.integerValue).toBe('1');
+  // Finishing the first chapter earns a milestone; on Today its celebration sheet appears over the mini player.
+  const celebration = page.getByTestId('milestone-sheet');
+  await celebration.waitFor({ timeout: 5_000 }).catch(() => undefined);
+  if (await celebration.isVisible()) await celebration.getByRole('button', { name: 'Thanks be to God' }).click();
   await page.getByTestId('mini-player').getByRole('button', { name: 'Pause' }).click();
   await expect.poll(async () => (await adminList(`users/${uid}/apps/word/sessions`)).length, { timeout: 15_000 }).toBeGreaterThan(0);
   const s = (await adminList(`users/${uid}/apps/word/sessions`))[0].fields;
