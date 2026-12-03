@@ -1,17 +1,17 @@
-import { ComingSoon } from '../../ui';
+import { Route, Routes } from 'react-router';
+import { Builder } from './Builder';
+import { PlanDetail } from './PlanDetail';
+import { PlansHome } from './PlansHome';
 
-/** Plans: browse, subscribe, daily readings, catch-up, custom plans. Owned by the plans feature agent. */
-export default function PlansPage() {
+/**
+ * Plans, mounted at `/plans/*`: index (following + browse), `new` (custom plan builder), `:planId` (detail / active plan).
+ */
+export default function PlansRoutes() {
   return (
-    <ComingSoon
-      title="Plans"
-      subtitle="Reading plans that fit your life"
-      icon="plans"
-      items={[
-        { icon: 'plans', title: 'Bible in a Year, NT in 90 Days', text: 'Follow a plan one calm day at a time.' },
-        { icon: 'refresh', title: 'Catch up gently', text: 'Spread missed days over the rest, or move the end date.' },
-        { icon: 'listen', title: 'Read or listen', text: 'A day counts however you spend it in the Word.' },
-      ]}
-    />
+    <Routes>
+      <Route index element={<PlansHome />} />
+      <Route path="new" element={<Builder />} />
+      <Route path=":planId" element={<PlanDetail />} />
+    </Routes>
   );
 }

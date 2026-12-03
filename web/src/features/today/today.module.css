@@ -22,6 +22,7 @@
   display: flex;
   gap: 10px;
   margin-top: 14px;
+  flex-wrap: wrap;
 }
 .grid {
   display: grid;
@@ -32,28 +33,17 @@
 .tile {
   display: grid;
   gap: 12px;
+  justify-items: start;
   align-content: space-between;
   min-height: 130px;
 }
 .tileTitle {
   font-size: 16px;
 }
-.ring {
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  border: 5px solid var(--surface-4);
-  border-top-color: var(--primary);
-}
 .muted {
   margin-top: 2px;
   color: var(--text-muted);
   font-size: 14px;
-}
-.mutedOn {
-  margin-top: 2px;
-  font-size: 14px;
-  opacity: 0.85;
 }
 .block {
   display: grid;
@@ -63,8 +53,254 @@
 .verse {
   font-size: 20px;
 }
+.row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.loading {
+  display: grid;
+  place-items: center;
+  min-height: 120px;
+}
+.progressLink {
+  display: grid;
+  gap: 8px;
+  align-content: space-between;
+  min-height: 130px;
+  padding: 16px;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  color: var(--text);
+  text-decoration: none;
+  font-size: 14px;
+  color: var(--text-muted);
+}
+.progressLink strong {
+  font-size: 24px;
+  color: var(--text);
+}
+
+/* goal ring */
+.ringWrap {
+  position: relative;
+  width: 88px;
+  height: 88px;
+}
+.ringSvg {
+  width: 100%;
+  height: 100%;
+}
+.ringTrack {
+  fill: none;
+  stroke: var(--surface-4);
+  stroke-width: 9;
+}
+.ringFill {
+  fill: none;
+  stroke: var(--primary);
+  stroke-width: 9;
+  stroke-linecap: round;
+  transition: stroke-dashoffset var(--dur-slow) var(--ease-out);
+}
+.ringDone .ringFill {
+  stroke: var(--ok);
+}
+.ringText {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  line-height: 1.1;
+}
+.ringText strong {
+  font-size: 22px;
+}
+.ringText span {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.ringCheck {
+  font-size: 26px !important;
+  color: var(--ok) !important;
+}
+.celebrate .ringSvg {
+  animation: pop 700ms var(--ease-spring);
+}
+.sparks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.sparks i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  margin: -3px;
+  border-radius: 50%;
+  background: var(--tertiary);
+  animation: burst 900ms var(--ease-out) forwards;
+}
+@keyframes pop {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.14);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes burst {
+  from {
+    transform: rotate(var(--a)) translateY(-34px) scale(1);
+    opacity: 1;
+  }
+  to {
+    transform: rotate(var(--a)) translateY(-58px) scale(0.2);
+    opacity: 0;
+  }
+}
+
+/* streak */
+.streak {
+  display: grid;
+  gap: 14px;
+  padding: 18px 16px;
+  margin-bottom: 12px;
+  border-radius: var(--radius-lg);
+  background: var(--tertiary-container);
+  color: var(--on-tertiary-container, var(--text));
+}
+.streakTop {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.streakNum {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.streakNum strong {
+  font-size: 40px;
+  line-height: 1;
+}
+.streakMsg {
+  font-size: 14px;
+  opacity: 0.9;
+}
+.week {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.dot {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  font-size: 12px;
+}
+.dot i {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  opacity: 0.45;
+  font-style: normal;
+  font-size: 14px;
+}
+.dotOn i {
+  opacity: 1;
+  background: var(--tertiary);
+  border-color: var(--tertiary);
+  color: var(--on-tertiary, var(--bg));
+}
+.dotProtected i {
+  opacity: 0.9;
+  border-style: dashed;
+}
+.dotToday span {
+  font-weight: 800;
+}
+.dotToday i {
+  opacity: 1;
+}
+.streakFacts {
+  display: flex;
+  gap: 6px 16px;
+  flex-wrap: wrap;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  font-size: 13px;
+}
+
+/* plan readings */
+.planRow {
+  display: grid;
+  gap: 10px;
+  padding-top: 6px;
+}
+.planHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+.planName {
+  font-weight: 700;
+  color: var(--text);
+  text-decoration: none;
+}
 .chips {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.chapterChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+  color: var(--text);
+  font-size: 14px;
+  text-decoration: none;
+}
+.chipDone {
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+}
+
+/* milestone celebration */
+.celebrateBody {
+  display: grid;
+  gap: 12px;
+  justify-items: center;
+  text-align: center;
+  padding: 8px 0 20px;
+}
+.celebrateIcon {
+  display: grid;
+  place-items: center;
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  background: var(--tertiary-container);
+  animation: pop 900ms var(--ease-spring);
 }
