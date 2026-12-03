@@ -4,6 +4,7 @@ import { BrowserRouter } from 'react-router';
 import { AuthProvider } from './auth/AuthContext';
 import { App } from './App';
 import './styles/base.css';
+import { registerServiceWorker } from './lib/pwa';
 import { openSheet, closeSheet, player, toast, positionStore } from './lib/stores';
 
 // Dev/e2e hook: lets tests (and the console) drive the shared stores. Not present in production builds.
@@ -20,3 +21,5 @@ createRoot(document.getElementById('root')!).render(
     </BrowserRouter>
   </StrictMode>,
 );
+
+registerServiceWorker();
