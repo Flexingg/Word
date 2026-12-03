@@ -3,12 +3,22 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#0E0B10" />
+    <meta name="theme-color" content="#141311" />
     <meta name="description" content="Word: read, listen and pray, every day." />
     <link rel="icon" href="/favicon.png" type="image/png" />
     <link rel="apple-touch-icon" href="/icon-192.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <title>Word</title>
+    <script>
+      // Apply the saved theme before first paint (no flash). app/theme.ts keeps it in sync afterwards.
+      (function () {
+        try {
+          var m = JSON.parse(localStorage.getItem('word.theme') || '"system"');
+          var light = window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches;
+          document.documentElement.dataset.theme = m === 'system' ? (light ? 'light' : 'dark') : m;
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -1,0 +1,23 @@
+.center {
+  display: grid;
+  place-items: center;
+  min-height: 30dvh;
+}
+.text {
+  display: grid;
+  gap: 4px;
+}
+.verse {
+  margin: 0;
+}
+.num {
+  margin-right: 2px;
+  color: var(--tertiary);
+  font-size: 0.62em;
+  font-weight: 600;
+  vertical-align: super;
+}
+.heading {
+  margin: 18px 0 6px;
+  font-size: 1.1em;
+}

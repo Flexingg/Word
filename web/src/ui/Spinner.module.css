@@ -1,0 +1,11 @@
+.spin {
+  display: inline-grid;
+  place-items: center;
+  color: var(--primary);
+  animation: rot 0.9s linear infinite;
+}
+@keyframes rot {
+  to {
+    transform: rotate(360deg);
+  }
+}

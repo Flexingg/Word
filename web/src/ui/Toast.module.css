@@ -1,0 +1,53 @@
+.host {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--nav-h) + var(--nav-gap) * 2 + var(--mini-h) + var(--safe-bottom) + 8px);
+  z-index: var(--z-toast);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 0 var(--gutter);
+  pointer-events: none;
+}
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(100%, 460px);
+  padding: 12px 16px;
+  border-radius: var(--radius);
+  font-size: 14px;
+  pointer-events: auto;
+  animation: pop var(--dur) var(--ease-spring);
+}
+.success {
+  color: var(--ok);
+}
+.error {
+  color: var(--danger);
+}
+.msg {
+  color: var(--text);
+}
+.action {
+  margin-left: 4px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: none;
+  color: var(--primary);
+  font-weight: 700;
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.96);
+  }
+}
+@media (min-width: 900px) {
+  .host {
+    bottom: 24px;
+  }
+}

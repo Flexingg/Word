@@ -1,0 +1,173 @@
+/*
+ * Design tokens: the Word "Living Flow" palette taken from Android `core/designsystem/Color.kt`
+ * (deep teal primary, warm gold tertiary, parchment neutrals). Themes are switched by `data-theme` on <html>
+ * ("light" | "dark" | "amoled", resolved from the user's setting + prefers-color-scheme by `app/theme.ts`).
+ * Without JS the OS preference decides. Feature code reads tokens only, never raw colours.
+ */
+:root {
+  /* shape + rhythm */
+  --gutter: 16px;
+  --radius-xs: 8px;
+  --radius-sm: 12px;
+  --radius: 20px;
+  --radius-lg: 28px;
+  --radius-pill: 999px;
+
+  /* type */
+  --font-ui: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+  --font-scripture: 'Source Serif 4', 'Iowan Old Style', Georgia, 'Times New Roman', serif;
+
+  /* motion: springy settle for taps and sheets, calm ease for fades */
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dur-fast: 140ms;
+  --dur: 280ms;
+  --dur-slow: 480ms;
+
+  /* chrome metrics (the shell sets --mini-h from the mini player) */
+  --header-h: 56px;
+  --nav-h: 64px;
+  --nav-gap: 12px;
+  --rail-w: 96px;
+  --mini-h: 0px;
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-top: env(safe-area-inset-top, 0px);
+
+  --z-header: 20;
+  --z-nav: 30;
+  --z-mini: 29;
+  --z-sheet: 50;
+  --z-toast: 60;
+
+  /* ---- dark (Android DarkColors) ---- */
+  color-scheme: dark;
+  --bg: #141311;
+  --text: #e6e2da;
+  --text-muted: #bec8c8;
+  --outline: #889392;
+  --outline-soft: #3f4948;
+  --surface-0: #0f0e0c; /* surfaceContainerLowest */
+  --surface-1: #1c1b18;
+  --surface-2: #201f1c;
+  --surface-3: #2b2a26;
+  --surface-4: #363530;
+  --primary: #99cfd4;
+  --on-primary: #00363a;
+  --primary-container: #004f54;
+  --on-primary-container: #b5ebf0;
+  --secondary: #b1cbce;
+  --secondary-container: #334b4e;
+  --on-secondary-container: #cde7ea;
+  --tertiary: #f1bf48;
+  --on-tertiary: #402d00;
+  --tertiary-container: #5c4200;
+  --on-tertiary-container: #ffdf9e;
+  --danger: #ffb4ab;
+  --on-danger: #690005;
+  --danger-container: #93000a;
+  --on-danger-container: #ffdad6;
+  --ok: #8fd7a3;
+
+  /* frosted glass for floating chrome (nav island, mini player, header, sheets) */
+  --glass-fill: rgba(43, 42, 38, 0.62);
+  --glass-solid: #2b2a26;
+  --glass-edge-top: rgba(255, 255, 255, 0.2);
+  --glass-edge-bottom: rgba(255, 255, 255, 0.05);
+  --glass-shadow: rgba(0, 0, 0, 0.5);
+  --glass-blur: 28px;
+  --glow-primary: rgba(153, 207, 212, 0.34);
+  --glow-tertiary: rgba(241, 191, 72, 0.26);
+  --scrim: rgba(8, 8, 7, 0.55);
+
+  /* verse highlight backgrounds (Android HighlightColors.kt, dark containers) */
+  --hl-yellow: #5e5300;
+  --hl-green: #2f5a2c;
+  --hl-blue: #24476e;
+  --hl-red: #6b2b2b;
+  --hl-purple: #4c3470;
+  --hl-orange: #6a4210;
+}
+
+/* ---- light (Android LightColors): parchment + deep teal ---- */
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: #fbf8f1;
+  --text: #1c1b17;
+  --text-muted: #3f4948;
+  --outline: #6f7978;
+  --outline-soft: #bec8c8;
+  --surface-0: #ffffff;
+  --surface-1: #f6f2ea;
+  --surface-2: #f0ede4;
+  --surface-3: #eae7de;
+  --surface-4: #e4e2d9;
+  --primary: #0f5c62;
+  --on-primary: #ffffff;
+  --primary-container: #b5ebf0;
+  --on-primary-container: #002023;
+  --secondary: #4a6366;
+  --secondary-container: #cde7ea;
+  --on-secondary-container: #051f22;
+  --tertiary: #7a5900;
+  --on-tertiary: #ffffff;
+  --tertiary-container: #ffdf9e;
+  --on-tertiary-container: #261a00;
+  --danger: #ba1a1a;
+  --on-danger: #ffffff;
+  --danger-container: #ffdad6;
+  --on-danger-container: #410002;
+  --ok: #1e7f4a;
+  --glass-fill: rgba(255, 255, 255, 0.66);
+  --glass-solid: #ffffff;
+  --glass-edge-top: rgba(255, 255, 255, 0.9);
+  --glass-edge-bottom: rgba(15, 92, 98, 0.12);
+  --glass-shadow: rgba(40, 36, 20, 0.16);
+  --glow-primary: rgba(15, 92, 98, 0.22);
+  --glow-tertiary: rgba(184, 134, 11, 0.2);
+  --scrim: rgba(28, 27, 23, 0.4);
+  --hl-yellow: #fff3a3;
+  --hl-green: #c8edb6;
+  --hl-blue: #bfe0ff;
+  --hl-red: #ffc9c9;
+  --hl-purple: #e3cbff;
+  --hl-orange: #ffd9a8;
+}
+
+/* ---- AMOLED: dark scheme on pure black (Android toAmoled) ---- */
+:root[data-theme='amoled'] {
+  --bg: #000000;
+  --surface-0: #000000;
+  --surface-1: #0a0a0a;
+  --surface-2: #111111;
+  --surface-3: #181818;
+  --surface-4: #202020;
+  --glass-fill: rgba(24, 24, 24, 0.7);
+  --glass-solid: #181818;
+}
+
+/* Before JS picks a theme, follow the OS. */
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) {
+    color-scheme: light;
+    --bg: #fbf8f1;
+    --text: #1c1b17;
+    --text-muted: #3f4948;
+    --outline: #6f7978;
+    --outline-soft: #bec8c8;
+    --surface-0: #ffffff;
+    --surface-1: #f6f2ea;
+    --surface-2: #f0ede4;
+    --surface-3: #eae7de;
+    --surface-4: #e4e2d9;
+    --primary: #0f5c62;
+    --on-primary: #ffffff;
+    --primary-container: #b5ebf0;
+    --on-primary-container: #002023;
+  }
+}
+
+/* Reduce transparency: floating glass becomes an opaque surface. */
+:root[data-reduce-transparency='true'] {
+  --glass-fill: var(--glass-solid);
+  --glass-blur: 0px;
+}

@@ -1,0 +1,26 @@
+.sync {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.synced {
+  color: var(--ok);
+}
+.pending {
+  color: var(--tertiary);
+}
+.offline {
+  color: var(--danger);
+}

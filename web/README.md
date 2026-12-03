@@ -1,30 +1,35 @@
 # Word web
 
 React 19 + Vite + TypeScript PWA for Word, by Cor925. Google sign-in (Firebase Auth) and per-user data in
-Firestore under `users/{uid}/apps/word/...`. P1 milestone: sign-in, profile doc, and a Notes panel that proves the
-Firestore round trip (live list, create, edit, tombstone delete, offline/pending indicator).
+Firestore under `users/{uid}/apps/word/...`. The foundation provides the app shell (Living Flow glass nav, light/dark/AMOLED
+themes), the static Bible content pipeline, a generic synced data layer over Firestore, shared stores (player, reading
+position, sheets, toasts) and emulator/e2e tooling; features are built on top of it.
 
 ```
 src/auth/        AuthProvider + useAuth (popup, redirect fallback, getRedirectResult, sign out)
-src/data/        Firestore repos: profile.ts, notes.ts (typed converter), noteModel.ts (pure, unit tested)
-src/screens/     SignInScreen, HomeScreen
-src/components/  Header, NotesPanel, NoteForm, SyncBadge
+src/app/         app shell: routes.tsx (the single wiring file), Shell (header, glass nav island / side rail), slots, theme
+src/ui/          shared primitives (Button, Sheet, Card, Chip, Segmented, Toast, Icon, ...)
+src/styles/      tokens.css (light / dark / AMOLED from the Android palette), base.css
+src/data/        synced Firestore collections (schema, codecs, hooks), settings, notes
+src/lib/         bible (verse ids, books, references), content (static Bible files), stores (player, position, sheets, toasts)
+src/features/    one lazy-loaded route module per feature: today reader audio notes plans prayer progress search settings
+src/screens/     SignInScreen
 src/firebase.ts  SDK init from VITE_FIREBASE_*; connects emulators when VITE_USE_EMULATORS=true
+scripts/         emulators.mjs, e2e-full.mjs, ports.mjs, ensure-content.mjs
 ```
+
+**Feature agents: read [AGENTS.md](./AGENTS.md).**
 
 ## Run locally
 
-Requires Node 20+ and JDK 21 (for the emulators). Rules come from the platform repo (`cor925/firestore.rules`).
+Requires Node 20+ and JDK 21 (for the emulators). Rules come from the platform repo (`~/Desktop/cor925/firestore.rules`).
 
 ```sh
-# 1. emulators (auth 9099, firestore 8180, UI 4000)
-cd ../../cor925
-npx -y firebase-tools@15 emulators:start --only auth,firestore --project demo-cor925
-
-# 2. the app (http://127.0.0.1:5174)
-cd ../Word/web
+cd web
 npm install
-npm run dev
+npm run content        # builds public/content from tools/pipeline/out/bible.db (gitignored output)
+npm run emulators      # auth 9099, firestore 8180 (EMU_PORT_BASE=9300 for other ports)
+npm run dev            # http://127.0.0.1:5174 (DEV_PORT=5300 for another port)
 ```
 
 `.env.development` (committed) points at the `demo-cor925` project and sets `VITE_USE_EMULATORS=true`. In the
@@ -34,11 +39,26 @@ emulator sign-in popup choose "Add new account", enter any email/name and click 
 
 | script | what |
 | --- | --- |
-| `npm run dev` / `build` / `preview` | Vite dev server, production build (`tsc -b && vite build`), preview |
+| `npm run dev` / `build` / `preview` | Vite dev server, production build (`content` runs first when missing, then `tsc -b && vite build`), preview |
+| `npm run content` | export the Bible, lexicon, cross references, plans, audio manifest/timings and `search.db` to `public/content` |
 | `npm run typecheck` | `tsc -b` (strict) |
 | `npm test` | vitest unit tests |
-| `npm run e2e` | Playwright against the running emulators and the dev server (starts `npm run dev` if needed) |
+| `npm run test:emu` | Firestore/Auth emulator integration tests (starts and stops the emulators) |
+| `npm run emulators` | auth + firestore emulators with the real rules |
+| `npm run e2e` | Playwright against already running emulators; starts the dev server |
+| `npm run e2e:full` | starts emulators, runs Playwright, stops everything |
 | `npm run deploy` | `firebase deploy --only hosting:word` |
+
+Run several agents/terminals side by side with distinct ports: `EMU_PORT_BASE=9300 DEV_PORT=5300 npm run e2e:full`.
+
+### Content
+
+`npm run content` runs `../tools/pipeline/export_web.py` (stdlib only). Output in `public/content/` (not committed; ~3.9k files,
+37 MB, `search.db` ~12 MB): `meta.json` (version hash for cache busting), `books.json`, `chapters/{book}/{chapter}.json`,
+`xrefs/...`, `lexicon/{H|G}/{lo}-{hi}.json`, `strongs/{H|G}/{lo}-{hi}.json` (occurrences, delta encoded), `plans/`,
+`audio/manifest.json` + `audio/timings/{book}/{chapter}.json`, and `search.db` (SQLite fts5 for sqlite-wasm). It also refreshes
+the bundled `src/lib/bible/books.json` (commit that when it changes). Firebase Hosting serves `/content/**` immutable except
+`meta.json` (no-cache); clients append `?v=<version>`.
 
 ### e2e browser
 
@@ -49,7 +69,8 @@ Testing at `~/.hermes/tools/chromium-1208/chrome-linux64/chrome` if present, or 
 ## Environment variables
 
 See `.env.example`: `VITE_FIREBASE_API_KEY`, `_AUTH_DOMAIN`, `_PROJECT_ID`, `_STORAGE_BUCKET`,
-`_MESSAGING_SENDER_ID`, `_APP_ID`, and `VITE_USE_EMULATORS`.
+`_MESSAGING_SENDER_ID`, `_APP_ID`, and `VITE_USE_EMULATORS`. Dev/test ports: `EMU_PORT_BASE`, `DEV_PORT`
+(or `VITE_AUTH_EMULATOR_PORT` / `VITE_FIRESTORE_EMULATOR_PORT`).
 
 ## Going live
 

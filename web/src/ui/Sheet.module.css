@@ -1,0 +1,73 @@
+.root {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-sheet);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  pointer-events: none;
+}
+.backdrop {
+  position: absolute;
+  inset: 0;
+  background: var(--scrim);
+  opacity: 0;
+  transition: opacity var(--dur) var(--ease-out);
+}
+.panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 640px);
+  max-height: 85dvh;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  background: var(--glass-solid);
+  outline: none;
+  transform: translateY(105%);
+  transition: transform var(--dur) var(--ease-spring);
+  pointer-events: auto;
+  padding-bottom: var(--safe-bottom);
+}
+.full {
+  height: 94dvh;
+  max-height: 94dvh;
+}
+.shown .backdrop {
+  opacity: 1;
+  pointer-events: auto;
+}
+.shown .panel {
+  transform: translateY(0);
+}
+.handle {
+  flex: none;
+  padding: 8px 8px 0;
+  touch-action: none;
+  cursor: grab;
+}
+.grabber {
+  display: block;
+  width: 40px;
+  height: 5px;
+  margin: 0 auto 6px;
+  border-radius: 3px;
+  background: var(--outline);
+  opacity: 0.6;
+}
+.titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 8px 8px 12px;
+}
+.title {
+  font-size: 18px;
+}
+.body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px var(--gutter) 20px;
+}

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
+import s from './SyncBadge.module.css';
 
-interface Props {
+export interface SyncBadgeProps {
   fromCache: boolean;
   hasPendingWrites: boolean;
 }
@@ -20,7 +21,8 @@ function useOnline() {
   return online;
 }
 
-export function SyncBadge({ fromCache, hasPendingWrites }: Props) {
+/** Offline / Syncing / Synced pill from a collection snapshot's `fromCache` and `hasPendingWrites`. */
+export function SyncBadge({ fromCache, hasPendingWrites }: SyncBadgeProps) {
   const online = useOnline();
   let state: 'offline' | 'pending' | 'synced';
   let label: string;
@@ -35,8 +37,8 @@ export function SyncBadge({ fromCache, hasPendingWrites }: Props) {
     label = 'Synced';
   }
   return (
-    <span className={`sync sync--${state}`} data-testid="sync-status" data-state={state} role="status">
-      <span className="sync__dot" aria-hidden="true" />
+    <span className={`${s.sync} ${s[state]}`} data-testid="sync-status" data-state={state} role="status">
+      <span className={s.dot} aria-hidden="true" />
       {label}
     </span>
   );

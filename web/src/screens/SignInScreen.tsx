@@ -1,4 +1,5 @@
 import { useAuth } from '../auth/AuthContext';
+import s from './signin.module.css';
 
 function GoogleG() {
   return (
@@ -14,20 +15,20 @@ function GoogleG() {
 export function SignInScreen() {
   const { signInWithGoogle, error } = useAuth();
   return (
-    <main className="signin">
-      <img className="signin__icon" src="/icon-192.png" width={96} height={96} alt="Word app icon" />
-      <h1 className="signin__title">Word</h1>
-      <p className="signin__tagline">Read, listen and pray — every day</p>
-      <button type="button" className="btn btn--google" onClick={() => void signInWithGoogle()}>
+    <main className={s.signin}>
+      <img className={s.icon} src="/icon-192.png" width={96} height={96} alt="Word app icon" />
+      <h1 className={s.title}>Word</h1>
+      <p className={s.tagline}>Read, listen and pray — every day</p>
+      <button type="button" className={s.google} onClick={() => void signInWithGoogle()}>
         <GoogleG />
         Sign in with Google
       </button>
       {error && (
-        <p className="error" role="alert">
+        <p className={s.error} role="alert">
           {error}
         </p>
       )}
-      <footer className="signin__footer">
+      <footer className={s.footer}>
         <p>
           by <a href="https://cor925.com">Cor925</a>
         </p>

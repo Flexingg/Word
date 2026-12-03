@@ -1,15 +1,24 @@
-import { Navigate, Route, Routes } from 'react-router';
 import { useAuth } from './auth/AuthContext';
-import { HomeScreen } from './screens/HomeScreen';
+import { AuthedApp } from './app/AuthedApp';
+import { ThemeSync } from './app/theme';
 import { SignInScreen } from './screens/SignInScreen';
+import { Spinner } from './ui';
 
+/** Auth gate: splash while the auth state is unknown, sign-in screen when signed out, the shell when signed in. */
 export function App() {
   const { user, loading } = useAuth();
-  if (loading) return <div className="splash" role="status" aria-label="Loading" />;
   return (
-    <Routes>
-      <Route path="/" element={user ? <HomeScreen user={user} /> : <SignInScreen />} />
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+    <>
+      <ThemeSync />
+      {loading ? (
+        <div style={{ display: 'grid', placeItems: 'center', minHeight: '100dvh' }} role="status" aria-label="Loading">
+          <Spinner size={36} />
+        </div>
+      ) : user ? (
+        <AuthedApp uid={user.uid} />
+      ) : (
+        <SignInScreen />
+      )}
+    </>
   );
 }

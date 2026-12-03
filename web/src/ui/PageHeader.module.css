@@ -1,0 +1,19 @@
+.head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 20px 0 16px;
+}
+.title {
+  font-size: 30px;
+  letter-spacing: -0.01em;
+}
+.sub {
+  margin-top: 4px;
+  color: var(--text-muted);
+}
+.actions {
+  display: flex;
+  gap: 4px;
+}

@@ -1,5 +1,7 @@
 import { useState, type FormEvent } from 'react';
-import { formatTags, parseTags, validateNoteInput, type Note, type NoteInput } from '../data/noteModel';
+import { Button } from '../../ui';
+import { formatTags, parseTags, validateNoteInput, type Note, type NoteInput } from '../../data/noteModel';
+import s from './notes.module.css';
 
 interface Props {
   initial?: Note;
@@ -28,37 +30,30 @@ export function NoteForm({ initial, onSubmit, onCancel }: Props) {
   }
 
   return (
-    <form className="note-form" onSubmit={submit}>
-      <label className="field">
+    <form className={s.form} onSubmit={submit}>
+      <label className={s.field}>
         <span>Title</span>
         <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={500} placeholder="Title" />
       </label>
-      <label className="field">
+      <label className={s.field}>
         <span>Note (Markdown)</span>
-        <textarea
-          value={bodyMd}
-          onChange={(e) => setBodyMd(e.target.value)}
-          rows={initial ? 8 : 4}
-          placeholder="Write in Markdown…"
-        />
+        <textarea value={bodyMd} onChange={(e) => setBodyMd(e.target.value)} rows={initial ? 8 : 4} placeholder="Write in Markdown…" />
       </label>
-      <label className="field">
+      <label className={s.field}>
         <span>Tags (comma separated)</span>
         <input value={tags} onChange={(e) => setTags(e.target.value)} placeholder="prayer, psalms" />
       </label>
       {errors.map((m) => (
-        <p key={m} className="error" role="alert">
+        <p key={m} className={s.error} role="alert">
           {m}
         </p>
       ))}
-      <div className="row">
-        <button type="submit" className="btn btn--primary">
-          {initial ? 'Save' : 'Add note'}
-        </button>
+      <div className={s.row}>
+        <Button type="submit">{initial ? 'Save' : 'Add note'}</Button>
         {onCancel && (
-          <button type="button" className="btn btn--ghost" onClick={onCancel}>
+          <Button variant="ghost" onClick={onCancel}>
             Cancel
-          </button>
+          </Button>
         )}
       </div>
     </form>
