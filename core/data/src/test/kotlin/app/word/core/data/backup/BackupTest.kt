@@ -66,7 +66,7 @@ class BackupTest {
 
     @Test fun entityMappingRoundTrips() {
         val h = HighlightEntity(0, 1, 2, "red", 3, 4)
-        assertEquals(h, h.toDto().toEntity())
+        assertEquals(h, h.toDto().toEntity().copy(uuid = h.uuid)) // backups carry no cloud id: a restore gets fresh ones
         val n = sample().data.notes[0]
         assertEquals(n.id, n.toEntity().id)
         assertEquals(listOf("grief", "two words"), n.tagEntities().map { it.tag })

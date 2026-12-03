@@ -38,6 +38,17 @@ class ReaderPositionRepository @Inject constructor(@ReaderStore private val stor
         }
     }
 
+    /** Stores a position that came from another device, keeping that device's time so the newest one wins. */
+    suspend fun saveFromSync(position: ReaderPosition, updatedAt: Long) {
+        store.edit {
+            it[BOOK] = position.book
+            it[CHAPTER] = position.chapter
+            it[VERSE] = position.verse
+            it[OFFSET] = position.scrollOffset
+            it[UPDATED] = updatedAt
+        }
+    }
+
     private companion object {
         val BOOK = intPreferencesKey("pos_book")
         val CHAPTER = intPreferencesKey("pos_chapter")

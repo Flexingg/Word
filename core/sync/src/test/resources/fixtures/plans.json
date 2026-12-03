@@ -1,0 +1,66 @@
+[
+  {
+    "id": "bible-in-a-year",
+    "fields": {
+      "startDate": "2024-01-01",
+      "mode": "subscription",
+      "progress": {
+        "1": {
+          "completedAt": 1700000000000,
+          "via": "read"
+        },
+        "2": {
+          "completedAt": 1700086400000,
+          "via": "listen"
+        },
+        "3": {
+          "completedAt": 1700172800000,
+          "via": "manual"
+        }
+      },
+      "created": {
+        "__ts": 1700000000000
+      },
+      "updated": {
+        "__ts": 1700000000100
+      },
+      "deleted": false
+    }
+  },
+  {
+    "id": "00000000-0000-4000-8000-000000000300",
+    "fields": {
+      "startDate": "2024-03-10",
+      "mode": "subscription",
+      "progress": {},
+      "override": "{\"name\":\"Catch-up\",\"days\":[{\"readings\":[\"John 1\"]}]}",
+      "created": {
+        "__ts": 1700000000010
+      },
+      "updated": {
+        "__ts": 1700000000110
+      },
+      "deleted": false
+    }
+  },
+  {
+    "id": "gospels-30",
+    "fields": {
+      "startDate": "2023-12-01",
+      "mode": "subscription",
+      "progress": {
+        "10": {
+          "completedAt": 1700000000000,
+          "via": "read"
+        }
+      },
+      "created": {
+        "__ts": 1700000000020
+      },
+      "updated": {
+        "__ts": 1700000000120
+      },
+      "deleted": true
+    }
+  }
+]

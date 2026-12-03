@@ -17,6 +17,7 @@ import androidx.room.RoomDatabase
         CustomPlanEntity::class, PlanOverrideEntity::class, MilestoneEntity::class, VerseFlagEntity::class, PartnerEntity::class,
         PrayerGroupEntity::class, PrayerPersonEntity::class, PrayerPersonGroupEntity::class, PrayerEntity::class,
         PrayerVerseEntity::class, PrayerReminderEntity::class,
+        SyncOutboxEntity::class, SyncRemoteEntity::class, SyncMetaEntity::class,
     ],
     version = UserDatabase.VERSION,
     exportSchema = true,
@@ -33,7 +34,7 @@ abstract class UserDatabase : RoomDatabase() {
     abstract fun prayerDao(): PrayerDao
 
     companion object {
-        const val VERSION = 5
+        const val VERSION = 6
         const val NAME = "user.db"
 
         /** 1 -> 2: custom plans, per-subscription plan overrides (catch-up) and achieved milestones. */
@@ -134,8 +135,17 @@ abstract class UserDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * 5 -> 6: cloud sync. uuid columns on highlights and sessions (the other tables already have a stable text id
+         * or a natural key), the sync bookkeeping tables, and the triggers that fill the outbox. See [SyncSchema].
+         */
+        val MIGRATION_5_6 = object : androidx.room.migration.Migration(5, 6) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) = SyncSchema.migrate5To6(db)
+        }
+
         /** All migrations, in order. */
-        val MIGRATIONS: Array<androidx.room.migration.Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+        val MIGRATIONS: Array<androidx.room.migration.Migration> =
+            arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
 
         fun create(context: Context): UserDatabase = builder(context, NAME).build()
 
@@ -143,5 +153,8 @@ abstract class UserDatabase : RoomDatabase() {
             (if (name == null) Room.inMemoryDatabaseBuilder(context, UserDatabase::class.java)
             else Room.databaseBuilder(context, UserDatabase::class.java, name))
                 .addMigrations(*MIGRATIONS)
+                .addCallback(object : RoomDatabase.Callback() {
+                    override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) = SyncSchema.createTriggers(db)
+                })
     }
 }

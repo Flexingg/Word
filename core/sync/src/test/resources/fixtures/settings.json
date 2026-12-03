@@ -1,0 +1,297 @@
+{
+  "cases": [
+    {
+      "name": "full",
+      "raw": {
+        "appearance": {
+          "theme": "amoled",
+          "reduceTransparency": true,
+          "reduceMotion": true
+        },
+        "reader": {
+          "fontSize": 22,
+          "lineHeight": 1.8,
+          "fontFamily": "sans",
+          "showVerseNumbers": false,
+          "showHeadings": false,
+          "strongsTap": false,
+          "followAlong": false,
+          "paragraphs": false
+        },
+        "audio": {
+          "continuous": false,
+          "speed": 1.5
+        },
+        "habit": {
+          "goalType": "chapters",
+          "goalValue": 3,
+          "streakRule": "goal_met",
+          "remindersEnabled": false,
+          "reminderMode": "fixed",
+          "fixedReminderMinute": 1260,
+          "weeklySummary": false
+        },
+        "readerPosition": {
+          "book": 43,
+          "chapter": 3,
+          "verse": 16,
+          "scrollOffset": 240,
+          "updatedAt": 1700000000000
+        },
+        "lastMode": "listen",
+        "updated": {
+          "__ts": 1700000001000
+        }
+      },
+      "parsed": {
+        "appearance": {
+          "theme": "amoled",
+          "reduceTransparency": true,
+          "reduceMotion": true
+        },
+        "reader": {
+          "fontSize": 22,
+          "lineHeight": 1.8,
+          "fontFamily": "sans",
+          "showVerseNumbers": false,
+          "showHeadings": false,
+          "strongsTap": false,
+          "followAlong": false,
+          "paragraphs": false
+        },
+        "audio": {
+          "continuous": false,
+          "speed": 1.5
+        },
+        "habit": {
+          "goalType": "chapters",
+          "goalValue": 3,
+          "streakRule": "goal_met",
+          "remindersEnabled": false,
+          "reminderMode": "fixed",
+          "fixedReminderMinute": 1260,
+          "weeklySummary": false
+        },
+        "readerPosition": {
+          "book": 43,
+          "chapter": 3,
+          "verse": 16,
+          "scrollOffset": 240,
+          "updatedAt": 1700000000000
+        },
+        "lastMode": "listen"
+      }
+    },
+    {
+      "name": "empty",
+      "raw": {},
+      "parsed": {
+        "appearance": {
+          "theme": "system",
+          "reduceTransparency": false,
+          "reduceMotion": false
+        },
+        "reader": {
+          "fontSize": 19,
+          "lineHeight": 1.6,
+          "fontFamily": "serif",
+          "showVerseNumbers": true,
+          "showHeadings": true,
+          "strongsTap": true,
+          "followAlong": true,
+          "paragraphs": true
+        },
+        "audio": {
+          "continuous": true,
+          "speed": 1
+        },
+        "habit": {
+          "goalType": "minutes",
+          "goalValue": 5,
+          "streakRule": "any_activity",
+          "remindersEnabled": true,
+          "reminderMode": "auto",
+          "fixedReminderMinute": 450,
+          "weeklySummary": true
+        }
+      }
+    },
+    {
+      "name": "out_of_range_with_future_field",
+      "raw": {
+        "appearance": {
+          "theme": "neon",
+          "reduceTransparency": "yes"
+        },
+        "reader": {
+          "fontSize": 99,
+          "lineHeight": 0.5,
+          "fontFamily": "comic"
+        },
+        "audio": {
+          "speed": 9
+        },
+        "habit": {
+          "goalType": "steps",
+          "goalValue": 5000.6,
+          "fixedReminderMinute": 5000
+        },
+        "readerPosition": {
+          "book": 99,
+          "chapter": 0,
+          "verse": 5000,
+          "scrollOffset": -5
+        },
+        "lastMode": "sleep",
+        "futureField": {
+          "nested": [
+            1,
+            2,
+            3
+          ],
+          "note": "must be preserved by Android merge writes"
+        }
+      },
+      "parsed": {
+        "appearance": {
+          "theme": "system",
+          "reduceTransparency": false,
+          "reduceMotion": false
+        },
+        "reader": {
+          "fontSize": 40,
+          "lineHeight": 1.1,
+          "fontFamily": "serif",
+          "showVerseNumbers": true,
+          "showHeadings": true,
+          "strongsTap": true,
+          "followAlong": true,
+          "paragraphs": true
+        },
+        "audio": {
+          "continuous": true,
+          "speed": 2.5
+        },
+        "habit": {
+          "goalType": "minutes",
+          "goalValue": 600,
+          "streakRule": "any_activity",
+          "remindersEnabled": true,
+          "reminderMode": "auto",
+          "fixedReminderMinute": 1439,
+          "weeklySummary": true
+        },
+        "readerPosition": {
+          "book": 66,
+          "chapter": 1,
+          "verse": 999,
+          "scrollOffset": 0,
+          "updatedAt": 0
+        }
+      }
+    },
+    {
+      "name": "clamp_low",
+      "raw": {
+        "reader": {
+          "fontSize": 1,
+          "lineHeight": 9
+        },
+        "audio": {
+          "speed": 0.1
+        },
+        "habit": {
+          "goalValue": 0,
+          "fixedReminderMinute": -10
+        },
+        "readerPosition": {
+          "book": 0,
+          "chapter": 5.9,
+          "verse": -3,
+          "scrollOffset": 2000000000
+        }
+      },
+      "parsed": {
+        "appearance": {
+          "theme": "system",
+          "reduceTransparency": false,
+          "reduceMotion": false
+        },
+        "reader": {
+          "fontSize": 12,
+          "lineHeight": 2.4,
+          "fontFamily": "serif",
+          "showVerseNumbers": true,
+          "showHeadings": true,
+          "strongsTap": true,
+          "followAlong": true,
+          "paragraphs": true
+        },
+        "audio": {
+          "continuous": true,
+          "speed": 0.5
+        },
+        "habit": {
+          "goalType": "minutes",
+          "goalValue": 1,
+          "streakRule": "any_activity",
+          "remindersEnabled": true,
+          "reminderMode": "auto",
+          "fixedReminderMinute": 0,
+          "weeklySummary": true
+        },
+        "readerPosition": {
+          "book": 1,
+          "chapter": 5,
+          "verse": 0,
+          "scrollOffset": 10000000,
+          "updatedAt": 0
+        }
+      }
+    },
+    {
+      "name": "wrong_types",
+      "raw": {
+        "appearance": "x",
+        "reader": [
+          1
+        ],
+        "audio": null,
+        "habit": 5,
+        "readerPosition": {
+          "book": "a"
+        }
+      },
+      "parsed": {
+        "appearance": {
+          "theme": "system",
+          "reduceTransparency": false,
+          "reduceMotion": false
+        },
+        "reader": {
+          "fontSize": 19,
+          "lineHeight": 1.6,
+          "fontFamily": "serif",
+          "showVerseNumbers": true,
+          "showHeadings": true,
+          "strongsTap": true,
+          "followAlong": true,
+          "paragraphs": true
+        },
+        "audio": {
+          "continuous": true,
+          "speed": 1
+        },
+        "habit": {
+          "goalType": "minutes",
+          "goalValue": 5,
+          "streakRule": "any_activity",
+          "remindersEnabled": true,
+          "reminderMode": "auto",
+          "fixedReminderMinute": 450,
+          "weeklySummary": true
+        }
+      }
+    }
+  ]
+}

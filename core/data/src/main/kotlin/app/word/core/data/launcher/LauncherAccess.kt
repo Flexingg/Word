@@ -14,7 +14,7 @@ import javax.inject.Singleton
 data class LauncherApp(val pkg: String, val label: String, val allowed: Boolean)
 
 /**
- * Which launchers may read Word's summary, like Omalauncher's `android.app("app.word.bible")` widgets. None may until
+ * Which launchers may read Word's summary, like Omalauncher's `android.app("com.cor925.word")` widgets. None may until
  * the user allows it in Settings → Launchers; one that tries is remembered as having asked, so it can be listed there
  * by name. Kept in the app's private storage (the app opts out of backups).
  */

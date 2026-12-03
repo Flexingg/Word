@@ -1,0 +1,107 @@
+[
+  {
+    "id": "00000000-0000-4000-8000-000000000100",
+    "fields": {
+      "verseStart": 43003016,
+      "verseEnd": 43003016,
+      "color": "yellow",
+      "created": {
+        "__ts": 1700000000000
+      },
+      "updated": {
+        "__ts": 1700000000100
+      },
+      "deleted": false
+    }
+  },
+  {
+    "id": "00000000-0000-4000-8000-000000000101",
+    "fields": {
+      "verseStart": 43003017,
+      "verseEnd": 43003018,
+      "color": "green",
+      "created": {
+        "__ts": 1700000000001
+      },
+      "updated": {
+        "__ts": 1700000000101
+      },
+      "deleted": false
+    }
+  },
+  {
+    "id": "00000000-0000-4000-8000-000000000102",
+    "fields": {
+      "verseStart": 43003018,
+      "verseEnd": 43003018,
+      "color": "blue",
+      "created": {
+        "__ts": 1700000000002
+      },
+      "updated": {
+        "__ts": 1700000000102
+      },
+      "deleted": false
+    }
+  },
+  {
+    "id": "00000000-0000-4000-8000-000000000103",
+    "fields": {
+      "verseStart": 43003019,
+      "verseEnd": 43003020,
+      "color": "red",
+      "created": {
+        "__ts": 1700000000003
+      },
+      "updated": {
+        "__ts": 1700000000103
+      },
+      "deleted": false
+    }
+  },
+  {
+    "id": "00000000-0000-4000-8000-000000000104",
+    "fields": {
+      "verseStart": 43003020,
+      "verseEnd": 43003020,
+      "color": "purple",
+      "created": {
+        "__ts": 1700000000004
+      },
+      "updated": {
+        "__ts": 1700000000104
+      },
+      "deleted": false
+    }
+  },
+  {
+    "id": "00000000-0000-4000-8000-000000000105",
+    "fields": {
+      "verseStart": 43003021,
+      "verseEnd": 43003022,
+      "color": "orange",
+      "created": {
+        "__ts": 1700000000005
+      },
+      "updated": {
+        "__ts": 1700000000105
+      },
+      "deleted": false
+    }
+  },
+  {
+    "id": "00000000-0000-4000-8000-000000000110",
+    "fields": {
+      "verseStart": 19119105,
+      "verseEnd": 19119105,
+      "color": "blue",
+      "created": {
+        "__ts": 1700000000050
+      },
+      "updated": {
+        "__ts": 1700000000150
+      },
+      "deleted": true
+    }
+  }
+]

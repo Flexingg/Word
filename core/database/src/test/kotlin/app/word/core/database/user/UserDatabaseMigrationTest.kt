@@ -102,6 +102,55 @@ class UserDatabaseMigrationTest {
         }
     }
 
+    @Test fun migration5To6KeepsEveryRowAndAddsSyncIdsAndTriggers() {
+        helper.createDatabase("migration-test-7", 5).use { db ->
+            db.execSQL("INSERT INTO notes (id, kind, title, body_md, created, updated, deleted) VALUES ('a','free','t','b',1,1,0)")
+            db.execSQL("INSERT INTO note_tags (note_id, tag) VALUES ('a','faith')")
+            for (i in 1..3) db.execSQL("INSERT INTO highlights (verse_start, verse_end, color, created, updated) VALUES (${43003000 + i}, ${43003000 + i}, 'red', $i, $i)")
+            for (i in 1..2) db.execSQL("INSERT INTO sessions (start, `end`, kind, verse_start, verse_end, seconds) VALUES (${i * 1000}, ${i * 1000 + 600}, 'READ', 1, 2, 60)")
+            db.execSQL("INSERT INTO bookmarks (verse_id, label, created) VALUES (43003016, 'x', 1)")
+            db.execSQL("INSERT INTO chapter_progress (chapter_id, read_at, listened_at, read_count, listen_count) VALUES (43003, 5, NULL, 1, 0)")
+            db.execSQL("INSERT INTO plans_subscribed (plan_id, start_date, mode) VALUES ('p', '2026-10-01', 'subscription')")
+            db.execSQL("INSERT INTO plan_progress (plan_id, day, completed_at, via) VALUES ('p', 1, 9, 'read')")
+            db.execSQL("INSERT INTO prayer_groups (id, name, sort, created) VALUES ('g','Family',0,1)")
+        }
+        helper.runMigrationsAndValidate("migration-test-7", 6, true, UserDatabase.MIGRATION_5_6).use { db ->
+            // Nothing lost.
+            fun count(table: String) = db.query("SELECT COUNT(*) FROM $table").use { it.moveToFirst(); it.getInt(0) }
+            assertEquals(1, count("notes")); assertEquals(1, count("note_tags")); assertEquals(3, count("highlights"))
+            assertEquals(2, count("sessions")); assertEquals(1, count("bookmarks")); assertEquals(1, count("chapter_progress"))
+            assertEquals(1, count("plans_subscribed")); assertEquals(1, count("plan_progress")); assertEquals(1, count("prayer_groups"))
+            // Every existing highlight and session got its own uuid.
+            for (table in listOf("highlights", "sessions")) {
+                val ids = db.query("SELECT uuid FROM $table").use { c -> generateSequence { if (c.moveToNext()) c.getString(0) else null }.toList() }
+                assertEquals(ids.size, ids.toSet().size)
+                val uuid = Regex("[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")
+                assertEquals("bad uuid in $table: $ids", true, ids.all { uuid.matches(it) })
+            }
+            db.query("SELECT verse_start, color FROM highlights ORDER BY verse_start").use { it.moveToFirst(); assertEquals(43003001, it.getInt(0)); assertEquals("red", it.getString(1)) }
+            // The migration itself does not mark anything dirty (the first sign-in seeds the outbox), the triggers do from now on.
+            assertEquals(0, count("sync_outbox"))
+            db.execSQL("INSERT INTO bookmarks (verse_id, label, created) VALUES (1001001, '', 2)")
+            db.execSQL("DELETE FROM highlights WHERE verse_start = 43003001")
+            db.execSQL("UPDATE notes SET title = 'new' WHERE id = 'a'")
+            db.execSQL("UPDATE notes SET export_path = 'x.md' WHERE id = 'a'") // export bookkeeping is not a content change
+            db.execSQL("INSERT INTO plan_progress (plan_id, day, completed_at, via) VALUES ('p', 2, 10, 'listen')")
+            val dirty = db.query("SELECT collection, doc_id FROM sync_outbox").use { c ->
+                generateSequence { if (c.moveToNext()) c.getString(0) to c.getString(1) else null }.toList()
+            }
+            assertEquals(true, ("bookmarks" to "1001001") in dirty)
+            assertEquals(true, ("notes" to "a") in dirty)
+            assertEquals(true, ("plans" to "p") in dirty)
+            assertEquals("a deleted highlight is recorded under its uuid", 1, dirty.count { it.first == "highlights" })
+            // Changes made while applying cloud data are not recorded.
+            db.execSQL("DELETE FROM sync_outbox")
+            db.execSQL("INSERT INTO sync_meta (key, value) VALUES ('applying', '1')")
+            db.execSQL("INSERT INTO bookmarks (verse_id, label, created) VALUES (2002002, '', 2)")
+            db.execSQL("DELETE FROM sync_meta WHERE key = 'applying'")
+            assertEquals(0, count("sync_outbox"))
+        }
+    }
+
     @Test fun migrateAll() {
         helper.createDatabase("migration-test-2", 1).close()
         helper.runMigrationsAndValidate("migration-test-2", UserDatabase.VERSION, true, *UserDatabase.MIGRATIONS).close()

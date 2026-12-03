@@ -7,7 +7,7 @@ data class HighlightChange(val deleteIds: List<Long>, val insert: List<Highlight
 object HighlightMath {
     /**
      * Applies [color] (or clears when null) to [start]..[end]. Existing ranges that overlap are trimmed or split
-     * so highlights never overlap each other.
+     * so highlights never overlap each other. The left part of a split keeps its cloud id, the right part is new.
      */
     fun apply(existing: List<HighlightEntity>, start: Int, end: Int, color: String?, now: Long): HighlightChange {
         val delete = ArrayList<Long>()
@@ -16,7 +16,7 @@ object HighlightMath {
             if (h.verseEnd < start || h.verseStart > end) continue
             delete += h.id
             if (h.verseStart < start) insert += h.copy(id = 0, verseEnd = start - 1, updated = now)
-            if (h.verseEnd > end) insert += h.copy(id = 0, verseStart = end + 1, updated = now)
+            if (h.verseEnd > end) insert += h.copy(id = 0, verseStart = end + 1, updated = now, uuid = java.util.UUID.randomUUID().toString())
         }
         if (color != null) insert += HighlightEntity(0, start, end, color, now, now)
         return HighlightChange(delete, insert)

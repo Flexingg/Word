@@ -1,0 +1,30 @@
+[
+  {
+    "id": "first_chapter",
+    "fields": {
+      "achievedAt": 1700000000000,
+      "seen": true,
+      "created": {
+        "__ts": 1700000000000
+      },
+      "updated": {
+        "__ts": 1700000000100
+      },
+      "deleted": false
+    }
+  },
+  {
+    "id": "streak_7",
+    "fields": {
+      "achievedAt": 1700604800000,
+      "seen": false,
+      "created": {
+        "__ts": 1700000000010
+      },
+      "updated": {
+        "__ts": 1700000000110
+      },
+      "deleted": false
+    }
+  }
+]

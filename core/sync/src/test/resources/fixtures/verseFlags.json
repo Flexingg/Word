@@ -1,0 +1,40 @@
+[
+  {
+    "id": "43003016",
+    "fields": {
+      "created": {
+        "__ts": 1700000000000
+      },
+      "updated": {
+        "__ts": 1700000000100
+      },
+      "deleted": false
+    }
+  },
+  {
+    "id": "43003000",
+    "fields": {
+      "positionMs": 123456,
+      "created": {
+        "__ts": 1700000000010
+      },
+      "updated": {
+        "__ts": 1700000000110
+      },
+      "deleted": false
+    }
+  },
+  {
+    "id": "1001000",
+    "fields": {
+      "positionMs": 0,
+      "created": {
+        "__ts": 1700000000020
+      },
+      "updated": {
+        "__ts": 1700000000120
+      },
+      "deleted": false
+    }
+  }
+]

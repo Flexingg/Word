@@ -9,7 +9,7 @@ import androidx.room.PrimaryKey
 import androidx.room.Relation
 
 /** Whole-verse highlight over [verseStart]..[verseEnd] (VerseId values). [color] is a HighlightColor id. */
-@Entity(tableName = "highlights", indices = [Index("verse_start")])
+@Entity(tableName = "highlights", indices = [Index("verse_start"), Index("uuid", unique = true)])
 data class HighlightEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     @ColumnInfo(name = "verse_start") val verseStart: Int,
@@ -17,6 +17,8 @@ data class HighlightEntity(
     val color: String,
     val created: Long,
     val updated: Long,
+    /** Stable cloud-sync id (the Firestore doc id); [id] is only the local row key. */
+    @ColumnInfo(defaultValue = "''") val uuid: String = java.util.UUID.randomUUID().toString(),
 )
 
 @Entity(tableName = "bookmarks", indices = [Index("verse_id", unique = true)])
@@ -79,7 +81,7 @@ data class AnchorRow(
 data class TagCount(val tag: String, val count: Int)
 
 /** Reading / listening session; [kind] is READ or LISTEN. Filled by the habit engine (phase 6). */
-@Entity(tableName = "sessions", indices = [Index(value = ["start", "kind"], unique = true)])
+@Entity(tableName = "sessions", indices = [Index(value = ["start", "kind"], unique = true), Index("uuid", unique = true)])
 data class SessionEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val start: Long,
@@ -88,6 +90,8 @@ data class SessionEntity(
     @ColumnInfo(name = "verse_start") val verseStart: Int,
     @ColumnInfo(name = "verse_end") val verseEnd: Int,
     val seconds: Int,
+    /** Stable cloud-sync id (the Firestore doc id); [id] is only the local row key. */
+    @ColumnInfo(defaultValue = "''") val uuid: String = java.util.UUID.randomUUID().toString(),
 )
 
 /** [chapterId] = book * 1000 + chapter. */
@@ -294,4 +298,34 @@ data class PersonWithGroups(
 data class ReminderRow(
     @Embedded val reminder: PrayerReminderEntity,
     val status: String,
+)
+
+// ----- schema v6 (cloud sync bookkeeping) -------------------------------------------------------------------------
+
+/**
+ * A document with local changes not yet pushed to Firestore. Filled by SQLite triggers (see [SyncSchema]) on every
+ * synced table, so no repository has to know about sync. [ts] is when the row last changed locally (epoch ms) and
+ * is the "updated" time local rows compete with in last-write-wins merges.
+ */
+@Entity(tableName = "sync_outbox", primaryKeys = ["collection", "doc_id"])
+data class SyncOutboxEntity(
+    val collection: String,
+    @ColumnInfo(name = "doc_id") val docId: String,
+    val ts: Long,
+)
+
+/** The last state of a Firestore document this device saw or wrote: its server `updated` (ms) and tombstone flag. */
+@Entity(tableName = "sync_remote", primaryKeys = ["collection", "doc_id"])
+data class SyncRemoteEntity(
+    val collection: String,
+    @ColumnInfo(name = "doc_id") val docId: String,
+    val updated: Long,
+    val deleted: Boolean,
+)
+
+/** Key/value sync state: last pulled server time per collection, signed-in uid, last synced time, the apply flag. */
+@Entity(tableName = "sync_meta")
+data class SyncMetaEntity(
+    @PrimaryKey val key: String,
+    val value: String,
 )

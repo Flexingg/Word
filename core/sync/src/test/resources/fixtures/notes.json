@@ -1,0 +1,155 @@
+[
+  {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "fields": {
+      "kind": "free",
+      "title": "Quiet thoughts ✨",
+      "bodyMd": "# Heading\n\nLine two with emoji 🙏 and unicode: café, שלום, 你好\n\n- a\n- b\n\ttabbed \"quotes\" \\ backslash",
+      "tags": [
+        "prayer",
+        "café",
+        "📖"
+      ],
+      "created": {
+        "__ts": 1700000000000
+      },
+      "updated": {
+        "__ts": 1700000000100
+      },
+      "deleted": false
+    }
+  },
+  {
+    "id": "00000000-0000-4000-8000-000000000002",
+    "fields": {
+      "kind": "verse",
+      "title": "",
+      "bodyMd": "Born again.",
+      "tags": [],
+      "anchorStart": 43003003,
+      "anchorEnd": 43003005,
+      "created": {
+        "__ts": 1700000001000
+      },
+      "updated": {
+        "__ts": 1700000005000
+      },
+      "deleted": false
+    }
+  },
+  {
+    "id": "00000000-0000-4000-8000-000000000003",
+    "fields": {
+      "kind": "chapter",
+      "title": "John 3",
+      "bodyMd": "Chapter-level note",
+      "tags": [
+        "john"
+      ],
+      "anchorStart": 43003000,
+      "anchorEnd": 43003999,
+      "created": {
+        "__ts": 1700000002000
+      },
+      "updated": {
+        "__ts": 1700000002100
+      },
+      "deleted": false
+    }
+  },
+  {
+    "id": "00000000-0000-4000-8000-000000000004",
+    "fields": {
+      "kind": "chapter",
+      "title": "Run of chapters",
+      "bodyMd": "Spans John 3-4",
+      "tags": [],
+      "anchorStart": 43003000,
+      "anchorEnd": 43004999,
+      "created": {
+        "__ts": 1700000002500
+      },
+      "updated": {
+        "__ts": 1700000002600
+      },
+      "deleted": false
+    }
+  },
+  {
+    "id": "00000000-0000-4000-8000-000000000005",
+    "fields": {
+      "kind": "plan",
+      "title": "Plan day",
+      "bodyMd": "Reflection",
+      "tags": [
+        "plan"
+      ],
+      "day": "2024-01-12",
+      "planId": "bible-in-a-year",
+      "planDay": 12,
+      "created": {
+        "__ts": 1700000003000
+      },
+      "updated": {
+        "__ts": 1700000003100
+      },
+      "deleted": false
+    }
+  },
+  {
+    "id": "00000000-0000-4000-8000-000000000006",
+    "fields": {
+      "kind": "day",
+      "title": "2024-01-12",
+      "bodyMd": "Journal for the day\nsecond line",
+      "tags": [],
+      "day": "2024-01-12",
+      "created": {
+        "__ts": 1700000004000
+      },
+      "updated": {
+        "__ts": 1700000004100
+      },
+      "deleted": false
+    }
+  },
+  {
+    "id": "00000000-0000-4000-8000-000000000007",
+    "fields": {
+      "kind": "verse",
+      "title": "Every optional",
+      "bodyMd": "x",
+      "tags": [
+        "a"
+      ],
+      "anchorStart": 1001001,
+      "anchorEnd": 1001001,
+      "day": "2024-02-01",
+      "planId": "p",
+      "planDay": 1,
+      "created": {
+        "__ts": 1700000004500
+      },
+      "updated": {
+        "__ts": 1700000004600
+      },
+      "deleted": false
+    }
+  },
+  {
+    "id": "00000000-0000-4000-8000-000000000008",
+    "fields": {
+      "kind": "free",
+      "title": "Deleted note",
+      "bodyMd": "gone",
+      "tags": [],
+      "created": {
+        "__ts": 1700000005000
+      },
+      "updated": {
+        "__ts": 1700000005100
+      },
+      "deleted": true
+    }
+  }
+]
