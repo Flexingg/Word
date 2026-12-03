@@ -1,0 +1,10 @@
+node_modules
+dist
+test-results
+playwright-report
+.firebase
+*.local
+*.tsbuildinfo
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
