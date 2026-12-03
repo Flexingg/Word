@@ -1,26 +1,16 @@
 /** Pure note helpers (no Firebase imports) so they can be unit tested. */
 
-export type NoteKind = 'free' | 'verse' | 'chapter';
+import { codecs, parseMeta } from './codec';
+import { NOTE_KINDS, type Doc, type NoteData, type NoteKind } from './schema';
 
-export const NOTE_KINDS: readonly NoteKind[] = ['free', 'verse', 'chapter'];
+export { NOTE_KINDS };
+export type { NoteKind };
 export const TITLE_MAX = 500;
 export const BODY_MAX = 200_000;
 export const TAGS_MAX = 50;
 
-export interface Note {
-  id: string;
-  kind: NoteKind;
-  title: string;
-  bodyMd: string;
-  tags: string[];
-  anchorStart?: number;
-  anchorEnd?: number;
-  created: Date;
-  updated: Date;
-  deleted: boolean;
-  /** True while the latest write has not been acknowledged by the server. */
-  pending: boolean;
-}
+/** A note document (see `schema.ts`): data fields plus id/created/updated/deleted/pending. */
+export type Note = Doc<'notes'>;
 
 export interface NoteInput {
   kind?: NoteKind;
@@ -29,12 +19,6 @@ export interface NoteInput {
   tags?: string[];
   anchorStart?: number;
   anchorEnd?: number;
-}
-
-type TimestampLike = { toDate(): Date };
-
-function isTimestampLike(v: unknown): v is TimestampLike {
-  return typeof v === 'object' && v !== null && typeof (v as TimestampLike).toDate === 'function';
 }
 
 /** Splits "a, b  c" style input into unique, trimmed tags. */
@@ -65,16 +49,9 @@ export function validateNoteInput(input: NoteInput): string[] {
   return errors;
 }
 
-/** Fields written on create (timestamps are added by the data layer). Omits undefined anchors. */
-export function noteCreateFields(input: NoteInput) {
-  const fields: {
-    kind: NoteKind;
-    title: string;
-    bodyMd: string;
-    tags: string[];
-    anchorStart?: number;
-    anchorEnd?: number;
-  } = {
+/** Data fields written on create/replace (timestamps are added by the data layer). Undefined anchors are omitted. */
+export function noteCreateFields(input: NoteInput): NoteData {
+  const fields: NoteData = {
     kind: input.kind ?? 'free',
     title: input.title.trim(),
     bodyMd: input.bodyMd,
@@ -90,24 +67,8 @@ export function noteCreateFields(input: NoteInput) {
  * cannot break the list. Pending server timestamps (null) fall back to `now`.
  */
 export function parseNote(id: string, raw: Record<string, unknown>, pending = false, now = new Date()): Note | null {
-  const kind = raw.kind;
-  if (typeof kind !== 'string' || !NOTE_KINDS.includes(kind as NoteKind)) return null;
-  if (typeof raw.title !== 'string' || typeof raw.bodyMd !== 'string') return null;
-  const tags = Array.isArray(raw.tags) ? raw.tags.filter((t): t is string => typeof t === 'string') : [];
-  const note: Note = {
-    id,
-    kind: kind as NoteKind,
-    title: raw.title,
-    bodyMd: raw.bodyMd,
-    tags,
-    created: isTimestampLike(raw.created) ? raw.created.toDate() : now,
-    updated: isTimestampLike(raw.updated) ? raw.updated.toDate() : now,
-    deleted: raw.deleted === true,
-    pending,
-  };
-  if (Number.isInteger(raw.anchorStart)) note.anchorStart = raw.anchorStart as number;
-  if (Number.isInteger(raw.anchorEnd)) note.anchorEnd = raw.anchorEnd as number;
-  return note;
+  const data = codecs.notes.parse(raw);
+  return data ? { ...data, ...parseMeta(id, raw, pending, now) } : null;
 }
 
 /** Newest first, hiding tombstones. */
