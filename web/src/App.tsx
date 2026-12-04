@@ -1,6 +1,7 @@
 import { useAuth } from './auth/AuthContext';
 import { AuthedApp } from './app/AuthedApp';
 import { ThemeSync } from './app/theme';
+import { LaunchOverlay } from './launch/LaunchOverlay';
 import { SignInScreen } from './screens/SignInScreen';
 import { Spinner } from './ui';
 
@@ -10,6 +11,7 @@ export function App() {
   return (
     <>
       <ThemeSync />
+      <LaunchOverlay />
       {loading ? (
         <div style={{ display: 'grid', placeItems: 'center', minHeight: '100dvh' }} role="status" aria-label="Loading">
           <Spinner size={36} />

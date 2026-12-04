@@ -190,4 +190,5 @@ def main():
     print("path data %d bytes" % len(pd))
 
 
-main()
+if __name__ == "__main__":
+    main()

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The system splash shows no icon: it is the intro's first frame (plain teal), so the only animation is WordIntro's. -->
+<!-- The system splash shows no icon: it is plain black, the intro's first frame, so the only animation is WordIntro's. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="288dp" android:height="288dp"
     android:viewportWidth="108" android:viewportHeight="108">
