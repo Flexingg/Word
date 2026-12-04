@@ -79,6 +79,8 @@ fun WordIntro(onDone: () -> Unit) {
     }
 
     val map = ImageBitmap.imageResource(R.drawable.word_growth)
+    // AGSL is only compiled at runtime; if this device rejects it, use the circle wipe instead of crashing.
+    val shaderOk = remember { Build.VERSION.SDK_INT >= 33 && agslWorks() }
     val icon = painterResource(R.drawable.ic_launcher_foreground)
     Box(
         Modifier
@@ -96,7 +98,7 @@ fun WordIntro(onDone: () -> Unit) {
                 }
             }
             .then(
-                if (Build.VERSION.SDK_INT >= 33) Modifier.shaderLayer(map, progress) else Modifier.circleLayer(icon, progress),
+                if (shaderOk) Modifier.shaderLayer(map, progress) else Modifier.circleLayer(icon, progress),
             ),
     )
 }
@@ -159,6 +161,20 @@ private fun Modifier.shaderLayer(map: ImageBitmap, progress: Animatable<Float, *
             drawRect(brush)
         }
     }
+
+@Suppress("NewApi")
+private fun agslWorks(): Boolean = runCatching {
+    RuntimeShader(GROWTH_AGSL).apply {
+        val bmp = android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888)
+        setInputShader("map", BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
+        setFloatUniform("origin", 0f, 0f)
+        setFloatUniform("scale", 1f)
+        setFloatUniform("fp", 0f)
+        setFloatUniform("amt", 0f)
+        setFloatUniform("seedK", 0f)
+        setFloatUniform("seed", 0f, 0f)
+    }
+}.onFailure { android.util.Log.w("WordIntro", "AGSL splash unavailable, using circle wipe", it) }.isSuccess
 
 private const val GROWTH_AGSL = """
 uniform shader map;
