@@ -1,7 +1,7 @@
 <resources>
     <style name="Theme.Word" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/word_window_background</item>
-        <item name="android:windowSplashScreenBackground">@color/word_window_background</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_blank</item>
+        <item name="android:windowSplashScreenBackground">@android:color/black</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
     </style>
 </resources>

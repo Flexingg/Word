@@ -1,4 +1,7 @@
-"""Generates the launcher icon and themed icon vectors ("Living Water").
+"""SUPERSEDED by tools/icon/trace_icon.py (the launcher icon is now traced from branding/word-icon-source.png).
+Kept for reference only; do not run it, it would overwrite the new drawables.
+
+Generates the launcher icon and themed icon vectors ("Living Water").
 
 The mark is one flowing stroke that reads as a W and as a wave, gold into parchment, inside a frosted glass orb on
 deep teal. Everything is drawn in the 108-unit adaptive-icon viewport; the orb (r 30) sits inside both the 66dp safe
