@@ -1,8 +1,14 @@
 # Word
 
 Native Android Bible reading and listening app (Kotlin, Jetpack Compose, Material 3 Expressive).
-No Google Play Services, Firebase or proprietary dependencies; distributed by sideload / F-Droid.
-See `PLAN.md` for the full design.
+Two builds of the same app (`com.cor925.word`):
+
+- **foss**: local-only, no Google Play Services, Firebase or other proprietary libraries. Distributed on F-Droid, GitHub
+  releases (Obtainium) and Uptodown. Includes the Omalauncher widget integration.
+- **play**: adds optional Google sign-in with Firestore sync (shared with [word.cor925.com](https://word.cor925.com)) and
+  on-device slide text recognition (ML Kit). Distributed on Google Play.
+
+See `PLAN.md` for the full design and `docs/play-store.md` for the store runbook.
 
 ## Build
 
@@ -34,6 +40,8 @@ Prayers live in the user database (schema 5) and are part of the JSON backup.
 
 ## In launcher widgets (Omalauncher)
 
+*foss build only; the Play build leaves the launcher provider out.*
+
 Launchers can show your reading in widgets of their own. In [Omalauncher](https://github.com/Flexingg/omalauncher), a widget reads it with `source w = android.app("com.cor925.word")`, and the launcher ships `examples/word.owl` as a starting point. It reads the same figures Word's own widgets show, on the phone: no account or network.
 
 > **Package id changed.** Word's application id is now `com.cor925.word` (it was `app.word.bible`), for both the `play` and `foss` builds. Update launcher widgets that call `android.app("app.word.bible")`; the content authority is now `com.cor925.word.omalauncher`. Existing sideloaded installs of the old id must be reinstalled once; export a backup first.
@@ -61,7 +69,12 @@ What a launcher gets (`w.data`), version 1. Dates are the phone's local `YYYY-MM
 
 Fields are only ever added. It's served by `LauncherDataProvider` in the `widget` module (authority `com.cor925.word.omalauncher`), following Omalauncher's `docs/APP_DATA.md`.
 
-## Licenses
+## License
+
+Word is free software under the [GNU General Public License v3.0](LICENSE). Scripture is the Berean Standard
+Bible (public domain).
+
+## Third-party licenses
 
 Scripture font: Source Serif 4 (SIL OFL 1.1), see `core/designsystem/FONT-LICENSE-SourceSerif4.md`.
 

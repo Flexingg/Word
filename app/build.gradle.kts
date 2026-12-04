@@ -14,9 +14,10 @@ android {
         applicationId = "com.cor925.word"
         minSdk = 26
         targetSdk = 36
-        // CI passes WORD_VERSION_CODE / WORD_VERSION_NAME; local builds use the defaults.
-        versionCode = providers.environmentVariable("WORD_VERSION_CODE").orNull?.toInt() ?: 1
-        versionName = providers.environmentVariable("WORD_VERSION_NAME").orNull ?: "0.1.0"
+        // The release version lives here (F-Droid reads it from source): bump both for every release tag `vX.Y.Z`,
+        // and keep versionCode increasing (Google Play rejects a repeat). CI only overrides the name for nightlies.
+        versionCode = providers.environmentVariable("WORD_VERSION_CODE").orNull?.toInt() ?: 2
+        versionName = providers.environmentVariable("WORD_VERSION_NAME").orNull ?: "0.1.1"
     }
     // Release signing comes from the environment (CI secrets, or ~/.config/word-release/ locally).
     val keystoreFile = providers.environmentVariable("WORD_KEYSTORE_FILE").orNull

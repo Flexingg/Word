@@ -2,6 +2,7 @@
 
 package app.word.feature.settings
 
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
@@ -149,7 +150,13 @@ fun SettingsScreen(modifier: Modifier = Modifier, viewModel: SettingsViewModel =
 
         NotesExportSection(viewModel)
 
+        // Only builds that ship the launcher provider (foss) offer launcher access; the Play build leaves it out.
+        val launcherContext = LocalContext.current
+        val launcherSupport = remember {
+            launcherContext.packageManager.resolveContentProvider("${launcherContext.packageName}.omalauncher", 0) != null
+        }
         val launchers by viewModel.launchers.collectAsStateWithLifecycle()
+        if (launcherSupport) {
         FluidSectionHeader("Launchers")
         FluidGroup {
             Text(
@@ -170,6 +177,7 @@ fun SettingsScreen(modifier: Modifier = Modifier, viewModel: SettingsViewModel =
                     app.allowed,
                 ) { viewModel.allowLauncher(app.pkg, it) }
             }
+        }
         }
     }
     SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
