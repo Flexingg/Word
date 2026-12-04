@@ -14,8 +14,8 @@ android {
         applicationId = "com.cor925.word"
         minSdk = 26
         targetSdk = 36
-        // The release version lives here (F-Droid reads it from source): bump both for every release tag `vX.Y.Z`,
-        // and keep versionCode increasing (Google Play rejects a repeat). CI only overrides the name for nightlies.
+        // CI sets versionCode to the workflow run number (always increasing, which Google Play requires) and the name
+        // from the tag. The defaults here are what F-Droid builds from source: bump both with every release tag.
         versionCode = providers.environmentVariable("WORD_VERSION_CODE").orNull?.toInt() ?: 2
         versionName = providers.environmentVariable("WORD_VERSION_NAME").orNull ?: "0.1.1"
     }
