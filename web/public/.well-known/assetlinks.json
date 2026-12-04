@@ -1,0 +1,17 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls",
+      "delegate_permission/common.get_login_creds"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.cor925.word",
+      "sha256_cert_fingerprints": [
+        "01:25:12:37:62:73:41:F8:06:1E:90:4A:0A:05:0D:E5:90:DD:B6:F1:0F:C1:D4:D7:FC:FB:99:72:87:3B:08:26",
+        "FD:6C:EC:9E:0D:91:A1:8C:B6:B3:18:63:82:3E:17:F8:E7:43:2C:2F:23:91:12:CD:A6:91:E6:93:A3:83:9F:DD",
+        "4E:89:F8:CC:81:9B:A2:9A:5C:3C:9D:5B:E0:BD:80:B7:63:E4:D0:87:15:4A:2F:F5:12:4B:8E:44:90:23:D0:55"
+      ]
+    }
+  }
+]
