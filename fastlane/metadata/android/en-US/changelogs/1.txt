@@ -1,1 +1,8 @@
-First release: the Berean Standard Bible to read and listen to, notes, reading plans, a prayer list, streaks and goals, and sync with word.cor925.com.
+Welcome to Word's first test release!
+• Read the full Berean Standard Bible offline, with Hebrew & Greek word study
+• Listen to every chapter with follow-along text
+• Prayer list for people and groups, with reminders and answered prayers
+• Reading plans, a daily goal, streaks and progress
+• Notes with voice dictation and sermon-slide scanning
+• Optional Google sign-in to sync with word.cor925.com
+Feedback: support@cor925.com
