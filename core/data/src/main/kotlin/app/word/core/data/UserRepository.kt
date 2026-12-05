@@ -245,6 +245,30 @@ class UserRepository @Inject constructor(
         )
     }
 
+    /** One note as the exporter sees it, or null if it is missing or deleted. */
+    suspend fun exportNote(id: String): ExportNote? =
+        noteDao.get(id)?.takeIf { !it.note.deleted }?.let { row ->
+            ExportNote(
+                row.note.id, NoteKind.fromId(row.note.kind), row.note.title, row.note.bodyMd, row.note.anchorStart,
+                row.note.anchorEnd ?: row.note.anchorStart, row.tagNames, row.note.created, row.note.updated,
+                day = row.note.day, planId = row.note.planId, planDay = row.note.planDay,
+            )
+        }
+
+    /**
+     * Saves a note read back from a vault file through [saveNote], so cloud sync and every observer see it like any
+     * other edit. An existing note keeps its kind, anchor and dates; a new one is a free note. [restore] un-deletes.
+     */
+    suspend fun importNote(id: String, title: String, body: String, tags: List<String>, created: Long, restore: Boolean) {
+        val old = noteDao.get(id)?.toNote()
+        if (restore && old != null) noteDao.setDeleted(id, false)
+        val base = old ?: Note(id, NoteKind.FREE, title, body, null, null, tags, created, created)
+        saveNote(base.copy(title = title, body = body, tags = tags))
+    }
+
+    /** Soft-deletes a note whose file was removed from the vault. Unlike [deleteNote] it offers no Undo. */
+    suspend fun softDeleteNote(id: String) = noteDao.setDeleted(id, true)
+
     suspend fun exportHighlights(): List<ExportHighlight> =
         highlightDao.all().map { ExportHighlight(it.verseStart, it.verseEnd, it.color) }
 

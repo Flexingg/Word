@@ -1,6 +1,8 @@
 package app.word
 
+import android.app.Activity
 import android.app.Application
+import android.os.Bundle
 import app.word.core.data.HabitEngine
 import app.word.core.data.vault.VaultSyncScheduler
 import app.word.core.habit.PrayerReminderScheduler
@@ -23,6 +25,15 @@ class WordApp : Application() {
         app.word.core.model.Labs.enabled = BuildConfig.LABS
         super.onCreate()
         vaultSync.start()
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            override fun onActivityResumed(activity: Activity) = vaultSync.onAppResumed()
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+            override fun onActivityStarted(activity: Activity) = Unit
+            override fun onActivityPaused(activity: Activity) = Unit
+            override fun onActivityStopped(activity: Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+            override fun onActivityDestroyed(activity: Activity) = Unit
+        })
         habitEngine.start()
         reminders.start()
         widgets.start()
