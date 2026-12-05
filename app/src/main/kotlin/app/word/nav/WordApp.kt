@@ -114,6 +114,7 @@ import androidx.navigation.navDeepLink
 import app.word.feature.audio.AudioScreen
 import app.word.feature.notes.NoteEditorScreen
 import app.word.feature.notes.NotesScreen
+import app.word.feature.notes.WikiScreen
 import app.word.feature.prayer.PersonScreen
 import app.word.feature.memory.MemoryDeckScreen
 import app.word.feature.memory.MemoryReviewScreen
@@ -170,7 +171,7 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: User
     val ownsTopBar = topLevel == TopLevelDestination.READ || isRouteOf(Search::class) || isRouteOf(Lexicon::class) ||
         isRouteOf(NoteEditor::class) || isRoute(Progress) || isRoute(YearInReview) || isRouteOf(PlanDetail::class) || isRoute(PlanBuilder) ||
         isRoute(FlagQueue) || isRouteOf(ShareImport::class) || isRoute(MemoryReview) || isRoute(MemoryDeck) ||
-        isRouteOf(PrayerEditor::class) || isRouteOf(PrayerLink::class) || isRouteOf(PrayerPerson::class)
+        isRouteOf(PrayerEditor::class) || isRouteOf(PrayerLink::class) || isRouteOf(PrayerPerson::class) || isRouteOf(Wiki::class)
     val showBottomBar = topLevel != null
     val reduceMotion = WordTheme.fluid.reduceMotion
     val density = LocalDensity.current
@@ -363,6 +364,7 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: User
                     onOpenNote = { navController.navigate(NoteEditor(noteId = it)) },
                     onNewNote = { navController.navigate(NoteEditor(kind = "free")) },
                     onOpenReader = { book, chapter, verse -> navController.navigate(Reader(book, chapter, verse)) },
+                    onOpenWiki = { page, arg -> navController.navigate(Wiki(page, arg)) },
                 )
             }
             fluidComposable<NoteEditor> { entry ->
@@ -370,6 +372,17 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: User
                     sharedKey = entry.toRoute<NoteEditor>().noteId?.let { "note-$it" },
                     onBack = { navController.popBackStack() },
                     onOpenReader = { book, chapter, verse -> navController.navigate(Reader(book, chapter, verse)) },
+                    onOpenNote = { navController.navigate(NoteEditor(noteId = it)) },
+                    onOpenWiki = { page, arg -> navController.navigate(Wiki(page, arg)) },
+                )
+            }
+            fluidComposable<Wiki> {
+                WikiScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenNote = { navController.navigate(NoteEditor(noteId = it)) },
+                    onOpenReader = { book, chapter, verse -> navController.navigate(Reader(book, chapter, verse)) },
+                    onOpenWiki = { page, arg -> navController.navigate(Wiki(page, arg)) },
+                    onNewNote = { title -> navController.navigate(NoteEditor(kind = "free", title = title)) },
                 )
             }
             fluidComposable<Prayer>(

@@ -138,6 +138,12 @@ import app.word.core.designsystem.glassColors
 import app.word.core.markdown.EditState
 import app.word.core.markdown.MarkdownDoc
 import app.word.core.markdown.MarkdownEdit
+import app.word.core.markdown.WikiIndex
+import app.word.core.markdown.WikiSyntax
+import androidx.compose.material.icons.outlined.AccountTree
+import androidx.compose.material.icons.outlined.MoreVert
+import app.word.core.designsystem.fluid.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import app.word.core.model.BibleRef
 import app.word.core.model.NoteKind
 import kotlinx.coroutines.delay
@@ -154,9 +160,17 @@ fun NoteEditorScreen(
     onOpenReader: (book: Int, chapter: Int, verse: Int?) -> Unit,
     modifier: Modifier = Modifier,
     sharedKey: Any? = null,
+    /** Wiki (Labs): open another note, or a wiki page (`topic`, `tag`, `graph`) with its argument. */
+    onOpenNote: (String) -> Unit = {},
+    onOpenWiki: (page: String, arg: String?) -> Unit = { _, _ -> },
     viewModel: NoteEditorViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val wiki = viewModel.wikiEnabled
+    val index by viewModel.wikiIndex.collectAsStateWithLifecycle()
+    val renameOffer by viewModel.renameOffer.collectAsStateWithLifecycle()
+    val noteLinks by viewModel.links.collectAsStateWithLifecycle()
+    var menu by remember { mutableStateOf(false) }
     val parser by viewModel.parser.collectAsStateWithLifecycle()
     val suggestions by viewModel.suggestions.collectAsStateWithLifecycle()
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.flush() }
@@ -209,6 +223,18 @@ fun NoteEditorScreen(
                                 )
                             }
                         }
+                        if (wiki) Box {
+                            IconButton(onClick = { menu = true }, colors = glassButton) {
+                                Icon(Icons.Outlined.MoreVert, contentDescription = "More")
+                            }
+                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                DropdownMenuItem(
+                                    text = { Text("Local graph") },
+                                    leadingIcon = { Icon(Icons.Outlined.AccountTree, null) },
+                                    onClick = { menu = false; viewModel.flush(); onOpenWiki("graph", viewModel.noteId) },
+                                )
+                            }
+                        }
                         IconButton(onClick = { viewModel.delete(); onBack() }, colors = glassButton) {
                             Icon(Icons.Outlined.Delete, contentDescription = "Delete note")
                         }
@@ -232,13 +258,35 @@ fun NoteEditorScreen(
             }
             return@FluidScaffold
         }
+        val openLink: (String) -> Unit = { target ->
+            viewModel.flush()
+            val page = target.substringBefore('#').trim()
+            val id = viewModel.noteIdFor(page)
+            if (id != null) onOpenNote(id) else onOpenWiki("topic", page)
+        }
         EditorBody(
             state, parser, suggestions, viewModel, openRef, onOpenReader,
+            wiki = WikiEditor(
+                index, noteLinks, renameOffer,
+                onLink = openLink,
+                onTag = { viewModel.flush(); onOpenWiki("tag", it) },
+                onOpenNote = { viewModel.flush(); onOpenNote(it) },
+            ),
             topInset = padding.calculateTopPadding(),
             modifier = Modifier.padding(bottom = padding.calculateBottomPadding()),
         )
     }
 }
+
+/** What the wiki (Labs) hands the editor body: the index, this note's links and the taps that leave the editor. */
+internal class WikiEditor(
+    val index: WikiIndex,
+    val links: NoteLinks,
+    val rename: RenameOffer?,
+    val onLink: (target: String) -> Unit,
+    val onTag: (String) -> Unit,
+    val onOpenNote: (String) -> Unit,
+)
 
 /** Space kept clear under the body so the last lines can scroll above the floating format bar. */
 private val TOOLBAR_CLEARANCE = 96.dp
@@ -251,6 +299,7 @@ private fun EditorBody(
     viewModel: NoteEditorViewModel,
     openRef: (BibleRef) -> Unit,
     onOpenReader: (Int, Int, Int?) -> Unit,
+    wiki: WikiEditor,
     topInset: Dp,
     modifier: Modifier = Modifier,
 ) {
@@ -350,7 +399,27 @@ private fun EditorBody(
     // The note renders as you write: styled text, with the syntax hidden on every line but the one being edited.
     val liveStyles = rememberLiveStyles()
     val editing = editingLines(body, bodyFocused)
-    val live = remember(parser, editing, liveStyles) { LiveMarkdownTransformation(parser, editing, liveStyles) }
+    val index = wiki.index
+    val noteExists: ((String) -> Boolean)? = remember(index, viewModel.wikiEnabled) {
+        if (viewModel.wikiEnabled) ({ page: String -> index.resolve(page) != null }) else null
+    }
+    val live = remember(parser, editing, liveStyles, noteExists) { LiveMarkdownTransformation(parser, editing, liveStyles, noteExists) }
+
+    // `[[` and `#` autocomplete (Labs): note titles, topics, Bible references and existing tags at the cursor.
+    val atCursor = viewModel.wikiEnabled && bodyFocused && body.selection.collapsed
+    val openLink = if (atCursor) WikiSyntax.openLinkAt(body.text, body.selection.start) else null
+    val openTag = if (atCursor && openLink == null) WikiSyntax.openTagAt(body.text, body.selection.start) else null
+    val verseQuery = openLink?.query?.trim()?.takeIf { it.isNotEmpty() && it.last().isDigit() }
+    val verseCandidate by produceState<RefCandidate?>(null, verseQuery) {
+        value = if (verseQuery == null) null else { delay(150); viewModel.resolve(verseQuery) }
+    }
+    val picks = when {
+        openLink != null -> linkPicks(index, openLink.query, verseCandidate)
+        openTag != null -> tagPicks(index, openTag.query)
+        else -> emptyList()
+    }
+    var lastPicks by remember { mutableStateOf(picks) }
+    LaunchedEffect(picks) { if (picks.isNotEmpty()) lastPicks = picks }
 
     // A verse reference typed right at the cursor offers to paste its text.
     val typed = remember(body.text, body.selection, parser) {
@@ -388,6 +457,7 @@ private fun EditorBody(
                 onTitleDone = { runCatching { focus.requestFocus() } },
                 onEditPassage = { showPassage = true },
             )
+            wiki.rename?.let { RenameBanner(it, onUpdate = viewModel::applyRename, onKeep = viewModel::dismissRename) }
 
             AnimatedContent(
                 state.preview,
@@ -403,6 +473,8 @@ private fun EditorBody(
                         markdown = state.body,
                         parser = parser,
                         onRef = openRef,
+                        onWikiLink = if (viewModel.wikiEnabled) wiki.onLink else null,
+                        onTag = if (viewModel.wikiEnabled) wiki.onTag else null,
                         onToggleTask = { line ->
                             val toggled = MarkdownDoc.toggleTask(state.body, line)
                             viewModel.onBody(toggled)
@@ -459,6 +531,12 @@ private fun EditorBody(
                     )
                 }
             }
+            if (viewModel.wikiEnabled) {
+                LinkedMentions(
+                    wiki.links, onOpenNote = wiki.onOpenNote, onLink = viewModel::linkMention,
+                    modifier = Modifier.padding(top = 24.dp),
+                )
+            }
         }
 
         // The format bar and live transcript float over the page, frosting the text that scrolls beneath them.
@@ -503,6 +581,22 @@ private fun EditorBody(
                             exit = fadeOut(FluidSpring.calm()) + scaleOut(FluidSpring.calm(), targetScale = 0.95f) + shrinkVertically(FluidSpring.morph()),
                         ) {
                             lastOffer?.let { (t, c) -> VerseOffer(c, onInsert = { insertVerse(t, c) }) }
+                        }
+                        AnimatedVisibility(
+                            visible = picks.isNotEmpty(),
+                            enter = fadeIn(FluidSpring.gentle()) + expandVertically(FluidSpring.morph()),
+                            exit = fadeOut(FluidSpring.calm()) + shrinkVertically(FluidSpring.morph()),
+                        ) {
+                            WikiPickBar(lastPicks, onPick = { pick ->
+                                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                                apply { st ->
+                                    when {
+                                        openLink != null -> WikiSyntax.replace(st.text, openLink.start, openLink.end, pick.insert)
+                                        openTag != null -> WikiSyntax.replace(st.text, openTag.start, st.end, pick.insert)
+                                        else -> st
+                                    }
+                                }
+                            })
                         }
                         FormatBar(
                             emphasized = bodyFocused,

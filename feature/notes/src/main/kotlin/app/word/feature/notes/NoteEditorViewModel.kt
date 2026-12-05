@@ -7,6 +7,9 @@ import app.word.core.data.BibleRepository
 import app.word.core.data.Note
 import app.word.core.data.UserRepository
 import app.word.core.markdown.RefText
+import app.word.core.markdown.WikiIndex
+import app.word.core.markdown.WikiSyntax
+import app.word.core.model.Labs
 import app.word.core.model.BibleRef
 import app.word.core.model.NoteKind
 import app.word.core.model.ReferenceParser
@@ -18,7 +21,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -46,6 +52,17 @@ data class EditorUiState(
     val missing: Boolean = false,
 )
 
+/** Other notes link to [old]; [count] of them can be rewritten to [new]. */
+data class RenameOffer(val old: String, val new: String, val count: Int)
+
+/** A note linking here, with up to three snippets of the lines that do. */
+data class LinkedNote(val id: String, val title: String, val snippets: List<String>)
+
+/** A note that names this one in plain text. */
+data class UnlinkedNote(val id: String, val title: String, val snippet: String)
+
+data class NoteLinks(val linked: List<LinkedNote> = emptyList(), val unlinked: List<UnlinkedNote> = emptyList())
+
 /** A reference typed into the verse-link dialog, resolved. */
 data class RefCandidate(
     val ref: BibleRef,
@@ -63,6 +80,7 @@ data class RefCandidate(
 class NoteEditorViewModel @Inject constructor(
     private val users: UserRepository,
     private val bible: BibleRepository,
+    private val wiki: WikiSource,
     private val handle: SavedStateHandle,
 ) : ViewModel() {
 
@@ -86,6 +104,69 @@ class NoteEditorViewModel @Inject constructor(
         emit(bible.books().associate { it.id to it.name })
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
+    // ----- wiki (Labs) ------------------------------------------------------------------------------------------
+
+    /** Wiki features (links, backlinks, inline tags, rename offers) are on only in builds with Labs. */
+    val wikiEnabled: Boolean = Labs.enabled
+
+    val wikiIndex: StateFlow<WikiIndex> = (if (wikiEnabled) wiki.index else flowOf(WikiIndex.EMPTY))
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WikiIndex.EMPTY)
+
+    /** The title other notes know this one by; a rename away from it can rewrite their links. */
+    private val baselineTitle = MutableStateFlow<String?>(null)
+
+    @OptIn(FlowPreview::class)
+    val renameOffer: StateFlow<RenameOffer?> = combine(
+        _state.map { it.title.trim() }.distinctUntilChanged().debounce(400), baselineTitle, wikiIndex,
+    ) { title, base, index ->
+        if (!wikiEnabled || base.isNullOrBlank() || title.isBlank() || WikiSyntax.key(title) == WikiSyntax.key(base)) null
+        else index.notesLinkingTo(base, exceptId = noteId).size.takeIf { it > 0 }?.let { RenameOffer(base, title, it) }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Notes linking here, and notes that name this note without linking. */
+    val links: StateFlow<NoteLinks> = combine(wikiIndex, _state.map { it.title.trim() }.distinctUntilChanged()) { index, _ ->
+        val own = index.note(noteId)?.takeIf { it.title.isNotBlank() } ?: return@combine NoteLinks()
+        NoteLinks(
+            linked = index.backlinks(own.id).groupBy { it.noteId }.mapNotNull { (id, ms) ->
+                index.note(id)?.let { n -> LinkedNote(id, n.displayTitle(), ms.map { it.snippet }.distinct().take(3)) }
+            },
+            unlinked = index.unlinkedMentions(own.id).map { (n, m) ->
+                UnlinkedNote(n.id, n.displayTitle(), WikiSyntax.snippet(n.body, m.start, m.end))
+            },
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NoteLinks())
+
+    /** Rewrites `[[Old]]` to `[[New]]` in every note that links to the old title (aliases and headings stay). */
+    fun applyRename() {
+        val offer = renameOffer.value ?: return
+        baselineTitle.value = offer.new
+        viewModelScope.launch {
+            for (n in wikiIndex.value.notesLinkingTo(offer.old, exceptId = noteId)) {
+                val full = users.note(n.id) ?: continue
+                val r = WikiSyntax.renameLinks(full.body, offer.old, offer.new, parser.value)
+                if (r.count > 0) users.saveNote(full.copy(body = r.text))
+            }
+        }
+    }
+
+    /** Keeps the links as they are: they will read as a topic now. */
+    fun dismissRename() { baselineTitle.value = _state.value.title.trim() }
+
+    /** Turns the plain mention in note [noteId] into a link to this note. */
+    fun linkMention(noteId: String) {
+        val title = _state.value.title.trim()
+        viewModelScope.launch {
+            val full = users.note(noteId) ?: return@launch
+            val m = WikiSyntax.findPlainMention(full.body, title, parser.value) ?: return@launch
+            users.saveNote(full.copy(body = WikiSyntax.linkMention(full.body, m, title)))
+        }
+    }
+
+    /** Note id a link to [page] opens, or null when it is a topic. */
+    fun noteIdFor(page: String): String? = wikiIndex.value.resolve(page)?.id
+
+    private var inlineTagsPending = false
+
     private var created = System.currentTimeMillis()
     private var dirty = false
     private var deleted = false
@@ -102,6 +183,7 @@ class NoteEditorViewModel @Inject constructor(
             if (existing != null) {
                 created = existing.created
                 persisted = true
+                baselineTitle.value = existing.title.trim()
                 _state.value = EditorUiState(
                     loaded = true, kind = existing.kind, title = existing.title, body = existing.body, tags = existing.tags,
                     anchorStart = existing.anchorStart, anchorEnd = existing.anchorEnd, isNew = false,
@@ -196,7 +278,12 @@ class NoteEditorViewModel @Inject constructor(
     }
 
     fun onTitle(t: String) { _state.update { it.copy(title = t) }; touch() }
-    fun onBody(b: String) { if (b != _state.value.body) { _state.update { it.copy(body = b) }; touch() } }
+    fun onBody(b: String) {
+        if (b == _state.value.body) return
+        _state.update { it.copy(body = b) }
+        if (wikiEnabled) inlineTagsPending = true
+        touch()
+    }
 
     fun addTag(raw: String) {
         val t = raw.trim().trimStart('#').replace(Regex("\\s+"), "-")
@@ -207,12 +294,20 @@ class NoteEditorViewModel @Inject constructor(
 
     fun removeTag(t: String) { _state.update { it.copy(tags = it.tags - t) }; touch() }
 
-    fun togglePreview() = _state.update { it.copy(preview = !it.preview) }
+    fun togglePreview() {
+        _state.update { it.copy(preview = !it.preview) }
+        if (wikiEnabled) flush() // the body is final for now: file its inline #tags
+    }
 
-    private fun snapshot(): Note {
+    /**
+     * The note as it will be stored. With [inlineTags] (on leaving the note, never on the debounced autosave, which
+     * could catch a half-typed `#gra`) the body's `#tags` are added to the note's tags so the tag filters find them.
+     */
+    private fun snapshot(inlineTags: Boolean = false): Note {
         val s = _state.value
+        val tags = if (inlineTags && wikiEnabled) WikiSyntax.distinctNames(s.tags + WikiSyntax.tagNames(s.body)) else s.tags
         return Note(
-            noteId, s.kind, s.title.trim(), s.body, s.anchorStart, s.anchorEnd, s.tags, created, System.currentTimeMillis(),
+            noteId, s.kind, s.title.trim(), s.body, s.anchorStart, s.anchorEnd, tags, created, System.currentTimeMillis(),
             day = s.day, planId = s.planId, planDay = s.planDay,
         )
     }
@@ -225,15 +320,18 @@ class NoteEditorViewModel @Inject constructor(
         dirty = false
         users.saveNote(n)
         persisted = true
+        if (baselineTitle.value == null && n.title.isNotBlank()) baselineTitle.value = n.title
     }
 
     /** Saves immediately and independent of the screen's lifetime (back press, app stop). */
     fun flush() {
-        if (!dirty || deleted || _state.value.missing) return
-        val n = snapshot()
+        if ((!dirty && !inlineTagsPending) || deleted || _state.value.missing) return
+        val n = snapshot(inlineTags = true)
         if (n.isBlank && !persisted) return
         dirty = false
+        inlineTagsPending = false
         persisted = true
+        if (n.tags != _state.value.tags) _state.update { it.copy(tags = n.tags) }
         users.saveNoteDetached(n)
     }
 

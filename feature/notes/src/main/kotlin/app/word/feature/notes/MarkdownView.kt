@@ -37,31 +37,48 @@ import androidx.compose.ui.unit.dp
 import app.word.core.markdown.MarkdownDoc
 import app.word.core.markdown.MdBlock
 import app.word.core.markdown.MdSpan
+import app.word.core.markdown.WikiSyntax
 import app.word.core.model.BibleRef
 import app.word.core.model.ReferenceParser
 
-/** Builds styled text for [spans]; scripture references and wikilinks become tappable via [onRef]. */
+/**
+ * Builds styled text for [spans]; scripture references and wikilinks become tappable via [onRef]. The wiki (Labs)
+ * passes [onWikiLink] (a note or topic link, with its raw `Page#heading` target) and [onTag] (an inline `#tag`).
+ */
 fun spansToAnnotated(
     spans: List<MdSpan>,
     linkColor: Color,
     codeBackground: Color,
     onRef: (BibleRef) -> Unit,
+    onWikiLink: ((target: String) -> Unit)? = null,
+    onTag: ((tag: String) -> Unit)? = null,
 ): AnnotatedString {
     val linkStyle = TextLinkStyles(SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline))
     return buildAnnotatedString {
         for (s in spans) when (s) {
-            is MdSpan.Text -> withStyle(
-                SpanStyle(
+            is MdSpan.Text -> {
+                val style = SpanStyle(
                     fontWeight = if (s.bold) FontWeight.Bold else null,
                     fontStyle = if (s.italic) FontStyle.Italic else null,
-                ),
-            ) { append(s.text) }
+                )
+                val tags = if (onTag == null) emptyList() else WikiSyntax.tagRanges(s.text)
+                var at = 0
+                for (t in tags) {
+                    withStyle(style) { append(s.text, at, t.start) }
+                    withLink(LinkAnnotation.Clickable("tag", linkStyle) { onTag?.invoke(t.name) }) {
+                        withStyle(style) { append(s.text, t.start, t.end) }
+                    }
+                    at = t.end
+                }
+                withStyle(style) { append(s.text, at, s.text.length) }
+            }
             is MdSpan.Code -> withStyle(SpanStyle(fontFamily = FontFamily.Monospace, background = codeBackground)) { append(s.text) }
             is MdSpan.Link -> withLink(LinkAnnotation.Url(s.url, linkStyle)) { append(s.label) }
             is MdSpan.Wiki -> {
                 val ref = s.ref
                 val shown = if (s.label == s.target) s.label.replace('#', ':') else s.label
                 if (ref != null) withLink(LinkAnnotation.Clickable("ref", linkStyle) { onRef(ref) }) { append(shown) }
+                else if (onWikiLink != null) withLink(LinkAnnotation.Clickable("wiki", linkStyle) { onWikiLink(s.target) }) { append(shown) }
                 else withStyle(SpanStyle(fontStyle = FontStyle.Italic, color = linkColor)) { append(shown) }
             }
             is MdSpan.Ref -> withLink(LinkAnnotation.Clickable("ref", linkStyle) { onRef(s.ref) }) {
@@ -87,19 +104,22 @@ fun MarkdownView(
     onRef: (BibleRef) -> Unit,
     modifier: Modifier = Modifier,
     onToggleTask: ((line: Int) -> Unit)? = null,
+    onWikiLink: ((target: String) -> Unit)? = null,
+    onTag: ((tag: String) -> Unit)? = null,
 ) {
     val blocks = remember(markdown, parser) { MarkdownDoc.parse(markdown, parser) }
     val scheme = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     val link = scheme.primary
     val codeBg = scheme.surfaceContainerHighest
-    fun annotated(spans: List<MdSpan>) = spansToAnnotated(spans, link, codeBg, onRef)
+    fun annotated(spans: List<MdSpan>) = spansToAnnotated(spans, link, codeBg, onRef, onWikiLink, onTag)
 
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         blocks.forEach { b ->
             when (b) {
+                // Headings carry no tags: `# Title` is a heading, and a `#word` inside one stays text.
                 is MdBlock.Heading -> Text(
-                    annotated(b.spans),
+                    spansToAnnotated(b.spans, link, codeBg, onRef, onWikiLink),
                     style = when (b.level) {
                         1 -> type.headlineSmall
                         2 -> type.titleLarge

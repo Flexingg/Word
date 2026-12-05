@@ -83,6 +83,12 @@ import kotlinx.serialization.Serializable
 )
 
 /**
+ * The personal wiki (Labs): [page] is `home`, `topic`, `tag` or `graph`; [arg] is the topic or tag name, or the note id
+ * of a local graph (none for the whole wiki).
+ */
+@Serializable data class Wiki(val page: String = "home", val arg: String? = null)
+
+/**
  * A prayer: open one with [prayerId], or start one, optionally for a person ([personId]) or a whole group ([groupId]).
  */
 @Serializable data class PrayerEditor(val prayerId: String? = null, val personId: String? = null, val groupId: String? = null)
