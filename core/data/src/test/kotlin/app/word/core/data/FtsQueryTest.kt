@@ -51,4 +51,23 @@ class FtsQueryTest {
         val r = FtsQuery.matchRanges(text, "0 0 6 4")
         assertEquals(listOf("love"), r.map { text.substring(it) })
     }
+
+    @Test fun normalizeKeepsUnicodeLettersAndDigitsAndSplitsTheRest() {
+        assertEquals("God s word é1 ἀγάπη", FtsQuery.normalize("God's_word,é1-ἀγάπη").replace(Regex(" +"), " "))
+    }
+
+    /**
+     * Android's ICU regex rejects the `(?U)` flag that desktop Java accepts, so a pattern using it passes these JVM
+     * tests and crashes on a phone (search crashed on the first keystroke). Keep it out of the app's sources.
+     */
+    @Test fun noAndroidIncompatibleRegexFlagsInSources() {
+        val root = generateSequence(java.io.File("").absoluteFile) { it.parentFile }.first { java.io.File(it, "settings.gradle.kts").exists() }
+        val offenders = root.walkTopDown()
+            .onEnter { it.name != "build" && !it.name.startsWith(".") }
+            .filter { it.isFile && it.extension == "kt" && "/src/main/" in it.path }
+            .filter { "(?U)" in it.readText() || "UNICODE_CHARACTER_CLASS" in it.readText() }
+            .map { it.relativeTo(root).path }
+            .toList()
+        assertEquals(emptyList<String>(), offenders)
+    }
 }

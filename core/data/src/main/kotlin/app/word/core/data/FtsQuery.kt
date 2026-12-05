@@ -2,7 +2,10 @@ package app.word.core.data
 
 /** Builds FTS4 MATCH expressions and decodes `offsets()` for highlighting. Pure; unit-tested. */
 object FtsQuery {
-    private val NON_WORD = Regex("(?U)[^\\w]|_")
+    // Not Java's Unicode-character-class flag on \\w: Android's ICU regex engine rejects it (desktop Java accepts it, so unit tests
+    // passed while search crashed on devices). Letters, marks and digits are word characters; everything else,
+    // underscore included, is a separator.
+    private val NON_WORD = Regex("[^\\p{L}\\p{M}\\p{N}]")
 
     /** Same normalisation the pipeline applied to `verses_fts.text`. */
     fun normalize(s: String): String = s.replace(NON_WORD, " ")
