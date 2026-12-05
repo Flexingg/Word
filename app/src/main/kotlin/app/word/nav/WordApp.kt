@@ -127,6 +127,8 @@ import androidx.navigation.toRoute
 import app.word.feature.reader.LexiconScreen
 import app.word.feature.reader.ReaderScreen
 import app.word.feature.search.SearchScreen
+import app.word.feature.library.LibraryScreen
+import app.word.feature.library.ModuleBookScreen
 import app.word.feature.settings.SettingsScreen
 import app.word.feature.today.TodayScreen
 
@@ -168,7 +170,8 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: User
     val ownsTopBar = topLevel == TopLevelDestination.READ || isRouteOf(Search::class) || isRouteOf(Lexicon::class) ||
         isRouteOf(NoteEditor::class) || isRoute(Progress) || isRoute(YearInReview) || isRouteOf(PlanDetail::class) || isRoute(PlanBuilder) ||
         isRoute(FlagQueue) || isRouteOf(ShareImport::class) ||
-        isRouteOf(PrayerEditor::class) || isRouteOf(PrayerLink::class) || isRouteOf(PrayerPerson::class)
+        isRouteOf(PrayerEditor::class) || isRouteOf(PrayerLink::class) || isRouteOf(PrayerPerson::class) ||
+        isRoute(Library) || isRouteOf(ModuleBook::class)
     val showBottomBar = topLevel != null
     val reduceMotion = WordTheme.fluid.reduceMotion
     val density = LocalDensity.current
@@ -444,7 +447,16 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: User
             }
             fluidComposable<Settings>(
                 deepLinks = listOf(navDeepLink<Settings>(basePath = "${DEEP_LINK_BASE}settings")),
-            ) { SettingsScreen() }
+            ) { SettingsScreen(onOpenLibrary = { navController.navigate(Library) }) }
+            fluidComposable<Library> {
+                LibraryScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenBook = { navController.navigate(ModuleBook(it)) },
+                )
+            }
+            fluidComposable<ModuleBook> { entry ->
+                ModuleBookScreen(moduleId = entry.toRoute<ModuleBook>().moduleId, onBack = { navController.popBackStack() })
+            }
         }
         }
     }

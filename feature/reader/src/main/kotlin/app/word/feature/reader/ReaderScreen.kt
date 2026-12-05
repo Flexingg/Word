@@ -134,6 +134,10 @@ import app.word.core.markdown.MarkdownDoc
 import app.word.core.model.HighlightColor
 import app.word.core.model.NoteKind
 import app.word.core.model.VerseId
+import app.word.feature.library.LibraryChapterMenuItem
+import app.word.feature.library.LibrarySheet
+import app.word.feature.library.LibrarySheetHost
+import app.word.feature.library.LibraryVerseMenuItems
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -172,6 +176,7 @@ fun ReaderScreen(
     var footnote by remember { mutableStateOf<Pair<String, String>?>(null) }
     var showColors by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
+    var librarySheet by remember { mutableStateOf<LibrarySheet?>(null) }
     LaunchedEffect(state.selection.isEmpty()) { if (state.selection.isEmpty()) showColors = false }
 
     BackHandler(enabled = state.selection.isNotEmpty()) { viewModel.clearSelection() }
@@ -293,6 +298,10 @@ fun ReaderScreen(
                                         onClick = { showMenu = false; viewModel.openChapterNotes() },
                                     )
                                 }
+                                LibraryChapterMenuItem {
+                                    showMenu = false
+                                    librarySheet = LibrarySheet.Commentary(VerseId.of(state.currentBook, state.currentChapter, 1), wholeChapter = true)
+                                }
                                 DropdownMenuItem(
                                     text = { Text("Settings") },
                                     leadingIcon = { Icon(Icons.Outlined.Settings, contentDescription = null) },
@@ -391,6 +400,9 @@ fun ReaderScreen(
                     }
                     SelectionToolbar(
                         count = state.selection.size,
+                        onLibrary = { compare ->
+                            state.selection.minByOrNull { it.value }?.let { librarySheet = if (compare) LibrarySheet.Compare(it) else LibrarySheet.Commentary(it) }
+                        },
                         allBookmarked = state.selection.isNotEmpty() &&
                             state.selection.all { it.value in state.annotations.bookmarks },
                         highlightOpen = showColors,
@@ -456,6 +468,7 @@ fun ReaderScreen(
             },
         )
     }
+    LibrarySheetHost(librarySheet, onDismiss = { librarySheet = null })
     LexiconSheet(
         viewModel = lexiconViewModel,
         onOccurrenceClick = { id ->
@@ -629,6 +642,7 @@ private fun HeadingRow(item: ReaderItem.HeadingItem, settings: ReaderSettings) {
 @Composable
 private fun SelectionToolbar(
     count: Int,
+    onLibrary: (compare: Boolean) -> Unit,
     allBookmarked: Boolean,
     highlightOpen: Boolean,
     onHighlight: () -> Unit,
@@ -679,6 +693,7 @@ private fun SelectionToolbar(
                             }
                             return@DropdownMenu
                         }
+                        LibraryVerseMenuItems { compare -> more = false; onLibrary(compare) }
                         DropdownMenuItem(
                             text = { Text("Copy") }, leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) },
                             onClick = { more = false; onCopy() },

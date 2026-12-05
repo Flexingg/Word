@@ -26,6 +26,12 @@ import kotlinx.serialization.Serializable
 /** Deep link: `word://settings` (where launchers are allowed to read Word's summary). */
 @Serializable data object Settings
 
+/** Settings, Library (Labs): the sideloaded commentaries, translations and books. */
+@Serializable data object Library
+
+/** A book module (creed, document) from the library, opened at section [section]. */
+@Serializable data class ModuleBook(val moduleId: String, val section: Int = 0)
+
 /** Heatmap, coverage map and milestones. Deep link: `word://progress`. */
 @Serializable data object Progress
 
