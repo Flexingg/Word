@@ -9,6 +9,9 @@ import java.time.ZoneOffset
 /** Pure Note to Markdown conversion: frontmatter, quote block, wikilinks, file names. */
 object NoteExporter {
     const val ROOT = "Word"
+
+    /** Folder of the note files inside the Word folder; the two-way sync reads only here. */
+    const val NOTES_DIR = "Notes"
     const val MAX_QUOTE_VERSES = 40
 
     /** Generator marker written to aggregate files; the sync refuses to overwrite foreign files lacking it. */
@@ -32,7 +35,7 @@ object NoteExporter {
     fun relativePath(n: ExportNote, ctx: ExportContext): String {
         val base = n.title.trim().ifEmpty { refLabel(n, ctx) ?: "untitled" }
         val slug = Slugs.slugify(base, fallback = "untitled")
-        return "Notes/${year(n.created)}/$slug--${Slugs.shortId(n.id)}.md"
+        return "$NOTES_DIR/${year(n.created)}/$slug--${Slugs.shortId(n.id)}.md"
     }
 
     fun render(n: ExportNote, ctx: ExportContext): String {
@@ -114,10 +117,11 @@ object VaultExporter {
         highlights: List<ExportHighlight>,
         bookmarks: List<ExportBookmark>,
         ctx: ExportContext,
+        twoWay: Boolean = false,
     ): ExportSet {
         val rendered = notes.map { NoteExporter.renderNote(it, ctx) }
         val aggregates = LinkedHashMap<String, String>()
-        aggregates["README.md"] = readme()
+        aggregates["README.md"] = readme(twoWay)
         highlights.groupBy { VerseId(it.start).book }.toSortedMap().forEach { (book, list) ->
             aggregates[highlightPath(book, ctx)] = highlightsFile(book, list, ctx)
         }
@@ -162,7 +166,7 @@ object VaultExporter {
         return sb.toString()
     }
 
-    fun readme(): String = """
+    fun readme(twoWay: Boolean = false): String = """
         |---
         |${NoteExporter.MARKER}
         |type: readme
@@ -170,9 +174,7 @@ object VaultExporter {
         |
         |# Word export
         |
-        |This folder is written by the Word Bible app. It is a one-way export: Word writes these files,
-        |and edits you make here are not read back (and may be overwritten the next time a note changes).
-        |Copy a note out of `Notes/` if you want to keep a hand-edited version.
+        |${if (twoWay) TWO_WAY_INTRO else ONE_WAY_INTRO}
         |
         |## Layout
         |
@@ -192,4 +194,15 @@ object VaultExporter {
         |
         |Files whose names or frontmatter Word did not write are never modified or deleted.
         |""".trimMargin()
+
+    private const val ONE_WAY_INTRO =
+        "This folder is written by the Word Bible app. It is a one-way export: Word writes these files,\n" +
+            "|and edits you make here are not read back (and may be overwritten the next time a note changes).\n" +
+            "|Copy a note out of `Notes/` if you want to keep a hand-edited version."
+
+    private const val TWO_WAY_INTRO =
+        "This folder is kept in sync with the Word Bible app in both directions. Edit, add, move or delete\n" +
+            "|files under `Notes/` and Word picks the changes up. If a note changed on both sides, Word keeps its own\n" +
+            "|version and saves yours next to it as `{name} (conflict YYYY-MM-DD HHmm).md`.\n" +
+            "|`Highlights/`, `Bookmarks.md` and this file are export only."
 }

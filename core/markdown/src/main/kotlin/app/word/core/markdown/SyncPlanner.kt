@@ -24,6 +24,30 @@ sealed interface SyncOp {
 
     data class WriteAggregate(val path: String, val hash: String) : SyncOp
     data class DeleteAggregate(val path: String) : SyncOp
+
+    // ----- two-way only (see [TwoWayPlanner]) ------------------------------------------------------------------
+
+    /**
+     * The file changed and the database did not: save the file's content into the note. [dbHash] is the rendered hash
+     * the plan was made against; the import is skipped if the note changed meanwhile. With [restore] the note was
+     * deleted in the app but edited in the folder, so it comes back.
+     */
+    data class ImportNote(val noteId: String, val path: String, val dbHash: String?, val restore: Boolean) : SyncOp
+
+    /** A new or duplicated file: create a note from it. [noteId] null mints one; [rewriteId] writes it into the file. */
+    data class CreateNote(val path: String, val noteId: String?, val rewriteId: Boolean) : SyncOp
+
+    /** The user moved or renamed the file: remember the new [path] and keep it there from now on. */
+    data class AdoptPath(val noteId: String, val path: String) : SyncOp
+
+    /** File and note say the same thing (only layout differs): just record that they are in sync. */
+    data class AcknowledgeNote(val noteId: String, val path: String, val dbHash: String) : SyncOp
+
+    /** Both sides changed: keep the file's version as [copyPath]; the database version is written to [path] next. */
+    data class ConflictCopy(val noteId: String, val path: String, val copyPath: String) : SyncOp
+
+    /** The file was deleted in the folder and the note did not change: soft-delete the note. */
+    data class SoftDeleteNote(val noteId: String) : SyncOp
 }
 
 /**
