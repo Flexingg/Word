@@ -42,6 +42,11 @@ class BackupTest {
                 ),
                 PrayerDto("r2", "Patience", created = 7, updated = 7),
             ),
+            memoryCards = listOf(
+                MemoryCardDto("m1", 43011035, 43011035, 1, 9, due = 5_000, stability = 12.5, difficulty = 3.25, reps = 4, lapses = 1, state = 2, lastReview = 4_000, clozeStage = 2),
+                MemoryCardDto("m2", 43003016, 43003017, 2, 3, deleted = true, due = 2),
+            ),
+            memoryReviews = listOf(MemoryReviewDto("m1", 4_000, 3, state = 1, elapsedDays = 1.5, scheduledDays = 12.0)),
             settings = mapOf(
                 "reader" to mapOf(
                     "font_size_sp" to BackupCodec.prefToDto(21.5f)!!,
@@ -81,6 +86,31 @@ class BackupTest {
         assertEquals("Offered the job!", r.toEntity().answerNote)
         assertEquals(listOf(50004006 to 50004007), r.verseEntities().map { it.verseStart to it.verseEnd })
         assertEquals(listOf("2026-12-24"), r.reminderEntities().mapNotNull { it.date })
+    }
+
+    @Test fun memoryCardsRoundTripThroughTheEntities() {
+        val dto = sample().data.memoryCards[0]
+        val entity = dto.toEntity()
+        assertEquals(dto, entity.toDto())
+        assertEquals(listOf(2, 1), listOf(entity.state, entity.lapses - 0))
+        val review = sample().data.memoryReviews[0]
+        assertEquals(review, review.toEntity().toDto())
+    }
+
+    @Test fun backupsFromBeforeMemoryVersesStillDecode() {
+        val v5 = "{\"format\":\"word-backup\",\"version\":5,\"createdAt\":\"x\",\"data\":{\"bookmarks\":[{\"id\":1,\"verseId\":43003016,\"created\":5}]}}"
+        val f = BackupCodec.decode(v5)
+        assertTrue(f.data.memoryCards.isEmpty() && f.data.memoryReviews.isEmpty())
+        assertEquals(1, f.data.bookmarks.size)
+    }
+
+    @Test fun memoryDtoToleratesMissingOptionalFields() {
+        val f = BackupCodec.decode(
+            "{\"format\":\"word-backup\",\"version\":6,\"createdAt\":\"x\",\"data\":{\"memoryCards\":[" +
+                "{\"id\":\"a\",\"verseStart\":1001001,\"verseEnd\":1001001,\"created\":1,\"updated\":1,\"due\":1,\"clozeStage\":99}]}}",
+        )
+        val card = f.data.memoryCards.single().toEntity()
+        assertEquals(0, card.state); assertEquals(false, card.deleted); assertEquals(4, card.clozeStage)
     }
 
     @Test fun prefValuesRoundTrip() {

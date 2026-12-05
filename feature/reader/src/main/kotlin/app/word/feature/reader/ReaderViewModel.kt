@@ -3,11 +3,13 @@ package app.word.feature.reader
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.word.core.data.AddMemoryResult
 import app.word.core.data.BibleRepository
 import app.word.core.data.NotePassageIndex
 import app.word.core.data.PassageIndex
 import app.word.core.data.CrossRefPreview
 import app.word.core.data.HabitRepository
+import app.word.core.data.MemoryRepository
 import app.word.core.data.ReaderPosition
 import app.word.core.data.ReaderPositionRepository
 import app.word.core.data.ReaderSettings
@@ -101,6 +103,7 @@ class ReaderViewModel @Inject constructor(
     private val settingsRepo: ReaderSettingsRepository,
     private val users: UserRepository,
     private val habit: HabitRepository,
+    private val memory: MemoryRepository,
     notePassages: NotePassageIndex,
     private val handle: SavedStateHandle,
 ) : ViewModel() {
@@ -416,6 +419,23 @@ class ReaderViewModel @Inject constructor(
         viewModelScope.launch {
             val text = bible.shareText(sel)
             _events.send(ReaderEvent.Share(text, bible.label(sel.minBy { it.value })))
+            clearSelection()
+        }
+    }
+
+    /** Labs: adds the selected verses (first to last) to the memory verses. */
+    fun memorizeSelection() {
+        val sel = _state.value.selection
+        if (sel.isEmpty()) return
+        val start = sel.minOf { it.value }
+        val end = sel.maxOf { it.value }
+        viewModelScope.launch {
+            val label = bible.label(VerseId(start), VerseId(end))
+            val text = when (memory.add(start, end)) {
+                is AddMemoryResult.Added -> "$label added to memory verses"
+                is AddMemoryResult.AlreadyThere -> "$label is already in memory verses"
+            }
+            _events.send(ReaderEvent.Message(text))
             clearSelection()
         }
     }

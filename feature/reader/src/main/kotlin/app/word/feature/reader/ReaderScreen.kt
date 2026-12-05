@@ -66,6 +66,7 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.NoteAdd
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Style
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -399,6 +400,7 @@ fun ReaderScreen(
                         onBookmark = viewModel::toggleBookmarkSelection,
                         onCopy = viewModel::copySelection,
                         onShare = viewModel::shareSelection,
+                        onMemorize = viewModel::memorizeSelection,
                         onCrossRefs = viewModel::showCrossRefs,
                         onListen = viewModel::listenFromSelection,
                         onLoop = viewModel::loopSelection,
@@ -636,6 +638,7 @@ private fun SelectionToolbar(
     onBookmark: () -> Unit,
     onCopy: () -> Unit,
     onShare: () -> Unit,
+    onMemorize: () -> Unit,
     onCrossRefs: () -> Unit,
     onListen: () -> Unit,
     onLoop: (repeats: Int) -> Unit,
@@ -687,6 +690,12 @@ private fun SelectionToolbar(
                             text = { Text("Share") }, leadingIcon = { Icon(Icons.Outlined.Share, null) },
                             onClick = { more = false; onShare() },
                         )
+                        if (app.word.core.model.Labs.enabled) {
+                            DropdownMenuItem(
+                                text = { Text("Memorize") }, leadingIcon = { Icon(Icons.Outlined.Style, null) },
+                                onClick = { more = false; onMemorize() },
+                            )
+                        }
                         DropdownMenuItem(
                             text = { Text("Cross-references") }, leadingIcon = { Icon(Icons.Outlined.Link, null) },
                             onClick = { more = false; onCrossRefs() },

@@ -16,7 +16,7 @@ import androidx.room.RoomDatabase
         SessionEntity::class, ChapterProgressEntity::class, PlanSubscribedEntity::class, PlanProgressEntity::class,
         CustomPlanEntity::class, PlanOverrideEntity::class, MilestoneEntity::class, VerseFlagEntity::class, PartnerEntity::class,
         PrayerGroupEntity::class, PrayerPersonEntity::class, PrayerPersonGroupEntity::class, PrayerEntity::class,
-        PrayerVerseEntity::class, PrayerReminderEntity::class,
+        PrayerVerseEntity::class, PrayerReminderEntity::class, MemoryCardEntity::class, MemoryReviewEntity::class,
         SyncOutboxEntity::class, SyncRemoteEntity::class, SyncMetaEntity::class,
     ],
     version = UserDatabase.VERSION,
@@ -32,9 +32,10 @@ abstract class UserDatabase : RoomDatabase() {
     abstract fun verseFlagDao(): VerseFlagDao
     abstract fun partnerDao(): PartnerDao
     abstract fun prayerDao(): PrayerDao
+    abstract fun memoryDao(): MemoryDao
 
     companion object {
-        const val VERSION = 6
+        const val VERSION = 7
         const val NAME = "user.db"
 
         /** 1 -> 2: custom plans, per-subscription plan overrides (catch-up) and achieved milestones. */
@@ -143,9 +144,42 @@ abstract class UserDatabase : RoomDatabase() {
             override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) = SyncSchema.migrate5To6(db)
         }
 
+        /**
+         * 6 -> 7: memory verses (spaced-repetition cards and their review log). New tables only, so nothing existing is
+         * touched. They are deliberately not in [SyncSchema]: no triggers, so nothing is queued for cloud sync yet.
+         */
+        val MIGRATION_6_7 = object : androidx.room.migration.Migration(6, 7) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `memory_cards` (`id` TEXT NOT NULL, `verse_start` INTEGER NOT NULL, " +
+                        "`verse_end` INTEGER NOT NULL, `created` INTEGER NOT NULL, `updated` INTEGER NOT NULL, " +
+                        "`deleted` INTEGER NOT NULL, `due` INTEGER NOT NULL, `stability` REAL NOT NULL, " +
+                        "`difficulty` REAL NOT NULL, `reps` INTEGER NOT NULL, `lapses` INTEGER NOT NULL, " +
+                        "`state` INTEGER NOT NULL, `step` INTEGER NOT NULL, `last_review` INTEGER, " +
+                        "`cloze_stage` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_memory_cards_due` ON `memory_cards` (`due`)")
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_memory_cards_verse_start_verse_end` ON `memory_cards` " +
+                        "(`verse_start`, `verse_end`)",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `memory_reviews` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`card_id` TEXT NOT NULL, `reviewed_at` INTEGER NOT NULL, `rating` INTEGER NOT NULL, " +
+                        "`state` INTEGER NOT NULL, `elapsed_days` REAL NOT NULL, `scheduled_days` REAL NOT NULL, " +
+                        "FOREIGN KEY(`card_id`) REFERENCES `memory_cards`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_memory_reviews_card_id_reviewed_at` ON `memory_reviews` " +
+                        "(`card_id`, `reviewed_at`)",
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_memory_reviews_reviewed_at` ON `memory_reviews` (`reviewed_at`)")
+            }
+        }
+
         /** All migrations, in order. */
         val MIGRATIONS: Array<androidx.room.migration.Migration> =
-            arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+            arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
 
         fun create(context: Context): UserDatabase = builder(context, NAME).build()
 

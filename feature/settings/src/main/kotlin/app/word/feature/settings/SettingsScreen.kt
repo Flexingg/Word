@@ -60,7 +60,12 @@ import app.word.core.designsystem.ScriptureFontFamily
 import app.word.core.designsystem.scriptureTextStyle
 
 @Composable
-fun SettingsScreen(modifier: Modifier = Modifier, viewModel: SettingsViewModel = hiltViewModel()) {
+fun SettingsScreen(
+    modifier: Modifier = Modifier,
+    /** Opens the Labs memory verses deck; null leaves the Labs section out. */
+    onOpenMemory: (() -> Unit)? = null,
+    viewModel: SettingsViewModel = hiltViewModel(),
+) {
     val settings by viewModel.reader.collectAsStateWithLifecycle()
     // Local slider state keeps dragging smooth; it is persisted when the gesture ends.
     var fontSize by remember(settings.fontSizeSp) { mutableFloatStateOf(settings.fontSizeSp) }
@@ -149,6 +154,8 @@ fun SettingsScreen(modifier: Modifier = Modifier, viewModel: SettingsViewModel =
         }
 
         NotesExportSection(viewModel)
+
+        LabsSection(onOpenMemory)
 
         // Only builds that ship the launcher provider (foss) offer launcher access; the Play build leaves it out.
         val launcherContext = LocalContext.current

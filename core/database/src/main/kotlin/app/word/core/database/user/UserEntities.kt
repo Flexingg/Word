@@ -329,3 +329,49 @@ data class SyncMetaEntity(
     @PrimaryKey val key: String,
     val value: String,
 )
+
+// ----- schema v7 (memory verses) ----------------------------------------------------------------------------------
+
+/**
+ * A verse (or range, [verseStart]..[verseEnd] as VerseIds) being memorized, with its FSRS scheduling state. [state] is a
+ * CardState id, [step] the position in the learning steps, [stability] days and [due]/[lastReview] epoch milliseconds.
+ * [clozeStage] (0..4) is how much of the verse is hidden. [deleted] is a soft delete so a restore from a backup can
+ * tell a deletion from a card it has never seen. Not part of cloud sync yet.
+ */
+@Entity(tableName = "memory_cards", indices = [Index("due"), Index("verse_start", "verse_end")])
+data class MemoryCardEntity(
+    @PrimaryKey val id: String,
+    @ColumnInfo(name = "verse_start") val verseStart: Int,
+    @ColumnInfo(name = "verse_end") val verseEnd: Int,
+    val created: Long,
+    val updated: Long,
+    val deleted: Boolean = false,
+    val due: Long,
+    val stability: Double = 0.0,
+    val difficulty: Double = 0.0,
+    val reps: Int = 0,
+    val lapses: Int = 0,
+    val state: Int = 0,
+    val step: Int = 0,
+    @ColumnInfo(name = "last_review") val lastReview: Long? = null,
+    @ColumnInfo(name = "cloze_stage") val clozeStage: Int = 0,
+)
+
+/**
+ * One graded review of a memory card. [rating] is 1..4 (again..easy), [state] the card's CardState id before the review,
+ * [elapsedDays] the time since the previous review and [scheduledDays] the interval it was given (both fractional).
+ */
+@Entity(
+    tableName = "memory_reviews",
+    foreignKeys = [ForeignKey(MemoryCardEntity::class, parentColumns = ["id"], childColumns = ["card_id"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("card_id", "reviewed_at", unique = true), Index("reviewed_at")],
+)
+data class MemoryReviewEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    @ColumnInfo(name = "card_id") val cardId: String,
+    @ColumnInfo(name = "reviewed_at") val reviewedAt: Long,
+    val rating: Int,
+    val state: Int,
+    @ColumnInfo(name = "elapsed_days") val elapsedDays: Double,
+    @ColumnInfo(name = "scheduled_days") val scheduledDays: Double,
+)

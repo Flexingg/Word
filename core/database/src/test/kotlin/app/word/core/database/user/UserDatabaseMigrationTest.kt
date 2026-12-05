@@ -151,6 +151,24 @@ class UserDatabaseMigrationTest {
         }
     }
 
+    @Test fun migration6To7AddsTheMemoryTablesAndKeepsEverythingElse() {
+        helper.createDatabase("migration-test-8", 6).use { db ->
+            db.execSQL("INSERT INTO notes (id, kind, title, body_md, created, updated, deleted) VALUES ('a','free','t','b',1,1,0)")
+            db.execSQL("INSERT INTO bookmarks (verse_id, label, created) VALUES (43003016, 'x', 1)")
+        }
+        helper.runMigrationsAndValidate("migration-test-8", 7, true, UserDatabase.MIGRATION_6_7).use { db ->
+            db.query("SELECT title FROM notes WHERE id = 'a'").use { assertEquals(true, it.moveToFirst()); assertEquals("t", it.getString(0)) }
+            db.execSQL(
+                "INSERT INTO memory_cards (id, verse_start, verse_end, created, updated, deleted, due, stability, difficulty, reps, lapses, state, step, last_review, cloze_stage) " +
+                    "VALUES ('c', 43003016, 43003016, 1, 1, 0, 5, 0.0, 0.0, 0, 0, 0, 0, NULL, 0)",
+            )
+            db.execSQL("INSERT INTO memory_reviews (card_id, reviewed_at, rating, state, elapsed_days, scheduled_days) VALUES ('c', 9, 3, 0, 0.0, 0.0069)")
+            db.query("SELECT COUNT(*) FROM memory_reviews").use { assertEquals(true, it.moveToFirst()); assertEquals(1, it.getInt(0)) }
+            // The new tables are not cloud-synced yet: changing them queues nothing.
+            db.query("SELECT COUNT(*) FROM sync_outbox WHERE collection LIKE 'memory%'").use { assertEquals(true, it.moveToFirst()); assertEquals(0, it.getInt(0)) }
+        }
+    }
+
     @Test fun migrateAll() {
         helper.createDatabase("migration-test-2", 1).close()
         helper.runMigrationsAndValidate("migration-test-2", UserDatabase.VERSION, true, *UserDatabase.MIGRATIONS).close()

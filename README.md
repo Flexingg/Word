@@ -25,7 +25,7 @@ Memory-friendly settings live in `gradle.properties`.
 
 ## Modules
 
-`app`, `core:{designsystem,model,database,data,media}`, `feature:{today,reader,audio,notes,prayer,plans,search,settings,progress}`.
+`app`, `core:{designsystem,model,database,data,media}`, `feature:{today,reader,audio,notes,prayer,memory,plans,search,settings,progress}`.
 
 ## Prayer
 
@@ -37,6 +37,21 @@ The **Prayer** tab keeps a prayer list: requests for the people in your life, fo
 - **Answered.** Mark a prayer answered with the date and a note on how it was answered; it moves to the Answered list, grouped by month. **Still praying** reopens it.
 
 Prayers live in the user database (schema 5) and are part of the JSON backup.
+
+## Memory verses (Labs)
+
+*foss build only (`Labs.enabled`); the Play build has the tables but no entry points.*
+
+Learn verses by heart with spaced repetition, offline and without an account.
+
+- **Add.** Select verses in the reader, open the ⋮ menu and choose **Memorize**. One card covers the selected range.
+- **Review.** Today shows "N verses to review" when cards are due (or Settings → Labs → Memory verses → ▶). Each card shows the verse with blanks; tap a blank or **Show all** to check yourself, then grade **Again / Hard / Good / Easy**. Each button shows when the verse would return ("10m", "3d"). A short summary closes the session. Up to 5 new verses start each day.
+- **Progressive cloze.** The better a verse is known, the more is hidden: read it, then about 20%, 50% and 80% of the words (little words last), then only first letters. Blanks are fixed per card, punctuation stays visible, a Good or Easy with enough stability moves up a stage and Again drops one.
+- **Scheduler.** [FSRS-6](https://github.com/open-spaced-repetition/free-spaced-repetition-scheduler) with the published default weights, 90% desired retention, learning steps 1 min and 10 min, relearning step 10 min (`core/model/.../memory/Fsrs.kt`, pure Kotlin).
+- **Deck.** Settings → Labs → Memory verses lists every card with search, filters (due, new, learning, mature), **Reset progress**, **Remove**, and **Export deck as CSV** (reference, text, due, interval).
+- **Backup.** Cards and the review log are in the JSON backup (format 6, merged by id, newest `updated` wins); older backups still restore. They are not part of cloud sync yet.
+
+Memory verses live in the user database (schema 7: `memory_cards`, `memory_reviews`).
 
 ## In launcher widgets (Omalauncher)
 

@@ -3,6 +3,8 @@ package app.word.core.data.backup
 import app.word.core.database.user.BookmarkEntity
 import app.word.core.database.user.ChapterProgressEntity
 import app.word.core.database.user.CustomPlanEntity
+import app.word.core.database.user.MemoryCardEntity
+import app.word.core.database.user.MemoryReviewEntity
 import app.word.core.database.user.MilestoneEntity
 import app.word.core.database.user.PlanOverrideEntity
 import app.word.core.database.user.HighlightEntity
@@ -35,7 +37,7 @@ data class BackupFile(
 ) {
     companion object {
         const val FORMAT = "word-backup"
-        const val CURRENT_VERSION = 5
+        const val CURRENT_VERSION = 6
     }
 }
 
@@ -60,6 +62,9 @@ data class BackupData(
     val prayerGroups: List<PrayerGroupDto> = emptyList(),
     val prayerPeople: List<PrayerPersonDto> = emptyList(),
     val prayers: List<PrayerDto> = emptyList(),
+    /** Added in version 6: memory verses (cards with their schedule, deleted ones included, and the review log). */
+    val memoryCards: List<MemoryCardDto> = emptyList(),
+    val memoryReviews: List<MemoryReviewDto> = emptyList(),
     /** DataStore name to key to value. */
     val settings: Map<String, Map<String, PrefDto>> = emptyMap(),
 )
@@ -130,6 +135,36 @@ data class PrayerDto(
     val reminders: List<PrayerReminderDto> = emptyList(),
 )
 
+@Serializable
+data class MemoryCardDto(
+    val id: String,
+    val verseStart: Int,
+    val verseEnd: Int,
+    val created: Long,
+    val updated: Long,
+    val deleted: Boolean = false,
+    val due: Long,
+    val stability: Double = 0.0,
+    val difficulty: Double = 0.0,
+    val reps: Int = 0,
+    val lapses: Int = 0,
+    /** CardState id: 0 new, 1 learning, 2 review, 3 relearning. */
+    val state: Int = 0,
+    val step: Int = 0,
+    val lastReview: Long? = null,
+    val clozeStage: Int = 0,
+)
+
+@Serializable
+data class MemoryReviewDto(
+    val cardId: String,
+    val reviewedAt: Long,
+    val rating: Int,
+    val state: Int = 0,
+    val elapsedDays: Double = 0.0,
+    val scheduledDays: Double = 0.0,
+)
+
 /** A DataStore value: [type] is boolean, int, long, float, double, string or stringSet. */
 @Serializable
 data class PrefDto(val type: String, val value: String = "", val values: List<String> = emptyList())
@@ -175,3 +210,11 @@ fun PrayerWithLinks.toDto() = PrayerDto(
 fun PrayerDto.toEntity() = PrayerEntity(id, title, details, personId, groupId, status, created, updated, answeredAt, answerNote, prayedCount, lastPrayed)
 fun PrayerDto.verseEntities() = passages.map { PrayerVerseEntity(id, it.start, it.end) }
 fun PrayerDto.reminderEntities() = reminders.map { PrayerReminderEntity(0, id, it.minuteOfDay, it.days, it.date, it.enabled) }
+
+fun MemoryCardEntity.toDto() = MemoryCardDto(id, verseStart, verseEnd, created, updated, deleted, due, stability, difficulty, reps, lapses, state, step, lastReview, clozeStage)
+fun MemoryCardDto.toEntity() = MemoryCardEntity(
+    id, verseStart, verseEnd, created, updated, deleted, due, stability, difficulty, reps, lapses, state, step, lastReview,
+    clozeStage.coerceIn(0, 4),
+)
+fun MemoryReviewEntity.toDto() = MemoryReviewDto(cardId, reviewedAt, rating, state, elapsedDays, scheduledDays)
+fun MemoryReviewDto.toEntity() = MemoryReviewEntity(0, cardId, reviewedAt, rating, state, elapsedDays, scheduledDays)

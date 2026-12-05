@@ -26,6 +26,12 @@ import kotlinx.serialization.Serializable
 /** Deep link: `word://settings` (where launchers are allowed to read Word's summary). */
 @Serializable data object Settings
 
+/** Memory verses (Labs): today's review queue. Deep link: `word://memory`. */
+@Serializable data object MemoryReview
+
+/** Memory verses (Labs): every card, with search and reset. Deep link: `word://memory/deck`. */
+@Serializable data object MemoryDeck
+
 /** Heatmap, coverage map and milestones. Deep link: `word://progress`. */
 @Serializable data object Progress
 

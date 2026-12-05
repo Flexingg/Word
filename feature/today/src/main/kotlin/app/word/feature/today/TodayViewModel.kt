@@ -8,6 +8,7 @@ import app.word.core.data.ContinueTarget
 import app.word.core.data.HabitRepository
 import app.word.core.data.HabitSettingsRepository
 import app.word.core.data.HabitStats
+import app.word.core.data.MemoryRepository
 import app.word.core.data.Note
 import app.word.core.data.UserRepository
 import app.word.core.data.PlanRepository
@@ -55,6 +56,7 @@ class TodayViewModel @Inject constructor(
     private val bible: BibleRepository,
     private val playback: PlaybackController,
     private val users: UserRepository,
+    memory: MemoryRepository,
 ) : ViewModel() {
 
     private val verse = MutableStateFlow<VerseOfTheDay?>(null)
@@ -107,6 +109,11 @@ class TodayViewModel @Inject constructor(
                 )
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodayUiState())
+
+    /** Memory verses to review now, for the Labs card on Today (always 0 when Labs is off). */
+    val memoryDue: StateFlow<Int> =
+        (if (app.word.core.model.Labs.enabled) memory.observeQueueSize().catch { emit(0) } else flowOf(0))
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
     init {
         viewModelScope.launch {

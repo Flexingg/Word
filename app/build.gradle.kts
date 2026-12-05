@@ -84,6 +84,7 @@ dependencies {
     implementation(project(":feature:audio"))
     implementation(project(":feature:notes"))
     implementation(project(":feature:prayer"))
+    implementation(project(":feature:memory"))
     implementation(project(":feature:plans"))
     implementation(project(":feature:search"))
     implementation(project(":feature:settings"))

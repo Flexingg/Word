@@ -26,6 +26,6 @@ include(":app")
 include(":core:designsystem", ":core:model", ":core:markdown", ":core:database", ":core:data", ":core:media", ":core:habit", ":core:sync")
 include(
     ":feature:today", ":feature:reader", ":feature:audio", ":feature:notes",
-    ":feature:prayer", ":feature:plans", ":feature:search", ":feature:settings", ":feature:progress",
+    ":feature:prayer", ":feature:memory", ":feature:plans", ":feature:search", ":feature:settings", ":feature:progress",
 )
 include(":widget")

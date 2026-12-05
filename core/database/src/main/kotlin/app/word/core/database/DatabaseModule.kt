@@ -33,4 +33,5 @@ object DatabaseModule {
     @Provides fun verseFlagDao(db: UserDatabase) = db.verseFlagDao()
     @Provides fun partnerDao(db: UserDatabase) = db.partnerDao()
     @Provides fun prayerDao(db: UserDatabase) = db.prayerDao()
+    @Provides fun memoryDao(db: UserDatabase) = db.memoryDao()
 }

@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -424,4 +425,55 @@ abstract class PrayerDao {
     @Query("DELETE FROM prayers") abstract suspend fun clearPrayers()
     @Query("DELETE FROM prayer_people") abstract suspend fun clearPeople()
     @Query("DELETE FROM prayer_groups") abstract suspend fun clearGroups()
+}
+
+/** Memory verse cards and their review log. */
+@Dao
+abstract class MemoryDao {
+    @Query("SELECT * FROM memory_cards WHERE deleted = 0 ORDER BY due") abstract fun observeActive(): Flow<List<MemoryCardEntity>>
+    @Query("SELECT * FROM memory_cards WHERE deleted = 0 ORDER BY due") abstract suspend fun active(): List<MemoryCardEntity>
+
+    /** Every card including soft-deleted ones, for the backup. */
+    @Query("SELECT * FROM memory_cards ORDER BY created, id") abstract suspend fun all(): List<MemoryCardEntity>
+    @Query("SELECT * FROM memory_cards WHERE id = :id") abstract suspend fun card(id: String): MemoryCardEntity?
+    @Query("SELECT * FROM memory_cards WHERE verse_start = :start AND verse_end = :end LIMIT 1")
+    abstract suspend fun byRange(start: Int, end: Int): MemoryCardEntity?
+
+    // Never REPLACE a card: that deletes the row first and the foreign key would cascade away its review log.
+    @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insert(card: MemoryCardEntity)
+    @Update abstract suspend fun update(card: MemoryCardEntity)
+
+    /** Adds a card or replaces the local copy when [card] was updated later; true if the database changed. */
+    @Transaction
+    open suspend fun mergeCard(card: MemoryCardEntity): Boolean {
+        val old = card(card.id)
+        return when {
+            old == null -> { insert(card); true }
+            old.updated < card.updated -> { update(card); true }
+            else -> false
+        }
+    }
+
+    @Query("UPDATE memory_cards SET deleted = 1, updated = :now WHERE id = :id") abstract suspend fun softDelete(id: String, now: Long)
+
+    // reviews
+    @Query("SELECT * FROM memory_reviews ORDER BY reviewed_at, id") abstract suspend fun reviews(): List<MemoryReviewEntity>
+    @Query("SELECT * FROM memory_reviews WHERE card_id = :cardId ORDER BY reviewed_at") abstract suspend fun reviewsOf(cardId: String): List<MemoryReviewEntity>
+
+    /** Ignores a review already logged for the same card at the same instant, so merging a backup twice adds nothing. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insertReviews(reviews: List<MemoryReviewEntity>)
+
+    /** Reviews that were a card's first, since [since]: what the daily limit on new cards counts. */
+    @Query("SELECT COUNT(*) FROM memory_reviews WHERE state = 0 AND reviewed_at >= :since")
+    abstract suspend fun newCardsStartedSince(since: Long): Int
+
+    /** Saves the card's new schedule and logs the review that caused it, together. */
+    @Transaction
+    open suspend fun applyReview(card: MemoryCardEntity, review: MemoryReviewEntity) {
+        update(card)
+        insertReviews(listOf(review))
+    }
+
+    @Query("DELETE FROM memory_reviews") abstract suspend fun clearReviews()
+    @Query("DELETE FROM memory_cards") abstract suspend fun clearCards()
 }

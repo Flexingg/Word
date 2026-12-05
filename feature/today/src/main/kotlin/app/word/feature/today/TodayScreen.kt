@@ -83,6 +83,8 @@ fun TodayScreen(
     onOpenProgress: () -> Unit,
     onOpenPlans: () -> Unit,
     onOpenPlan: (planId: String) -> Unit,
+    /** Opens the memory verse review queue (Labs). */
+    onOpenMemory: () -> Unit = {},
     /** Opens (or starts) the general note for the given ISO date. */
     onDayNote: (isoDate: String) -> Unit,
     /** Opens (or starts) the note of one plan day. */
@@ -91,6 +93,7 @@ fun TodayScreen(
     viewModel: TodayViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val memoryDue by viewModel.memoryDue.collectAsStateWithLifecycle()
     val stats = state.stats
 
     if (stats == null) {
@@ -136,6 +139,10 @@ fun TodayScreen(
                     onReadInContext = { onOpenReader(verse.ref.book, verse.ref.chapter, verse.ref.verseStart) },
                 )
             }
+        }
+
+        if (memoryDue > 0) {
+            fluidItem(appear, "memory", n++) { MemoryDueCard(memoryDue, onOpenMemory) }
         }
 
         if (state.plans.isNotEmpty()) {

@@ -40,6 +40,9 @@ import javax.inject.Singleton
 
 enum class RestoreMode { REPLACE, MERGE }
 
+/** First backup format version that carries memory verses. */
+private const val MEMORY_BACKUP_VERSION = 6
+
 /** What a chosen backup file contains, shown in the confirmation dialog. */
 data class RestorePreview(
     val uri: Uri,
@@ -117,6 +120,8 @@ class BackupService @Inject constructor(
                     }
                 },
                 prayers = db.prayerDao().prayers().map { it.toDto() },
+                memoryCards = db.memoryDao().all().map { it.toDto() },
+                memoryReviews = db.memoryDao().reviews().map { it.toDto() },
                 settings = settings,
             ),
         )
@@ -177,6 +182,8 @@ class BackupService @Inject constructor(
                 db.partnerDao().clear()
                 // people and prayers go with their groups' cascades; clear all three explicitly anyway
                 db.prayerDao().clearPrayers(); db.prayerDao().clearPeople(); db.prayerDao().clearGroups()
+                // Older backups know nothing of memory verses; replacing from one must not wipe the deck.
+                if (file.version >= MEMORY_BACKUP_VERSION) { db.memoryDao().clearReviews(); db.memoryDao().clearCards() }
             }
             for (n in d.notes) {
                 val old = existing[n.id]?.note
@@ -211,6 +218,7 @@ class BackupService @Inject constructor(
             db.verseFlagDao().insertAll(d.verseFlags.map { it.toEntity() })
             db.partnerDao().putAll(d.partners.map { it.toEntity() })
             restorePrayers(d)
+            restoreMemory(d)
         }
         for ((name, values) in d.settings) {
             val store = stores[name] ?: continue
@@ -221,7 +229,16 @@ class BackupService @Inject constructor(
         }
         val verb = if (mode == RestoreMode.REPLACE) "Replaced with" else "Merged"
         return RestoreResult("$verb backup: ${d.notes.size} notes, ${d.highlights.size} highlights, ${d.bookmarks.size} bookmarks" +
-            if (d.prayers.isNotEmpty()) ", ${d.prayers.size} prayers" else "")
+            (if (d.prayers.isNotEmpty()) ", ${d.prayers.size} prayers" else "") +
+            (if (d.memoryCards.isNotEmpty()) ", ${d.memoryCards.count { !it.deleted }} memory verses" else ""))
+    }
+
+    /** Cards merge by id and the later `updated` wins (a deletion is just a newer copy); reviews already logged are skipped. */
+    private suspend fun restoreMemory(d: BackupData) {
+        val dao = db.memoryDao()
+        for (c in d.memoryCards) dao.mergeCard(c.toEntity())
+        val known = dao.all().map { it.id }.toSet()
+        dao.insertReviews(d.memoryReviews.filter { it.cardId in known }.map { it.toEntity() })
     }
 
     /** Groups, people and memberships are added when missing; a prayer replaces the local copy when it is newer. */

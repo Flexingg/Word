@@ -115,6 +115,8 @@ import app.word.feature.audio.AudioScreen
 import app.word.feature.notes.NoteEditorScreen
 import app.word.feature.notes.NotesScreen
 import app.word.feature.prayer.PersonScreen
+import app.word.feature.memory.MemoryDeckScreen
+import app.word.feature.memory.MemoryReviewScreen
 import app.word.feature.prayer.PrayerEditorScreen
 import app.word.feature.prayer.PrayerScreen
 import app.word.feature.plans.PlanBuilderScreen
@@ -167,7 +169,7 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: User
     // Reader, Search, Lexicon, Progress and the plan screens draw their own top bars.
     val ownsTopBar = topLevel == TopLevelDestination.READ || isRouteOf(Search::class) || isRouteOf(Lexicon::class) ||
         isRouteOf(NoteEditor::class) || isRoute(Progress) || isRoute(YearInReview) || isRouteOf(PlanDetail::class) || isRoute(PlanBuilder) ||
-        isRoute(FlagQueue) || isRouteOf(ShareImport::class) ||
+        isRoute(FlagQueue) || isRouteOf(ShareImport::class) || isRoute(MemoryReview) || isRoute(MemoryDeck) ||
         isRouteOf(PrayerEditor::class) || isRouteOf(PrayerLink::class) || isRouteOf(PrayerPerson::class)
     val showBottomBar = topLevel != null
     val reduceMotion = WordTheme.fluid.reduceMotion
@@ -271,6 +273,7 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: User
                     onOpenProgress = { navController.navigate(Progress) },
                     onOpenPlans = { navController.navigateTopLevel(Plans) },
                     onOpenPlan = { navController.navigate(PlanDetail(it)) },
+                    onOpenMemory = { navController.navigate(MemoryReview) },
                     onDayNote = { iso -> navController.navigate(NoteEditor(kind = NoteKind.DAY.id, day = iso)) },
                     onPlanNote = { planId, name, day, iso ->
                         navController.navigate(
@@ -444,7 +447,27 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: User
             }
             fluidComposable<Settings>(
                 deepLinks = listOf(navDeepLink<Settings>(basePath = "${DEEP_LINK_BASE}settings")),
-            ) { SettingsScreen() }
+            ) { SettingsScreen(onOpenMemory = { navController.navigate(MemoryDeck) }) }
+            if (app.word.core.model.Labs.enabled) {
+                fluidComposable<MemoryReview>(
+                    deepLinks = listOf(navDeepLink<MemoryReview>(basePath = "${DEEP_LINK_BASE}memory")),
+                ) {
+                    MemoryReviewScreen(
+                        onBack = { navController.popBackStack() },
+                        onOpenDeck = { navController.navigate(MemoryDeck) },
+                        onOpenReader = { book, chapter, verse -> navController.navigate(Reader(book, chapter, verse)) },
+                    )
+                }
+                fluidComposable<MemoryDeck>(
+                    deepLinks = listOf(navDeepLink<MemoryDeck>(basePath = "${DEEP_LINK_BASE}memory/deck")),
+                ) {
+                    MemoryDeckScreen(
+                        onBack = { navController.popBackStack() },
+                        onReview = { navController.navigate(MemoryReview) },
+                        onOpenReader = { book, chapter, verse -> navController.navigate(Reader(book, chapter, verse)) },
+                    )
+                }
+            }
         }
         }
     }
