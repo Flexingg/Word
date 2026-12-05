@@ -83,8 +83,15 @@ class TwoWayPlannerTest {
     }
 
     @Test fun fileDeletedWhileDatabaseUnchangedSoftDeletes() {
-        val ops = plan(listOf(row("a")), listOf(rendered("a")), emptyList())
+        val ops = plan(listOf(row("a"), row("b")), listOf(rendered("a"), rendered("b")), listOf(file("b")))
         assertEquals(listOf(SyncOp.SoftDeleteNote("a")), ops)
+    }
+
+    @Test fun everyTrackedFileMissingInASmallVaultDeletesNothing() {
+        // A Notes folder that vanished (moved, unmounted, mid-sync) lists as empty; that must not delete the notes.
+        val ops = plan(listOf(row("a"), row("b")), listOf(rendered("a"), rendered("b")), emptyList())
+        assertTrue(ops.none { it is SyncOp.SoftDeleteNote })
+        assertEquals(2, ops.count { it is SyncOp.WriteNote })
     }
 
     @Test fun fileDeletedWhileDatabaseChangedIsWrittenAgain() {

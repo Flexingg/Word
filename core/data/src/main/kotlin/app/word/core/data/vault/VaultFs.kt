@@ -133,6 +133,8 @@ class SafVaultFs(
     override fun stat(path: String): VaultEntry? = find(path)?.let { (_, c) -> VaultEntry(path, c.size, c.modified) }
 
     override fun listNotes(dir: String): List<VaultEntry> {
+        // A missing folder lists as empty. The two-way planner treats "every tracked file is gone" as an unavailable
+        // folder and rewrites the files rather than deleting notes, and a new vault simply has nothing to import yet.
         val root = dirId(dir, create = false) ?: return emptyList()
         val out = ArrayList<VaultEntry>()
         fun walk(docId: String, path: String) {

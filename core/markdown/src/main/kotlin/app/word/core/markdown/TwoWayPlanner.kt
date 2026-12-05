@@ -74,7 +74,9 @@ object TwoWayPlanner {
 
         val tracked = notes.count { !it.deleted && it.exportPath != null }
         val missing = notes.count { !it.deleted && it.exportPath != null && it.id !in canonical }
-        val folderUnavailable = missing >= MASS_MISSING_MIN && missing * 2 > tracked
+        // Many files gone at once, or every tracked file gone, means the folder is unmounted, moved or half-synced, not
+        // that the user deleted their notes: rewrite the files instead of deleting notes.
+        val folderUnavailable = (missing >= MASS_MISSING_MIN && missing * 2 > tracked) || (tracked > 0 && missing == tracked)
 
         for (n in notes.sortedBy { it.id }) {
             val f = canonical[n.id]
