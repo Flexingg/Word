@@ -250,7 +250,8 @@ private fun ContinueCard(
         }
         else -> {
             title = "Continue reading"
-            detail = "$bookName ${target.chapter}:${target.verse}"
+            // Verse 0 is the chapter heading (the reader saves it when you stop at the top of a chapter).
+            detail = if (target.verse > 0) "$bookName ${target.chapter}:${target.verse}" else "$bookName ${target.chapter}"
         }
     }
 

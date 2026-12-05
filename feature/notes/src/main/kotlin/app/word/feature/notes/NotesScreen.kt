@@ -166,16 +166,17 @@ fun NotesScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items(NotesFilter.entries.toList()) { f ->
-                    FilterChip(selected = filter == f, onClick = { viewModel.filter.value = f }, label = { Text(f.label) })
-                }
-                // Labs: the personal wiki (topics, tags, graph) is its own page rather than a filter of this list.
+                // Labs: the personal wiki (topics, tags, graph) is its own page rather than a filter of this list;
+                // it leads the row so it is visible without scrolling the chips.
                 if (Labs.enabled) item {
                     AssistChip(
                         onClick = { onOpenWiki("home", null) },
                         label = { Text("Wiki") },
                         leadingIcon = { Icon(Icons.Outlined.AccountTree, null, Modifier.size(18.dp)) },
                     )
+                }
+                items(NotesFilter.entries.toList()) { f ->
+                    FilterChip(selected = filter == f, onClick = { viewModel.filter.value = f }, label = { Text(f.label) })
                 }
             }
             if (filter.showsNotes && tags.isNotEmpty()) {
