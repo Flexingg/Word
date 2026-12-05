@@ -58,8 +58,9 @@ android {
     // `foss`: local-only, no Google Play Services / Firebase / ML Kit classes at all (F-Droid, sideload).
     flavorDimensions += "distribution"
     productFlavors {
-        create("play") { dimension = "distribution" }
-        create("foss") { dimension = "distribution" }
+        // LABS: experimental features (core/model Labs.kt) ship in foss first, then move to play once proven.
+        create("play") { dimension = "distribution"; buildConfigField("boolean", "LABS", "false") }
+        create("foss") { dimension = "distribution"; buildConfigField("boolean", "LABS", "true") }
     }
     testOptions {
         unitTests {

@@ -20,6 +20,7 @@ class WordApp : Application() {
     @Inject lateinit var syncBackend: SyncBackend
 
     override fun onCreate() {
+        app.word.core.model.Labs.enabled = BuildConfig.LABS
         super.onCreate()
         vaultSync.start()
         habitEngine.start()
