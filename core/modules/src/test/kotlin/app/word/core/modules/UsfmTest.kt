@@ -89,6 +89,9 @@ class UsfmTest {
     @Test fun nameIgnoresFileNamesInTheIdLine() {
         assertEquals("World English Bible (WEB)", UsfmImporter.bibleNameOf("\\id MAT 40-MAT-web.sfm World English Bible (WEB) \n"))
         assertEquals("Berean", UsfmImporter.bibleNameOf("﻿\\id GEN Berean\n"))
+        // ebible.org zips start with front matter (\\id FRT Preface ...), which must not name the module.
+        assertEquals(null, UsfmImporter.bibleNameOf("\\id FRT Preface to the World English Bible\n"))
+        assertEquals(null, UsfmImporter.bibleNameOf("\\id XXA Extra\n"))
     }
 
     @Test fun nonUsfmTextIsRefused() {

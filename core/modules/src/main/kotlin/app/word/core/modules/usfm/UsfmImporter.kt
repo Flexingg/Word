@@ -81,10 +81,16 @@ class UsfmImporter : ModuleImporter {
         fun languageOf(displayName: String): String =
             Regex("^([a-z]{3})[a-z0-9]+_usfm", RegexOption.IGNORE_CASE).find(displayName)?.groupValues?.get(1)?.lowercase().orEmpty()
 
+        /** USFM book codes of front/back matter and peripherals, whose `\id` text is not the translation's name. */
+        private val NON_BOOK_IDS = setOf("FRT", "BAK", "OTH", "INT", "CNC", "GLO", "TDX", "NDX", "TOB")
+
         /** The translation's name from an `\id GEN World English Bible` line, ignoring file names some tools put there. */
         fun bibleNameOf(text: String): String? {
             val line = text.lineSequence().firstOrNull { it.trimStart('﻿').startsWith("\\id ") } ?: return null
-            return line.trimStart('﻿').removePrefix("\\id ").trim().split(Regex("\\s+")).drop(1)
+            val parts = line.trimStart('﻿').removePrefix("\\id ").trim().split(Regex("\\s+"))
+            val code = parts.firstOrNull()?.uppercase().orEmpty()
+            if (code in NON_BOOK_IDS || code.startsWith("XX")) return null
+            return parts.drop(1)
                 .filterNot { '.' in it && it.substringAfterLast('.').length <= 4 }
                 .joinToString(" ").trim().ifBlank { null }
         }
