@@ -4,6 +4,8 @@ import app.word.core.modules.Fixtures.Span
 import app.word.core.modules.Fixtures.v
 import app.word.core.modules.sword.SwordConf
 import app.word.core.modules.sword.SwordImporter
+import app.word.core.modules.sword.SwordRecord
+import app.word.core.model.VerseId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -73,6 +75,25 @@ class SwordTest {
         assertEquals("For God so loved the world.", StyledText.plain(r.textAt(v(43, 3, 16))!!))
     }
 
+    @Test fun commentaryEntriesStretchOverFollowingEmptyVerses() {
+        // MHCC-style: John 3:1-8 share one entry that also discusses 3:9-21, 3:9-21 are empty, 3:22 starts a new one.
+        val out = mutableListOf<Pair<VerseId, VerseId>>()
+        val m = SwordImporter.RangeMerger(merge = true) { s, e, _ -> out += s to e }
+        val a = ByteArray(1)
+        for (verse in 1..8) m.add(SwordRecord(VerseId.of(43, 3, verse), "a", a))
+        m.add(SwordRecord(VerseId.of(43, 3, 22), "b", a))
+        m.add(SwordRecord(VerseId.of(43, 4, 1), "c", a))
+        m.flush()
+        assertEquals(
+            listOf(
+                VerseId.of(43, 3, 1) to VerseId.of(43, 3, 21),
+                VerseId.of(43, 3, 22) to VerseId.of(43, 3, 36),
+                VerseId.of(43, 4, 1) to VerseId.of(43, 4, 54),
+            ),
+            out,
+        )
+    }
+
     @Test fun commentaryRangesAreMergedAndSplitAtChapters() {
         val spans = listOf(
             Span(v(1, 1, 1), v(1, 1, 5), "<title>Creation</title><p>Comment on the first days.</p>"),
@@ -87,7 +108,10 @@ class SwordTest {
         assertEquals(v(1, 1, 1), first.start)
         assertEquals(v(1, 1, 5), first.end)
         assertEquals(listOf("Creation", "Comment on the first days."), StyledText.blocks(first.text).map { it.text })
-        assertEquals(v(1, 2, 3), sink.entries[2].end)
+        // Empty verses after an entry belong to it, up to the next entry or the chapter's end (Genesis 1 has 31, 2 has 25).
+        assertEquals(v(1, 1, 30), sink.entries[1].end)
+        assertEquals(v(1, 2, 25), sink.entries[2].end)
+        assertEquals(v(40, 5, 48), sink.entries[3].end)
         assertEquals("The beatitudes.", StyledText.plain(sink.textAt(v(40, 5, 7))!!))
     }
 

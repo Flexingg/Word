@@ -1,6 +1,7 @@
 package app.word.core.modules.sword
 
 import app.word.core.model.VerseId
+import app.word.core.modules.Canon
 import app.word.core.modules.ImportException
 import app.word.core.modules.ImportSource
 import app.word.core.modules.MarkupConverter
@@ -79,8 +80,13 @@ class SwordImporter(private val scratch: File) : ModuleImporter {
         progress.report(1f)
     }
 
-    /** Joins consecutive records that point at the same bytes: a commentary entry that covers several verses. */
-    private class RangeMerger(private val merge: Boolean, private val emit: (VerseId, VerseId, ByteArray) -> Unit) {
+    /**
+     * Joins consecutive records that point at the same bytes: a commentary entry that covers several verses.
+     * For commentaries it also stretches an entry over the empty verses that follow it in the same chapter: modules
+     * such as MHCC store "Verses 1-8" and "Verses 9-21" in John 3:1's entry and leave 3:9-21 empty, so without this
+     * John 3:16 would show no comment at all.
+     */
+    internal class RangeMerger(private val merge: Boolean, private val emit: (VerseId, VerseId, ByteArray) -> Unit) {
         private var start: VerseId? = null
         private var end: VerseId? = null
         private var key: String? = null
@@ -92,15 +98,26 @@ class SwordImporter(private val scratch: File) : ModuleImporter {
                 end = rec.id
                 return
             }
-            flush()
+            flush(next = rec.id)
             start = rec.id
             end = rec.id
             key = rec.key
             bytes = rec.bytes
         }
 
-        fun flush() {
+        /** Extends a commentary verse entry up to the verse before [next], or to the chapter's end. */
+        private fun fillGap(next: VerseId?) {
+            val e = end ?: return
+            if (!merge || start?.verse == 0 || e.verse == 0) return
+            val last = if (next != null && next.book == e.book && next.chapter == e.chapter) next.verse - 1
+            else Canon.verseCount(e.book, e.chapter)
+            if (last > e.verse) end = VerseId.of(e.book, e.chapter, last)
+        }
+
+        /** Emits the pending entry; [next] is the following record, or null at the end of a testament. */
+        fun flush(next: VerseId? = null) {
             val s = start ?: return
+            fillGap(next)
             emit(s, end!!, bytes)
             start = null
             key = null

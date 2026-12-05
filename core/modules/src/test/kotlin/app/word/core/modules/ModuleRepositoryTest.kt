@@ -51,7 +51,8 @@ class ModuleRepositoryTest {
         assertEquals(1, hits.size)
         assertEquals("henryish", hits[0].module.id)
         assertEquals(v(43, 3, 14), hits[0].entry.start)
-        assertEquals(emptyList<ModuleHit>(), r.commentaryFor(v(43, 3, 19)))
+        // 3:19 has no entry of its own, so the 3:18 comment (stretched to the chapter's end) answers for it.
+        assertEquals(v(43, 3, 18), r.commentaryFor(v(43, 3, 19)).single().entry.start)
         assertEquals(listOf("kjvish"), r.compare(v(43, 3, 16)).map { it.first.id })
 
         val toc = r.tableOfContents("creed")
