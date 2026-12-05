@@ -34,6 +34,8 @@ internal fun rememberLiveStyles(): LiveStyles {
             Style.CodeBlock to SpanStyle(fontFamily = FontFamily.Monospace, fontSize = 16.sp, background = scheme.surfaceContainerHigh),
             Style.Link to SpanStyle(color = scheme.primary, textDecoration = TextDecoration.Underline),
             Style.Ref to SpanStyle(color = scheme.primary, textDecoration = TextDecoration.Underline),
+            Style.Topic to SpanStyle(color = scheme.tertiary, textDecoration = TextDecoration.Underline, fontStyle = FontStyle.Italic),
+            Style.Tag to SpanStyle(color = scheme.secondary, fontWeight = FontWeight.Medium, background = scheme.secondaryContainer.copy(alpha = 0.5f)),
             Style.Heading1 to SpanStyle(fontSize = 27.sp, fontWeight = heading),
             Style.Heading2 to SpanStyle(fontSize = 23.sp, fontWeight = heading),
             Style.Heading3 to SpanStyle(fontSize = 20.sp, fontWeight = heading),
@@ -57,10 +59,12 @@ internal class LiveMarkdownTransformation(
     private val parser: ReferenceParser?,
     private val editingLines: IntRange?,
     private val styles: LiveStyles,
+    /** Wiki (Labs): whether a `[[page]]` is a note; null leaves wiki styling off. */
+    private val noteExists: ((String) -> Boolean)? = null,
 ) : VisualTransformation {
     override fun filter(text: AnnotatedString): TransformedText {
         val raw = text.text
-        val analysis = LiveMarkdown.analyze(raw, parser)
+        val analysis = LiveMarkdown.analyze(raw, parser, noteExists)
         val applied = analysis.edits.filter { editingLines == null || it.line !in editingLines }
         val projection = LiveMarkdown.Projection(raw, applied)
         val shown = buildAnnotatedString {
@@ -82,9 +86,12 @@ internal class LiveMarkdownTransformation(
     }
 
     override fun equals(other: Any?): Boolean =
-        other is LiveMarkdownTransformation && other.parser === parser && other.editingLines == editingLines && other.styles === styles
+        other is LiveMarkdownTransformation && other.parser === parser && other.editingLines == editingLines && other.styles === styles &&
+            other.noteExists === noteExists
 
-    override fun hashCode(): Int = 31 * (31 * System.identityHashCode(parser) + (editingLines?.hashCode() ?: 0)) + System.identityHashCode(styles)
+    override fun hashCode(): Int =
+        31 * (31 * (31 * System.identityHashCode(parser) + (editingLines?.hashCode() ?: 0)) + System.identityHashCode(styles)) +
+            System.identityHashCode(noteExists)
 }
 
 /** Source lines touched by the selection, or null when the field is not being edited (everything renders). */

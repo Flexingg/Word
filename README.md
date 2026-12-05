@@ -27,6 +27,12 @@ Memory-friendly settings live in `gradle.properties`.
 
 `app`, `core:{designsystem,model,database,data,media}`, `feature:{today,reader,audio,notes,prayer,plans,search,settings,progress}`.
 
+## Wiki (Labs)
+
+*foss build only (`Labs.enabled`); the Play build hides every entry point.*
+
+Notes understand Obsidian-style wiki syntax: `[[Note]]`, `[[Note|alias]]`, `[[Note#heading]]` and inline `#tags` (`#theme/grace`). A `[[...]]` that parses as a Bible reference (`[[John 3:16]]`, `[[John 11#35]]`) is a verse link and opens the reader; any other target links to the note with that title (case-insensitive), or is a **topic** until a note with that title exists. Typing `[[` or `#` in the editor suggests titles, topics, references and tags; inline tags are added to the note's tags when you leave it. Linked and unlinked mentions appear under a note, renaming a note offers to update links to it, and **Notes > Wiki** opens topics, tags, recent notes and the graph view (a note's ⋮ menu opens its local graph). Everything is computed in memory from note bodies; no database schema is involved.
+
 ## Prayer
 
 The **Prayer** tab keeps a prayer list: requests for the people in your life, for whole groups, and for your own prayer life.
