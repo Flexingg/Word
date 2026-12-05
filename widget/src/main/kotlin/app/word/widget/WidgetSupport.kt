@@ -7,7 +7,6 @@ import app.word.core.data.BibleRepository
 import app.word.core.data.ContinueRepository
 import app.word.core.data.HabitRepository
 import app.word.core.data.VerseOfDayRepository
-import app.word.core.data.launcher.LauncherAccess
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -20,7 +19,6 @@ interface WidgetEntryPoint {
     fun verseOfDay(): VerseOfDayRepository
     fun continues(): ContinueRepository
     fun bible(): BibleRepository
-    fun launcherAccess(): LauncherAccess
 }
 
 internal fun entryPoint(context: Context): WidgetEntryPoint =

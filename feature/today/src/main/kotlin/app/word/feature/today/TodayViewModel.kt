@@ -110,9 +110,9 @@ class TodayViewModel @Inject constructor(
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodayUiState())
 
-    /** Memory verses to review now, for the Labs card on Today (always 0 when Labs is off). */
+    /** Memory verses to review now, for the card on Today. */
     val memoryDue: StateFlow<Int> =
-        (if (app.word.core.model.Labs.enabled) memory.observeQueueSize().catch { emit(0) } else flowOf(0))
+        memory.observeQueueSize().catch { emit(0) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
     init {

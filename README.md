@@ -4,7 +4,7 @@ Native Android Bible reading and listening app (Kotlin, Jetpack Compose, Materia
 Two builds of the same app (`com.cor925.word`):
 
 - **foss**: local-only, no Google Play Services, Firebase or other proprietary libraries. Distributed on F-Droid, GitHub
-  releases (Obtainium) and Uptodown. Includes the Omalauncher widget integration.
+  releases (Obtainium) and Uptodown.
 - **play**: adds optional Google sign-in with Firestore sync (shared with [word.cor925.com](https://word.cor925.com)) and
   on-device slide text recognition (ML Kit). Distributed on Google Play.
 
@@ -27,15 +27,13 @@ Memory-friendly settings live in `gradle.properties`.
 
 `app`, `core:{designsystem,model,database,data,media,modules}`, `feature:{today,reader,audio,notes,prayer,memory,plans,search,settings,progress,library}`.
 
-## Wiki (Labs)
-
-*foss build only (`Labs.enabled`); the Play build hides every entry point.*
+## Wiki
 
 Notes understand Obsidian-style wiki syntax: `[[Note]]`, `[[Note|alias]]`, `[[Note#heading]]` and inline `#tags` (`#theme/grace`). A `[[...]]` that parses as a Bible reference (`[[John 3:16]]`, `[[John 11#35]]`) is a verse link and opens the reader; any other target links to the note with that title (case-insensitive), or is a **topic** until a note with that title exists. Typing `[[` or `#` in the editor suggests titles, topics, references and tags; inline tags are added to the note's tags when you leave it. Linked and unlinked mentions appear under a note, renaming a note offers to update links to it, and **Notes > Wiki** opens topics, tags, recent notes and the graph view (a note's ⋮ menu opens its local graph). Everything is computed in memory from note bodies; no database schema is involved.
 
 ## Markdown vault
 
-Settings > Notes & export > *Sync notes to a folder* keeps a folder of Markdown files (a Syncthing, Nextcloud, Git or Obsidian / Logseq vault works well) next to the app's notes. Everything lives under a `Word/` folder inside the one you choose. The *Play* build and the foss build with Labs off export one way only: Word writes, edits in the folder are not read back. In the foss build, **Two-way sync (Labs)** (on by default once a folder is chosen) also reads the folder back into the app.
+Settings > Notes & export > *Sync notes to a folder* keeps a folder of Markdown files (a Syncthing, Nextcloud, Git or Obsidian / Logseq vault works well) next to the app's notes. Everything lives under a `Word/` folder inside the one you choose. With **Two-way sync** (on by default once a folder is chosen) Word also reads the folder back into the app; turn it off and the sync is one way: Word writes, edits in the folder are not read back. This is the same in the foss and play builds. In the play build, edits imported from the folder are saved like any other edit, so they reach your cloud copy too.
 
 **Files.** `Word/Notes/{yyyy}/{title-slug}--{shortid}.md` per note; `Word/Highlights/{NN Book}.md`, `Word/Bookmarks.md` and `Word/README.md` are export only (marked `generator: Word`, never read back).
 
@@ -79,24 +77,23 @@ The **Prayer** tab keeps a prayer list: requests for the people in your life, fo
 
 Prayers live in the user database (schema 5) and are part of the JSON backup.
 
-## Memory verses (Labs)
+## Memory verses
 
-*foss build only (`Labs.enabled`); the Play build has the tables but no entry points.*
-
-Learn verses by heart with spaced repetition, offline and without an account.
+Learn verses by heart with spaced repetition. Works offline and without an account; with Google sign-in (play build) the deck syncs to your other devices.
 
 - **Add.** Select verses in the reader, open the ⋮ menu and choose **Memorize**. One card covers the selected range.
-- **Review.** Today shows "N verses to review" when cards are due (or Settings → Labs → Memory verses → ▶). Each card shows the verse with blanks; tap a blank or **Show all** to check yourself, then grade **Again / Hard / Good / Easy**. Each button shows when the verse would return ("10m", "3d"). A short summary closes the session. Up to 5 new verses start each day.
+- **Review.** Today shows "N verses to review" when cards are due (or Settings → Study tools → Memory verses → ▶). Each card shows the verse with blanks; tap a blank or **Show all** to check yourself, then grade **Again / Hard / Good / Easy**. Each button shows when the verse would return ("10m", "3d"). A short summary closes the session. Up to 5 new verses start each day.
 - **Progressive cloze.** The better a verse is known, the more is hidden: read it, then about 20%, 50% and 80% of the words (little words last), then only first letters. Blanks are fixed per card, punctuation stays visible, a Good or Easy with enough stability moves up a stage and Again drops one.
 - **Scheduler.** [FSRS-6](https://github.com/open-spaced-repetition/free-spaced-repetition-scheduler) with the published default weights, 90% desired retention, learning steps 1 min and 10 min, relearning step 10 min (`core/model/.../memory/Fsrs.kt`, pure Kotlin).
-- **Deck.** Settings → Labs → Memory verses lists every card with search, filters (due, new, learning, mature), **Reset progress**, **Remove**, and **Export deck as CSV** (reference, text, due, interval).
-- **Backup.** Cards and the review log are in the JSON backup (format 6, merged by id, newest `updated` wins); older backups still restore. They are not part of cloud sync yet.
+- **Deck.** Settings → Study tools → Memory verses lists every card with search, filters (due, new, learning, mature), **Reset progress**, **Remove**, and **Export deck as CSV** (reference, text, due, interval).
+- **Backup.** Cards and the review log are in the JSON backup (format 6, merged by id, newest `updated` wins); older backups still restore.
+- **Cloud sync (play build).** Cards sync as the Firestore collection `memoryCards` and the review log as `memoryReviews`, like notes and highlights (last write wins per card, deletions are tombstones, reviews are append-only).
 
-Memory verses live in the user database (schema 7: `memory_cards`, `memory_reviews`).
+Memory verses live in the user database (since schema 7: `memory_cards`, `memory_reviews`).
 
-## Library (Labs)
+## Library
 
-*Labs: on in the foss build, off in the Play build.* **Settings → Library (Labs)** imports open-format modules from files you pick and shows them next to the BSB. Word never bundles or downloads modules; each one's license/About is shown after import and under its entry in the list.
+**Settings → Study tools → Library** imports open-format modules from files you pick and shows them next to the BSB. Word never bundles or downloads modules; each one's license/About is shown after import and under its entry in the list.
 
 | format | accepted | notes |
 |---|---|---|
@@ -108,37 +105,6 @@ Memory verses live in the user database (schema 7: `memory_cards`, `memory_revie
 In the reader, a verse's ⋮ menu has **Commentaries** (every installed commentary's entry for the verse) and **Compare translations** (BSB plus every installed Bible); the chapter's ⋮ menu has **Commentary** (chapter introductions and the first verse range). Books open from their entry in the Library list.
 
 Each module lives in its own SQLite file `filesDir/modules/<id>.db` (Word's Room databases are untouched), the registry is `modules/registry.json`, and the imported originals are kept in `modules/src/`. **Export library** writes those originals as one zip, **Import library** reads it back; modules are not part of the JSON backup. Importing a file whose module id is already installed replaces it. Code: `core/modules` (importers, storage, `ModuleRepository`) and `feature/library` (screens and reader sheets). Real-module check: set `WORD_REAL_MODULES` to a folder with `KJV.zip`, `MHCC.zip` and `engwebp_usfm.zip` and run `./gradlew :core:modules:testDebugUnitTest --tests '*RealModulesTest'`.
-
-## In launcher widgets (Omalauncher)
-
-*foss build only; the Play build leaves the launcher provider out.*
-
-Launchers can show your reading in widgets of their own. In [Omalauncher](https://github.com/Flexingg/omalauncher), a widget reads it with `source w = android.app("com.cor925.word")`, and the launcher ships `examples/word.owl` as a starting point. It reads the same figures Word's own widgets show, on the phone: no account or network.
-
-> **Package id changed.** Word's application id is now `com.cor925.word` (it was `app.word.bible`), for both the `play` and `foss` builds. Update launcher widgets that call `android.app("app.word.bible")`; the content authority is now `com.cor925.word.omalauncher`. Existing sideloaded installs of the old id must be reinstalled once; export a backup first.
-
-No launcher can read anything until you allow it. The first time one asks, it shows up in **Settings → Launchers**; turn it on there (`word://settings` opens Settings). Word has no app lock, so a launcher you allowed always gets the summary. Launchers showing it are told to read it again when you read or listen, when where you'd continue changes, and with Word's widgets every two hours.
-
-What a launcher gets (`w.data`), version 1. Dates are the phone's local `YYYY-MM-DD`; durations are whole minutes:
-
-| field | |
-|---|---|
-| `v` | `1` |
-| `date` | today, the day the figures are for |
-| `streak`, `longestStreak` | the current streak and the longest, in days |
-| `graceDays`, `todayDone` | grace days held, and whether today already counts for the streak |
-| `goal` | today's goal: `{type, current, target, met, fraction}`; `type` is `minutes`, `chapters` or `plan` (today's plan readings), `fraction` 0 to 1 |
-| `today` | `{minutes, readMinutes, listenMinutes, chapters}` |
-| `week` | this week a day at a time, as the Today screen's dots: `{date, day, active, today, future, protected}`; `day` is `mon` to `sun`, `protected` a missed day a grace day covered |
-| `last7Days` | `{minutes, activeDays, chapters}` for the 7 days up to today |
-| `plan` | today's readings in your plans, `{done, total}`, or null with none today |
-| `bible` | `{chapters, covered, fraction}`: chapters read or listened to of the whole Bible |
-| `totalMinutes` | all the time in the Word, ever |
-| `verse` | the verse of the day, `{ref, text, link}`, or null; `link` opens it in the reader |
-| `continue` | where Continue resumes, `{mode, fresh, label, book, chapter, verse, link}`: `mode` is `read` or `listen`, `fresh` true before you've read anything, `label` like `John 3`; or null |
-| `links` | `word://` links for a widget's taps: `today`, `continue`, `progress`, `search`, `flagged`, `settings` |
-
-Fields are only ever added. It's served by `LauncherDataProvider` in the `widget` module (authority `com.cor925.word.omalauncher`), following Omalauncher's `docs/APP_DATA.md`.
 
 ## License
 

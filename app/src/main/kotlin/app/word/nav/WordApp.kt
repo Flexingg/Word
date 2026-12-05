@@ -467,25 +467,23 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: User
                 onOpenMemory = { navController.navigate(MemoryDeck) },
                 onOpenLibrary = { navController.navigate(Library) },
             ) }
-            if (app.word.core.model.Labs.enabled) {
-                fluidComposable<MemoryReview>(
-                    deepLinks = listOf(navDeepLink<MemoryReview>(basePath = "${DEEP_LINK_BASE}memory")),
-                ) {
-                    MemoryReviewScreen(
-                        onBack = { navController.popBackStack() },
-                        onOpenDeck = { navController.navigate(MemoryDeck) },
-                        onOpenReader = { book, chapter, verse -> navController.navigate(Reader(book, chapter, verse)) },
-                    )
-                }
-                fluidComposable<MemoryDeck>(
-                    deepLinks = listOf(navDeepLink<MemoryDeck>(basePath = "${DEEP_LINK_BASE}memory/deck")),
-                ) {
-                    MemoryDeckScreen(
-                        onBack = { navController.popBackStack() },
-                        onReview = { navController.navigate(MemoryReview) },
-                        onOpenReader = { book, chapter, verse -> navController.navigate(Reader(book, chapter, verse)) },
-                    )
-                }
+            fluidComposable<MemoryReview>(
+                deepLinks = listOf(navDeepLink<MemoryReview>(basePath = "${DEEP_LINK_BASE}memory")),
+            ) {
+                MemoryReviewScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenDeck = { navController.navigate(MemoryDeck) },
+                    onOpenReader = { book, chapter, verse -> navController.navigate(Reader(book, chapter, verse)) },
+                )
+            }
+            fluidComposable<MemoryDeck>(
+                deepLinks = listOf(navDeepLink<MemoryDeck>(basePath = "${DEEP_LINK_BASE}memory/deck")),
+            ) {
+                MemoryDeckScreen(
+                    onBack = { navController.popBackStack() },
+                    onReview = { navController.navigate(MemoryReview) },
+                    onOpenReader = { book, chapter, verse -> navController.navigate(Reader(book, chapter, verse)) },
+                )
             }
             fluidComposable<Library> {
                 LibraryScreen(

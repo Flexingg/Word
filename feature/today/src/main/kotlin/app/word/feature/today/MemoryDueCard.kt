@@ -18,7 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.word.core.designsystem.fluid.Card
 
-/** Labs: memory verses waiting for review. Only shown (by [TodayScreen]) when there are some, and Labs is on. */
+/** Memory verses waiting for review. Only shown (by [TodayScreen]) when there are some. */
 @Composable
 internal fun MemoryDueCard(due: Int, onOpen: () -> Unit) {
     val scheme = MaterialTheme.colorScheme

@@ -80,7 +80,6 @@ import app.word.core.data.Highlight
 import app.word.core.data.Note
 import app.word.core.designsystem.container
 import app.word.core.markdown.MarkdownDoc
-import app.word.core.model.Labs
 import androidx.compose.material.icons.outlined.AccountTree
 import app.word.core.model.BibleRef
 import app.word.core.model.NoteKind
@@ -100,7 +99,7 @@ fun NotesScreen(
     onNewNote: () -> Unit,
     onOpenReader: (book: Int, chapter: Int, verse: Int?) -> Unit,
     modifier: Modifier = Modifier,
-    /** Labs: opens a wiki page (`home`, `topic`, `tag`, `graph`) with its argument. */
+    /** Opens a wiki page (`home`, `topic`, `tag`, `graph`) with its argument. */
     onOpenWiki: (page: String, arg: String?) -> Unit = { _, _ -> },
     viewModel: NotesViewModel = hiltViewModel(),
 ) {
@@ -166,9 +165,9 @@ fun NotesScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                // Labs: the personal wiki (topics, tags, graph) is its own page rather than a filter of this list;
+                // The personal wiki (topics, tags, graph) is its own page rather than a filter of this list;
                 // it leads the row so it is visible without scrolling the chips.
-                if (Labs.enabled) item {
+                item {
                     AssistChip(
                         onClick = { onOpenWiki("home", null) },
                         label = { Text("Wiki") },

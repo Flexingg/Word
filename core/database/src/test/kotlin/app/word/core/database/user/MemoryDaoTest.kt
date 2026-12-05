@@ -83,9 +83,11 @@ class MemoryDaoTest {
         assertNull(dao.card("a")); assertTrue(dao.reviews().isEmpty())
     }
 
-    @Test fun newTablesAreNotWiredToSyncTriggers() = runBlocking {
-        dao.insert(card("a")); dao.softDelete("a", 2)
-        val n = db.openHelper.readableDatabase.query("SELECT COUNT(*) FROM sync_outbox").use { it.moveToFirst(); it.getInt(0) }
-        assertEquals(0, n)
+    @Test fun changesAreQueuedForCloudSync() = runBlocking {
+        dao.insert(card("a")); dao.insertReviews(listOf(review("a", 7))); dao.softDelete("a", 2)
+        val queued = db.openHelper.readableDatabase.query("SELECT collection, doc_id FROM sync_outbox ORDER BY collection").use { c ->
+            generateSequence { if (c.moveToNext()) c.getString(0) to c.getString(1) else null }.toList()
+        }
+        assertEquals(listOf("memoryCards" to "a", "memoryReviews" to "a_7"), queued)
     }
 }

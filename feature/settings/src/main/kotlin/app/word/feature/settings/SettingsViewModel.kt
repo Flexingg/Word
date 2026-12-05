@@ -20,8 +20,6 @@ import app.word.core.data.ReaderSettingsRepository
 import app.word.core.data.VaultSettings
 import app.word.core.data.VaultSettingsRepository
 import app.word.core.data.backup.BackupException
-import app.word.core.data.launcher.LauncherAccess
-import app.word.core.data.launcher.LauncherApp
 import app.word.core.data.backup.BackupService
 import app.word.core.data.backup.RestoreMode
 import app.word.core.data.backup.RestorePreview
@@ -49,13 +47,7 @@ class SettingsViewModel @Inject constructor(
     private val backup: BackupService,
     private val habitRepo: HabitSettingsRepository,
     private val habit: HabitRepository,
-    private val launcherAccess: LauncherAccess,
 ) : ViewModel() {
-    /** Launchers that asked to read Word's summary for their widgets, and whether each may. */
-    val launchers: StateFlow<List<LauncherApp>> = launcherAccess.apps
-
-    fun allowLauncher(pkg: String, allowed: Boolean) = launcherAccess.setAllowed(pkg, allowed)
-
     val vault: StateFlow<VaultSettings> =
         vaultRepo.settings.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), VaultSettings())
 
@@ -76,7 +68,7 @@ class SettingsViewModel @Inject constructor(
 
     fun setVaultEnabled(on: Boolean) = viewModelScope.launch { vaultRepo.setEnabled(on) }
 
-    /** Labs: also read edits made in the folder back into the app. Turning it on checks the folder soon. */
+    /** Also read edits made in the folder back into the app. Turning it on checks the folder soon. */
     fun setVaultTwoWay(on: Boolean) = viewModelScope.launch {
         vaultRepo.setTwoWay(on)
         if (on) scheduler.requestSync(delaySeconds = 1)

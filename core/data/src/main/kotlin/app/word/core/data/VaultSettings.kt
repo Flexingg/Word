@@ -19,7 +19,7 @@ import javax.inject.Singleton
 /**
  * Markdown vault sync state. [treeUri] is the SAF tree the user picked (permission persisted);
  * [aggregateHashes] remembers the hash of every Highlights / Bookmarks / README file we wrote. [twoWay] reads edits
- * made in the folder back into the app (Labs only; on by default). The last* counters describe the last sync.
+ * made in the folder back into the app (on by default). The last* counters describe the last sync.
  */
 data class VaultSettings(
     val treeUri: String? = null,

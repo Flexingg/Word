@@ -50,13 +50,12 @@ import app.word.core.designsystem.fluid.OutlinedButton
 import app.word.core.designsystem.fluid.SnackbarHost
 import app.word.core.designsystem.fluid.TextButton
 import app.word.core.designsystem.fluidTopAppBarColors
-import app.word.core.model.Labs
 import app.word.core.modules.ImportState
 import app.word.core.modules.ModuleInfo
 import app.word.core.modules.ModuleType
 
 /**
- * Settings, Library (Labs): sideload commentaries, extra translations and documents to read next to the BSB.
+ * Settings, Library: sideload commentaries, extra translations and documents to read next to the BSB.
  * Nothing is bundled or downloaded; every module comes from a file the user picks.
  */
 @Composable
@@ -84,7 +83,7 @@ fun LibraryScreen(
             FluidTopBar(topBarScroll) {
                 TopAppBar(
                     colors = fluidTopAppBarColors(),
-                    title = { Text("Library (Labs)") },
+                    title = { Text("Library") },
                     navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back") } },
                     scrollBehavior = topBarScroll,
                 )
@@ -92,10 +91,6 @@ fun LibraryScreen(
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
-        if (!Labs.enabled) {
-            Box(Modifier.fillMaxSize().padding(padding).padding(24.dp)) { Text("The library is an experimental feature that is not in this build.") }
-            return@FluidScaffold
-        }
         Column(
             Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),

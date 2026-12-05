@@ -27,7 +27,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.word.core.data.backup.RestoreMode
 import app.word.core.data.backup.RestorePreview
-import app.word.core.model.Labs
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -66,16 +65,16 @@ internal fun NotesExportSection(viewModel: SettingsViewModel) {
         SettingSwitch(
             title = "Sync notes to a folder",
             subtitle = if (vault.configured) {
-                (if (Labs.enabled && vault.twoWay) "Two-way: Word and ${folderName(vault.treeUri)} stay in step"
+                (if (vault.twoWay) "Two-way: Word and ${folderName(vault.treeUri)} stay in step"
                 else "One-way: Word writes Markdown files into ${folderName(vault.treeUri)}")
             } else "Choose a folder first (a Syncthing, Drive or Obsidian vault works well)",
             checked = vault.enabled && vault.configured,
             onChange = { on -> if (!vault.configured) pickFolder.launch(null) else viewModel.setVaultEnabled(on) },
         )
-        if (Labs.enabled && vault.configured) {
+        if (vault.configured) {
             FluidGroupDivider()
             SettingSwitch(
-                title = "Two-way sync (Labs)",
+                title = "Two-way sync",
                 subtitle = "Notes edited, added, moved or deleted in the folder come back into the app",
                 checked = vault.twoWay,
                 onChange = viewModel::setVaultTwoWay,
@@ -93,7 +92,7 @@ internal fun NotesExportSection(viewModel: SettingsViewModel) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                if (Labs.enabled && vault.twoWay && vault.lastSyncMs != 0L) {
+                if (vault.twoWay && vault.lastSyncMs != 0L) {
                     Text(
                         "Imported ${vault.lastImported} · Exported ${vault.lastExported} · " +
                             "Conflicts ${vault.lastConflicts} · Errors ${vault.lastErrors}",
@@ -101,7 +100,7 @@ internal fun NotesExportSection(viewModel: SettingsViewModel) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                if (Labs.enabled) {
+                run {
                     Text(
                         "Works with Obsidian, Logseq, Syncthing, Git and Nextcloud: edit the .md files under Word/Notes " +
                             "and Word reads them back. If a note changed on both sides, Word keeps its version and saves " +

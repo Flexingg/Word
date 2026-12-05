@@ -59,7 +59,7 @@ internal class LiveMarkdownTransformation(
     private val parser: ReferenceParser?,
     private val editingLines: IntRange?,
     private val styles: LiveStyles,
-    /** Wiki (Labs): whether a `[[page]]` is a note; null leaves wiki styling off. */
+    /** Wiki: whether a `[[page]]` is a note; null leaves wiki styling off. */
     private val noteExists: ((String) -> Boolean)? = null,
 ) : VisualTransformation {
     override fun filter(text: AnnotatedString): TransformedText {

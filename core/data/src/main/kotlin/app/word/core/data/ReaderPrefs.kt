@@ -16,7 +16,7 @@ data class ReaderSettings(
     val strongsTapEnabled: Boolean = true,
     /** Highlight and auto-scroll to the verse being read aloud while its chapter is playing. */
     val followAlong: Boolean = true,
-    /** Labs: show notes beside or under the verses they are anchored to (wide-margin journaling). */
+    /** Show notes beside or under the verses they are anchored to (wide-margin journaling). */
     val marginNotes: Boolean = false,
 ) {
     companion object {

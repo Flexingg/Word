@@ -110,7 +110,6 @@ import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ViewSidebar
 import androidx.compose.material.icons.outlined.Visibility
-import app.word.core.model.Labs
 import app.word.core.media.VerseLoopState
 import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
@@ -303,20 +302,18 @@ fun ReaderScreen(
                                         onClick = { showMenu = false; viewModel.openChapterNotes() },
                                     )
                                 }
-                                if (Labs.enabled) {
+                                DropdownMenuItem(
+                                    text = { Text("Margin notes") },
+                                    leadingIcon = { Icon(Icons.Outlined.ViewSidebar, contentDescription = null) },
+                                    trailingIcon = { if (settings.marginNotes) Icon(Icons.Outlined.Check, contentDescription = "On") },
+                                    onClick = { showMenu = false; viewModel.setMarginNotes(!settings.marginNotes) },
+                                )
+                                if (hiddenMarginNotes > 0) {
                                     DropdownMenuItem(
-                                        text = { Text("Margin notes") },
-                                        leadingIcon = { Icon(Icons.Outlined.ViewSidebar, contentDescription = null) },
-                                        trailingIcon = { if (settings.marginNotes) Icon(Icons.Outlined.Check, contentDescription = "On") },
-                                        onClick = { showMenu = false; viewModel.setMarginNotes(!settings.marginNotes) },
+                                        text = { Text("Show hidden margin notes ($hiddenMarginNotes)") },
+                                        leadingIcon = { Icon(Icons.Outlined.Visibility, contentDescription = null) },
+                                        onClick = { showMenu = false; viewModel.showHiddenMarginNotes() },
                                     )
-                                    if (hiddenMarginNotes > 0) {
-                                        DropdownMenuItem(
-                                            text = { Text("Show hidden margin notes ($hiddenMarginNotes)") },
-                                            leadingIcon = { Icon(Icons.Outlined.Visibility, contentDescription = null) },
-                                            onClick = { showMenu = false; viewModel.showHiddenMarginNotes() },
-                                        )
-                                    }
                                 }
                                 LibraryChapterMenuItem {
                                     showMenu = false
@@ -527,7 +524,7 @@ private fun ReaderList(
         )
     }
 
-    // Labs margin notes: cards are placed per item by the view model and drawn inside that item's own list slot.
+    // Margin notes: cards are placed per item by the view model and drawn inside that item's own list slot.
     val marginOn by viewModel.marginEnabled.collectAsStateWithLifecycle()
     val margin by viewModel.margin.collectAsStateWithLifecycle()
     val parser by viewModel.referenceParser.collectAsStateWithLifecycle()
@@ -759,12 +756,10 @@ private fun SelectionToolbar(
                             text = { Text("Share") }, leadingIcon = { Icon(Icons.Outlined.Share, null) },
                             onClick = { more = false; onShare() },
                         )
-                        if (app.word.core.model.Labs.enabled) {
-                            DropdownMenuItem(
-                                text = { Text("Memorize") }, leadingIcon = { Icon(Icons.Outlined.Style, null) },
-                                onClick = { more = false; onMemorize() },
-                            )
-                        }
+                        DropdownMenuItem(
+                            text = { Text("Memorize") }, leadingIcon = { Icon(Icons.Outlined.Style, null) },
+                            onClick = { more = false; onMemorize() },
+                        )
                         DropdownMenuItem(
                             text = { Text("Cross-references") }, leadingIcon = { Icon(Icons.Outlined.Link, null) },
                             onClick = { more = false; onCrossRefs() },

@@ -1,6 +1,8 @@
 package app.word.core.sync
 
 import app.word.core.database.user.BookmarkEntity
+import app.word.core.database.user.MemoryCardEntity
+import app.word.core.database.user.MemoryReviewEntity
 import app.word.core.database.user.NoteEntity
 import app.word.core.database.user.PlanProgressEntity
 import app.word.core.database.user.PlanSubscribedEntity
@@ -212,5 +214,98 @@ class SyncEngineTest {
         engine.push()
         val reminders = remote.get(C.PRAYERS, "00000000-0000-4000-8000-000000000500")!!.fields["reminders"] as List<*>
         assertTrue(reminders.all { (it as Map<*, *>)["enabled"] == false })
+    }
+
+    // ----- memory verses -------------------------------------------------------------------------------------------
+
+    private fun card(id: String, start: Int = 43003016, updated: Long = 100) =
+        MemoryCardEntity(id = id, verseStart = start, verseEnd = start, created = 50, updated = updated, due = 9_000, stability = 2.5, difficulty = 6.0, reps = 1, state = 2, lastReview = 80, clozeStage = 1)
+
+    @Test fun memoryCardsAndTheirReviewLogReachFirestore() = runBlocking {
+        firstSync()
+        val cardId = "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa"
+        db.memoryDao().insert(card(cardId))
+        db.memoryDao().insertReviews(listOf(MemoryReviewEntity(cardId = cardId, reviewedAt = 80, rating = 3, state = 0, elapsedDays = 0.0, scheduledDays = 2.5)))
+        assertEquals(setOf(C.MEMORY_CARDS, C.MEMORY_REVIEWS), store.outbox().map { it.collection }.toSet())
+        engine.push()
+        val doc = remote.get(C.MEMORY_CARDS, cardId)!!
+        assertEquals(
+            mapOf(
+                "verseStart" to 43003016L, "verseEnd" to 43003016L, "due" to 9000L, "stability" to 2.5, "difficulty" to 6L, "reps" to 1L,
+                "lapses" to 0L, "state" to 2L, "step" to 0L, "clozeStage" to 1L, "lastReview" to 80L,
+            ),
+            normalize(doc.fields),
+        )
+        assertEquals(50L, doc.created); assertEquals(false, doc.deleted)
+        val rev = remote.get(C.MEMORY_REVIEWS, "${cardId}_80")!!
+        assertEquals(
+            mapOf("cardId" to cardId, "reviewedAt" to 80L, "rating" to 3L, "state" to 0L, "elapsedDays" to 0L, "scheduledDays" to 2.5),
+            normalize(rev.fields),
+        )
+        assertEquals(0, store.outboxCount())
+    }
+
+    @Test fun gradingACardPushesTheNewScheduleAndSoftDeleteBecomesATombstone() = runBlocking {
+        val cardId = "bbbbbbbb-1111-4111-8111-bbbbbbbbbbbb"
+        db.memoryDao().insert(card(cardId))
+        firstSync()
+        db.memoryDao().applyReview(
+            card(cardId, updated = 200).copy(reps = 2, due = 99_000),
+            MemoryReviewEntity(cardId = cardId, reviewedAt = 150, rating = 4, state = 2, elapsedDays = 3.0, scheduledDays = 9.0),
+        )
+        engine.push()
+        assertEquals(99_000L, (normalize(remote.get(C.MEMORY_CARDS, cardId)!!.fields) as Map<*, *>)["due"])
+        assertNotNull(remote.get(C.MEMORY_REVIEWS, "${cardId}_150"))
+        db.memoryDao().softDelete(cardId, 300)
+        engine.push()
+        assertEquals(true, remote.get(C.MEMORY_CARDS, cardId)!!.deleted)
+    }
+
+    @Test fun memoryCardsFromAnotherDeviceArriveCardsFirstAndTombstonesSoftDelete() = runBlocking {
+        firstSync()
+        val cardId = "cccccccc-1111-4111-8111-cccccccccccc"
+        val fields = mapOf("verseStart" to 19023001L, "verseEnd" to 19023001L, "due" to 5L, "stability" to 1.0, "difficulty" to 5.0, "reps" to 1L, "lapses" to 0L, "state" to 2L, "step" to 0L, "clozeStage" to 0L)
+        // The review is written first on purpose: it must wait for its card, which is pulled earlier in the same sync.
+        remote.putWeb(C.MEMORY_REVIEWS, "${cardId}_70", mapOf("cardId" to cardId, "reviewedAt" to 70L, "rating" to 3L, "state" to 0L, "elapsedDays" to 0L, "scheduledDays" to 1.0))
+        remote.putWeb(C.MEMORY_CARDS, cardId, fields)
+        engine.sync(uid)
+        assertEquals(1, db.memoryDao().active().size)
+        assertEquals(1, db.memoryDao().reviewsOf(cardId).size)
+        assertEquals("pulled data is not echoed back", 0, store.outboxCount())
+        assertEquals(0, remote.writes.count { it.collection == C.MEMORY_CARDS })
+        remote.putWeb(C.MEMORY_CARDS, cardId, fields, deleted = true)
+        engine.sync(uid)
+        assertEquals(0, db.memoryDao().active().size)
+        assertEquals("the row and its history stay", true, db.memoryDao().card(cardId)!!.deleted)
+        assertEquals(1, db.memoryDao().reviewsOf(cardId).size)
+        assertEquals(0, store.outboxCount())
+    }
+
+    @Test fun memoryRowsThatExistBeforeTheFirstSyncAreUploaded() = runBlocking {
+        val cardId = "dddddddd-1111-4111-8111-dddddddddddd"
+        db.memoryDao().insert(card(cardId))
+        engine.sync(uid)
+        assertNotNull(remote.get(C.MEMORY_CARDS, cardId))
+    }
+
+    // ----- Markdown vault coexistence ------------------------------------------------------------------------------
+
+    @Test fun vaultBookkeepingNeverQueuesACloudWriteButAnImportedEditDoes() = runBlocking {
+        firstSync()
+        db.noteDao().save(note("vault-note", "T", "one"), emptyList())
+        engine.push()
+        assertEquals(0, store.outboxCount())
+        // Writing a file into the vault only records its path and hash on the note: nothing to upload.
+        db.noteDao().markExported("vault-note", "Notes/2026/t--vault.md", "hash")
+        assertEquals(0, store.outboxCount())
+        // An edit imported from the folder goes through the normal save and is queued like any other.
+        db.noteDao().save(note("vault-note", "T", "two", updated = System.currentTimeMillis() + 10), emptyList())
+        assertEquals(1, store.outboxCount())
+        engine.push()
+        assertEquals("two", remote.get(C.NOTES, "vault-note")!!.fields["bodyMd"])
+        // A note the cloud delivers does not queue an upload (so it cannot echo back and forth).
+        remote.putWeb(C.NOTES, "from-cloud", mapOf("kind" to "free", "title" to "c", "bodyMd" to "x", "tags" to emptyList<String>()))
+        engine.sync(uid)
+        assertEquals(0, store.outboxCount())
     }
 }

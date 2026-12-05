@@ -35,7 +35,7 @@ abstract class UserDatabase : RoomDatabase() {
     abstract fun memoryDao(): MemoryDao
 
     companion object {
-        const val VERSION = 7
+        const val VERSION = 8
         const val NAME = "user.db"
 
         /** 1 -> 2: custom plans, per-subscription plan overrides (catch-up) and achieved milestones. */
@@ -146,7 +146,7 @@ abstract class UserDatabase : RoomDatabase() {
 
         /**
          * 6 -> 7: memory verses (spaced-repetition cards and their review log). New tables only, so nothing existing is
-         * touched. They are deliberately not in [SyncSchema]: no triggers, so nothing is queued for cloud sync yet.
+         * touched. Cloud sync for them arrives in 7 -> 8.
          */
         val MIGRATION_6_7 = object : androidx.room.migration.Migration(6, 7) {
             override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
@@ -177,9 +177,14 @@ abstract class UserDatabase : RoomDatabase() {
             }
         }
 
+        /** 7 -> 8: memory verses sync to the cloud. No schema change; installs triggers and queues existing rows. */
+        val MIGRATION_7_8 = object : androidx.room.migration.Migration(7, 8) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) = SyncSchema.migrate7To8(db)
+        }
+
         /** All migrations, in order. */
         val MIGRATIONS: Array<androidx.room.migration.Migration> =
-            arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+            arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
 
         fun create(context: Context): UserDatabase = builder(context, NAME).build()
 

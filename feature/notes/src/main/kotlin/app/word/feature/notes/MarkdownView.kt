@@ -42,7 +42,7 @@ import app.word.core.model.BibleRef
 import app.word.core.model.ReferenceParser
 
 /**
- * Builds styled text for [spans]; scripture references and wikilinks become tappable via [onRef]. The wiki (Labs)
+ * Builds styled text for [spans]; scripture references and wikilinks become tappable via [onRef]. The wiki
  * passes [onWikiLink] (a note or topic link, with its raw `Page#heading` target) and [onTag] (an inline `#tag`).
  */
 fun spansToAnnotated(
