@@ -25,7 +25,7 @@ Memory-friendly settings live in `gradle.properties`.
 
 ## Modules
 
-`app`, `core:{designsystem,model,database,data,media}`, `feature:{today,reader,audio,notes,prayer,memory,plans,search,settings,progress}`.
+`app`, `core:{designsystem,model,database,data,media,modules}`, `feature:{today,reader,audio,notes,prayer,memory,plans,search,settings,progress,library}`.
 
 ## Wiki (Labs)
 
@@ -58,6 +58,21 @@ Learn verses by heart with spaced repetition, offline and without an account.
 - **Backup.** Cards and the review log are in the JSON backup (format 6, merged by id, newest `updated` wins); older backups still restore. They are not part of cloud sync yet.
 
 Memory verses live in the user database (schema 7: `memory_cards`, `memory_reviews`).
+
+## Library (Labs)
+
+*Labs: on in the foss build, off in the Play build.* **Settings → Library (Labs)** imports open-format modules from files you pick and shows them next to the BSB. Word never bundles or downloads modules; each one's license/About is shown after import and under its entry in the list.
+
+| format | accepted | notes |
+|---|---|---|
+| SWORD (CrossWire) | `.zip` with `mods.d/*.conf` | own reader (no JSword). Drivers zText, zCom, RawText, RawCom (and the 4-byte zText4/zCom4/RawText4/RawCom4), ZIP (zlib) or no compression, **KJV versification** only. Encrypted (`CipherKey`), LZSS/BZIP2/XZ, RawGenBook and other versifications are refused with a message. OSIS, ThML and GBF markup become plain styled text. |
+| USFM | `.usfm`, `.sfm`, or a `.zip` of them (ebible.org) | footnotes, cross references and headings are dropped; `copr.htm` becomes the About text |
+| OSIS XML | `.xml`, `.osis` | streamed. Bibles (`<verse osisID>`, or `sID`/`eID` milestones) and commentaries (`<div annotateRef=...>`) |
+| Markdown / text | `.md`, `.txt` | a book: headings make the table of contents |
+
+In the reader, a verse's ⋮ menu has **Commentaries** (every installed commentary's entry for the verse) and **Compare translations** (BSB plus every installed Bible); the chapter's ⋮ menu has **Commentary** (chapter introductions and the first verse range). Books open from their entry in the Library list.
+
+Each module lives in its own SQLite file `filesDir/modules/<id>.db` (Word's Room databases are untouched), the registry is `modules/registry.json`, and the imported originals are kept in `modules/src/`. **Export library** writes those originals as one zip, **Import library** reads it back; modules are not part of the JSON backup. Importing a file whose module id is already installed replaces it. Code: `core/modules` (importers, storage, `ModuleRepository`) and `feature/library` (screens and reader sheets). Real-module check: set `WORD_REAL_MODULES` to a folder with `KJV.zip`, `MHCC.zip` and `engwebp_usfm.zip` and run `./gradlew :core:modules:testDebugUnitTest --tests '*RealModulesTest'`.
 
 ## In launcher widgets (Omalauncher)
 

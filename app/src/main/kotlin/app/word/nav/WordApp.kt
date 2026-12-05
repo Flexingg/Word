@@ -130,6 +130,8 @@ import androidx.navigation.toRoute
 import app.word.feature.reader.LexiconScreen
 import app.word.feature.reader.ReaderScreen
 import app.word.feature.search.SearchScreen
+import app.word.feature.library.LibraryScreen
+import app.word.feature.library.ModuleBookScreen
 import app.word.feature.settings.SettingsScreen
 import app.word.feature.today.TodayScreen
 
@@ -171,7 +173,8 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: User
     val ownsTopBar = topLevel == TopLevelDestination.READ || isRouteOf(Search::class) || isRouteOf(Lexicon::class) ||
         isRouteOf(NoteEditor::class) || isRoute(Progress) || isRoute(YearInReview) || isRouteOf(PlanDetail::class) || isRoute(PlanBuilder) ||
         isRoute(FlagQueue) || isRouteOf(ShareImport::class) || isRoute(MemoryReview) || isRoute(MemoryDeck) ||
-        isRouteOf(PrayerEditor::class) || isRouteOf(PrayerLink::class) || isRouteOf(PrayerPerson::class) || isRouteOf(Wiki::class)
+        isRouteOf(PrayerEditor::class) || isRouteOf(PrayerLink::class) || isRouteOf(PrayerPerson::class) || isRouteOf(Wiki::class) ||
+        isRoute(Library) || isRouteOf(ModuleBook::class)
     val showBottomBar = topLevel != null
     val reduceMotion = WordTheme.fluid.reduceMotion
     val density = LocalDensity.current
@@ -460,7 +463,10 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: User
             }
             fluidComposable<Settings>(
                 deepLinks = listOf(navDeepLink<Settings>(basePath = "${DEEP_LINK_BASE}settings")),
-            ) { SettingsScreen(onOpenMemory = { navController.navigate(MemoryDeck) }) }
+            ) { SettingsScreen(
+                onOpenMemory = { navController.navigate(MemoryDeck) },
+                onOpenLibrary = { navController.navigate(Library) },
+            ) }
             if (app.word.core.model.Labs.enabled) {
                 fluidComposable<MemoryReview>(
                     deepLinks = listOf(navDeepLink<MemoryReview>(basePath = "${DEEP_LINK_BASE}memory")),
@@ -480,6 +486,15 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: User
                         onOpenReader = { book, chapter, verse -> navController.navigate(Reader(book, chapter, verse)) },
                     )
                 }
+            }
+            fluidComposable<Library> {
+                LibraryScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenBook = { navController.navigate(ModuleBook(it)) },
+                )
+            }
+            fluidComposable<ModuleBook> { entry ->
+                ModuleBookScreen(moduleId = entry.toRoute<ModuleBook>().moduleId, onBack = { navController.popBackStack() })
             }
         }
         }

@@ -64,6 +64,8 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
     /** Opens the Labs memory verses deck; null leaves the Labs section out. */
     onOpenMemory: (() -> Unit)? = null,
+    /** Opens the Labs module library; null leaves the entry out. */
+    onOpenLibrary: (() -> Unit)? = null,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val settings by viewModel.reader.collectAsStateWithLifecycle()
@@ -156,6 +158,7 @@ fun SettingsScreen(
         NotesExportSection(viewModel)
 
         LabsSection(onOpenMemory)
+        LibraryEntry(onOpenLibrary)
 
         // Only builds that ship the launcher provider (foss) offer launcher access; the Play build leaves it out.
         val launcherContext = LocalContext.current
