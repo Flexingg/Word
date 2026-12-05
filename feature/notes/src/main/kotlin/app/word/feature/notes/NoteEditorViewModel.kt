@@ -9,7 +9,6 @@ import app.word.core.data.UserRepository
 import app.word.core.markdown.RefText
 import app.word.core.markdown.WikiIndex
 import app.word.core.markdown.WikiSyntax
-import app.word.core.model.Labs
 import app.word.core.model.BibleRef
 import app.word.core.model.NoteKind
 import app.word.core.model.ReferenceParser
@@ -104,12 +103,9 @@ class NoteEditorViewModel @Inject constructor(
         emit(bible.books().associate { it.id to it.name })
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
-    // ----- wiki (Labs) ------------------------------------------------------------------------------------------
+    // ----- wiki ------------------------------------------------------------------------------------------
 
-    /** Wiki features (links, backlinks, inline tags, rename offers) are on only in builds with Labs. */
-    val wikiEnabled: Boolean = Labs.enabled
-
-    val wikiIndex: StateFlow<WikiIndex> = (if (wikiEnabled) wiki.index else flowOf(WikiIndex.EMPTY))
+    val wikiIndex: StateFlow<WikiIndex> = wiki.index
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WikiIndex.EMPTY)
 
     /** The title other notes know this one by; a rename away from it can rewrite their links. */
@@ -119,7 +115,7 @@ class NoteEditorViewModel @Inject constructor(
     val renameOffer: StateFlow<RenameOffer?> = combine(
         _state.map { it.title.trim() }.distinctUntilChanged().debounce(400), baselineTitle, wikiIndex,
     ) { title, base, index ->
-        if (!wikiEnabled || base.isNullOrBlank() || title.isBlank() || WikiSyntax.key(title) == WikiSyntax.key(base)) null
+        if (base.isNullOrBlank() || title.isBlank() || WikiSyntax.key(title) == WikiSyntax.key(base)) null
         else index.notesLinkingTo(base, exceptId = noteId).size.takeIf { it > 0 }?.let { RenameOffer(base, title, it) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -281,7 +277,7 @@ class NoteEditorViewModel @Inject constructor(
     fun onBody(b: String) {
         if (b == _state.value.body) return
         _state.update { it.copy(body = b) }
-        if (wikiEnabled) inlineTagsPending = true
+        inlineTagsPending = true
         touch()
     }
 
@@ -296,7 +292,7 @@ class NoteEditorViewModel @Inject constructor(
 
     fun togglePreview() {
         _state.update { it.copy(preview = !it.preview) }
-        if (wikiEnabled) flush() // the body is final for now: file its inline #tags
+        flush() // the body is final for now: file its inline #tags
     }
 
     /**
@@ -305,7 +301,7 @@ class NoteEditorViewModel @Inject constructor(
      */
     private fun snapshot(inlineTags: Boolean = false): Note {
         val s = _state.value
-        val tags = if (inlineTags && wikiEnabled) WikiSyntax.distinctNames(s.tags + WikiSyntax.tagNames(s.body)) else s.tags
+        val tags = if (inlineTags) WikiSyntax.distinctNames(s.tags + WikiSyntax.tagNames(s.body)) else s.tags
         return Note(
             noteId, s.kind, s.title.trim(), s.body, s.anchorStart, s.anchorEnd, tags, created, System.currentTimeMillis(),
             day = s.day, planId = s.planId, planDay = s.planDay,

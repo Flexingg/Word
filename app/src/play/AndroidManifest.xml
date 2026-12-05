@@ -8,11 +8,5 @@
             android:name="com.google.mlkit.common.internal.MlKitInitProvider"
             android:authorities="${applicationId}.mlkitinitprovider"
             tools:node="remove" />
-        <!-- The Omalauncher widget integration (an exported provider other apps can read) ships in the foss build
-             only; the Play build leaves it out, and Settings hides its Launchers section when it is absent. -->
-        <provider
-            android:name="app.word.widget.LauncherDataProvider"
-            android:authorities="${applicationId}.omalauncher"
-            tools:node="remove" />
     </application>
 </manifest>

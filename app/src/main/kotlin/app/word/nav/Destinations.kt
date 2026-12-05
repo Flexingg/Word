@@ -23,16 +23,16 @@ import kotlinx.serialization.Serializable
 @Serializable data object Plans
 /** The prayer list. Deep link: `word://prayer`. */
 @Serializable data object Prayer
-/** Deep link: `word://settings` (where launchers are allowed to read Word's summary). */
+/** Deep link: `word://settings`. */
 @Serializable data object Settings
 
-/** Memory verses (Labs): today's review queue. Deep link: `word://memory`. */
+/** Memory verses: today's review queue. Deep link: `word://memory`. */
 @Serializable data object MemoryReview
 
-/** Memory verses (Labs): every card, with search and reset. Deep link: `word://memory/deck`. */
+/** Memory verses: every card, with search and reset. Deep link: `word://memory/deck`. */
 @Serializable data object MemoryDeck
 
-/** Settings, Library (Labs): the sideloaded commentaries, translations and books. */
+/** Settings, Library: the sideloaded commentaries, translations and books. */
 @Serializable data object Library
 
 /** A book module (creed, document) from the library, opened at section [section]. */
@@ -89,7 +89,7 @@ import kotlinx.serialization.Serializable
 )
 
 /**
- * The personal wiki (Labs): [page] is `home`, `topic`, `tag` or `graph`; [arg] is the topic or tag name, or the note id
+ * The personal wiki: [page] is `home`, `topic`, `tag` or `graph`; [arg] is the topic or tag name, or the note id
  * of a local graph (none for the whole wiki).
  */
 @Serializable data class Wiki(val page: String = "home", val arg: String? = null)

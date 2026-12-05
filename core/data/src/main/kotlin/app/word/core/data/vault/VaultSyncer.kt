@@ -21,7 +21,6 @@ import app.word.core.markdown.SyncPlanner
 import app.word.core.markdown.TwoWayPlanner
 import app.word.core.markdown.VaultExporter
 import app.word.core.markdown.VaultFile
-import app.word.core.model.Labs
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -78,7 +77,7 @@ data class SyncResult(
  * touch, every operation records its result on success, and files that Word did not write are never overwritten or
  * deleted.
  *
- * Without Labs (or with two-way sync off) it is one-way: [SyncPlanner] diffs the database against the manifest.
+ * With two-way sync off it is one-way: [SyncPlanner] diffs the database against the manifest.
  * With two-way sync it first scans `Notes/` (reading only files whose size or modification time changed since the
  * last run) and [TwoWayPlanner] decides per note whether to import, export or keep a conflict copy.
  */
@@ -107,7 +106,7 @@ class VaultSyncer @Inject constructor(
             return r
         }
         return try {
-            Sync(SafVaultFs(context.contentResolver, uri), tree, s.aggregateHashes, force, twoWay = Labs.enabled && s.twoWay).execute()
+            Sync(SafVaultFs(context.contentResolver, uri), tree, s.aggregateHashes, force, twoWay = s.twoWay).execute()
         } catch (e: Exception) {
             val r = SyncResult(0, 0, 0, listOf(e.message ?: e.javaClass.simpleName))
             record(r, s.aggregateHashes)

@@ -1,0 +1,56 @@
+[
+  {
+    "id": "3f2b8c1e-5a4d-4e0b-9c7a-1d2e3f405162_1699500000000",
+    "fields": {
+      "cardId": "3f2b8c1e-5a4d-4e0b-9c7a-1d2e3f405162",
+      "reviewedAt": 1699500000000,
+      "rating": 3,
+      "state": 0,
+      "elapsedDays": 0.0,
+      "scheduledDays": 1.0,
+      "created": {
+        "__ts": 1699500000000
+      },
+      "updated": {
+        "__ts": 1699500000050
+      },
+      "deleted": false
+    }
+  },
+  {
+    "id": "3f2b8c1e-5a4d-4e0b-9c7a-1d2e3f405162_1699600000000",
+    "fields": {
+      "cardId": "3f2b8c1e-5a4d-4e0b-9c7a-1d2e3f405162",
+      "reviewedAt": 1699600000000,
+      "rating": 3,
+      "state": 1,
+      "elapsedDays": 1.02,
+      "scheduledDays": 4.0,
+      "created": {
+        "__ts": 1699600000000
+      },
+      "updated": {
+        "__ts": 1699600000050
+      },
+      "deleted": false
+    }
+  },
+  {
+    "id": "3f2b8c1e-5a4d-4e0b-9c7a-1d2e3f405162_1700000000000",
+    "fields": {
+      "cardId": "3f2b8c1e-5a4d-4e0b-9c7a-1d2e3f405162",
+      "reviewedAt": 1700000000000,
+      "rating": 4,
+      "state": 2,
+      "elapsedDays": 4.1,
+      "scheduledDays": 11.5,
+      "created": {
+        "__ts": 1700000000000
+      },
+      "updated": {
+        "__ts": 1700000000050
+      },
+      "deleted": false
+    }
+  }
+]

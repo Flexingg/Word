@@ -164,8 +164,34 @@ class UserDatabaseMigrationTest {
             )
             db.execSQL("INSERT INTO memory_reviews (card_id, reviewed_at, rating, state, elapsed_days, scheduled_days) VALUES ('c', 9, 3, 0, 0.0, 0.0069)")
             db.query("SELECT COUNT(*) FROM memory_reviews").use { assertEquals(true, it.moveToFirst()); assertEquals(1, it.getInt(0)) }
-            // The new tables are not cloud-synced yet: changing them queues nothing.
+            // At version 7 the memory tables have no sync triggers yet (installed by 7 -> 8): changing them queues nothing.
             db.query("SELECT COUNT(*) FROM sync_outbox WHERE collection LIKE 'memory%'").use { assertEquals(true, it.moveToFirst()); assertEquals(0, it.getInt(0)) }
+        }
+    }
+
+    @Test fun migration7To8InstallsMemorySyncTriggersAndQueuesExistingRows() {
+        helper.createDatabase("migration-test-9", 7).use { db ->
+            db.execSQL(
+                "INSERT INTO memory_cards (id, verse_start, verse_end, created, updated, deleted, due, stability, difficulty, reps, lapses, state, step, last_review, cloze_stage) " +
+                    "VALUES ('c', 43003016, 43003016, 1, 7, 0, 5, 0.0, 0.0, 0, 0, 0, 0, NULL, 0)",
+            )
+            db.execSQL("INSERT INTO memory_reviews (card_id, reviewed_at, rating, state, elapsed_days, scheduled_days) VALUES ('c', 9, 3, 0, 0.0, 0.0069)")
+        }
+        helper.runMigrationsAndValidate("migration-test-9", 8, true, UserDatabase.MIGRATION_7_8).use { db ->
+            fun outbox(collection: String) =
+                db.query("SELECT doc_id FROM sync_outbox WHERE collection = '$collection'").use { c -> generateSequence { if (c.moveToNext()) c.getString(0) else null }.toList() }
+            assertEquals(listOf("c"), outbox("memoryCards"))
+            assertEquals(listOf("c_9"), outbox("memoryReviews"))
+            // Triggers are live: a new card and a later review are recorded, and the cloud's own writes are not.
+            db.execSQL("DELETE FROM sync_outbox")
+            db.execSQL("UPDATE memory_cards SET reps = 1 WHERE id = 'c'")
+            db.execSQL("INSERT INTO memory_reviews (card_id, reviewed_at, rating, state, elapsed_days, scheduled_days) VALUES ('c', 20, 3, 0, 0.0, 1.0)")
+            assertEquals(listOf("c"), outbox("memoryCards"))
+            assertEquals(listOf("c_20"), outbox("memoryReviews"))
+            db.execSQL("DELETE FROM sync_outbox")
+            db.execSQL("INSERT INTO sync_meta (key, value) VALUES ('applying', '1')")
+            db.execSQL("UPDATE memory_cards SET reps = 2 WHERE id = 'c'")
+            assertEquals(emptyList<String>(), outbox("memoryCards"))
         }
     }
 

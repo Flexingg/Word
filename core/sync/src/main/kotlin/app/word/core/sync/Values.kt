@@ -6,6 +6,7 @@ internal fun Map<String, Any?>.long(key: String): Long? = (this[key] as? Number)
     val d = n.toDouble()
     if (d.isFinite()) n.toLong() else null
 }
+internal fun Map<String, Any?>.double(key: String): Double? = (this[key] as? Number)?.toDouble()?.takeIf { it.isFinite() }
 internal fun Map<String, Any?>.int(key: String): Int? = long(key)?.toInt()
 internal fun Map<String, Any?>.bool(key: String): Boolean? = this[key] as? Boolean
 

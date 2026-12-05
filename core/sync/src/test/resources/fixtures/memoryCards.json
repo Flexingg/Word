@@ -1,0 +1,71 @@
+[
+  {
+    "id": "3f2b8c1e-5a4d-4e0b-9c7a-1d2e3f405162",
+    "fields": {
+      "verseStart": 43003016,
+      "verseEnd": 43003016,
+      "due": 1700086400000,
+      "stability": 4.5,
+      "difficulty": 5.25,
+      "reps": 3,
+      "lapses": 0,
+      "state": 2,
+      "step": 0,
+      "lastReview": 1700000000000,
+      "clozeStage": 2,
+      "created": {
+        "__ts": 1699000000000
+      },
+      "updated": {
+        "__ts": 1700000000100
+      },
+      "deleted": false
+    }
+  },
+  {
+    "id": "9a8b7c6d-1e2f-4a3b-8c4d-5e6f70819203",
+    "fields": {
+      "verseStart": 45008028,
+      "verseEnd": 45008030,
+      "due": 1700000500000,
+      "stability": 0.0,
+      "difficulty": 0.0,
+      "reps": 0,
+      "lapses": 0,
+      "state": 0,
+      "step": 0,
+      "lastReview": null,
+      "clozeStage": 0,
+      "created": {
+        "__ts": 1699100000000
+      },
+      "updated": {
+        "__ts": 1699100000000
+      },
+      "deleted": false
+    }
+  },
+  {
+    "id": "c0ffee00-1234-4abc-9def-0123456789ab",
+    "fields": {
+      "verseStart": 19023001,
+      "verseEnd": 19023001,
+      "due": 1700200000000,
+      "stability": 1.5,
+      "difficulty": 7.0,
+      "reps": 5,
+      "lapses": 2,
+      "state": 3,
+      "step": 1,
+      "lastReview": 1700100000000,
+      "clozeStage": 1,
+      "created": {
+        "__ts": 1698000000000
+      },
+      "updated": {
+        "__ts": 1700100000200
+      },
+      "deleted": true
+    }
+  }
+]

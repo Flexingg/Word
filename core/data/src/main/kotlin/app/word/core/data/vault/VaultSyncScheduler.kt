@@ -11,7 +11,6 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import app.word.core.data.UserRepository
 import app.word.core.data.VaultSettingsRepository
-import app.word.core.model.Labs
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -98,7 +97,7 @@ class VaultSyncScheduler @Inject constructor(
      */
     fun onAppResumed() {
         val now = System.currentTimeMillis()
-        if (!Labs.enabled || now - lastResumeRequest < RESUME_THROTTLE_MS) return
+        if (now - lastResumeRequest < RESUME_THROTTLE_MS) return
         lastResumeRequest = now
         scope.launch {
             val s = settings.current()

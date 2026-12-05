@@ -336,7 +336,7 @@ data class SyncMetaEntity(
  * A verse (or range, [verseStart]..[verseEnd] as VerseIds) being memorized, with its FSRS scheduling state. [state] is a
  * CardState id, [step] the position in the learning steps, [stability] days and [due]/[lastReview] epoch milliseconds.
  * [clozeStage] (0..4) is how much of the verse is hidden. [deleted] is a soft delete so a restore from a backup can
- * tell a deletion from a card it has never seen. Not part of cloud sync yet.
+ * tell a deletion from a card it has never seen. Synced as the `memoryCards` collection.
  */
 @Entity(tableName = "memory_cards", indices = [Index("due"), Index("verse_start", "verse_end")])
 data class MemoryCardEntity(

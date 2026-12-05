@@ -160,13 +160,12 @@ fun NoteEditorScreen(
     onOpenReader: (book: Int, chapter: Int, verse: Int?) -> Unit,
     modifier: Modifier = Modifier,
     sharedKey: Any? = null,
-    /** Wiki (Labs): open another note, or a wiki page (`topic`, `tag`, `graph`) with its argument. */
+    /** Open another note, or a wiki page (`topic`, `tag`, `graph`) with its argument. */
     onOpenNote: (String) -> Unit = {},
     onOpenWiki: (page: String, arg: String?) -> Unit = { _, _ -> },
     viewModel: NoteEditorViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val wiki = viewModel.wikiEnabled
     val index by viewModel.wikiIndex.collectAsStateWithLifecycle()
     val renameOffer by viewModel.renameOffer.collectAsStateWithLifecycle()
     val noteLinks by viewModel.links.collectAsStateWithLifecycle()
@@ -223,7 +222,7 @@ fun NoteEditorScreen(
                                 )
                             }
                         }
-                        if (wiki) Box {
+                        Box {
                             IconButton(onClick = { menu = true }, colors = glassButton) {
                                 Icon(Icons.Outlined.MoreVert, contentDescription = "More")
                             }
@@ -278,7 +277,7 @@ fun NoteEditorScreen(
     }
 }
 
-/** What the wiki (Labs) hands the editor body: the index, this note's links and the taps that leave the editor. */
+/** What the wiki hands the editor body: the index, this note's links and the taps that leave the editor. */
 internal class WikiEditor(
     val index: WikiIndex,
     val links: NoteLinks,
@@ -400,13 +399,11 @@ private fun EditorBody(
     val liveStyles = rememberLiveStyles()
     val editing = editingLines(body, bodyFocused)
     val index = wiki.index
-    val noteExists: ((String) -> Boolean)? = remember(index, viewModel.wikiEnabled) {
-        if (viewModel.wikiEnabled) ({ page: String -> index.resolve(page) != null }) else null
-    }
+    val noteExists: ((String) -> Boolean)? = remember(index) { { page: String -> index.resolve(page) != null } }
     val live = remember(parser, editing, liveStyles, noteExists) { LiveMarkdownTransformation(parser, editing, liveStyles, noteExists) }
 
-    // `[[` and `#` autocomplete (Labs): note titles, topics, Bible references and existing tags at the cursor.
-    val atCursor = viewModel.wikiEnabled && bodyFocused && body.selection.collapsed
+    // `[[` and `#` autocomplete note titles, topics, Bible references and existing tags at the cursor.
+    val atCursor = bodyFocused && body.selection.collapsed
     val openLink = if (atCursor) WikiSyntax.openLinkAt(body.text, body.selection.start) else null
     val openTag = if (atCursor && openLink == null) WikiSyntax.openTagAt(body.text, body.selection.start) else null
     val verseQuery = openLink?.query?.trim()?.takeIf { it.isNotEmpty() && it.last().isDigit() }
@@ -473,8 +470,8 @@ private fun EditorBody(
                         markdown = state.body,
                         parser = parser,
                         onRef = openRef,
-                        onWikiLink = if (viewModel.wikiEnabled) wiki.onLink else null,
-                        onTag = if (viewModel.wikiEnabled) wiki.onTag else null,
+                        onWikiLink = wiki.onLink,
+                        onTag = wiki.onTag,
                         onToggleTask = { line ->
                             val toggled = MarkdownDoc.toggleTask(state.body, line)
                             viewModel.onBody(toggled)
@@ -531,12 +528,10 @@ private fun EditorBody(
                     )
                 }
             }
-            if (viewModel.wikiEnabled) {
-                LinkedMentions(
-                    wiki.links, onOpenNote = wiki.onOpenNote, onLink = viewModel::linkMention,
-                    modifier = Modifier.padding(top = 24.dp),
-                )
-            }
+            LinkedMentions(
+                wiki.links, onOpenNote = wiki.onOpenNote, onLink = viewModel::linkMention,
+                modifier = Modifier.padding(top = 24.dp),
+            )
         }
 
         // The format bar and live transcript float over the page, frosting the text that scrolls beneath them.

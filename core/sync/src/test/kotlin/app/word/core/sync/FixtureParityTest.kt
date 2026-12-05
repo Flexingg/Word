@@ -30,24 +30,27 @@ class FixtureParityTest {
             assertTrue("no fixtures for $c", docs.isNotEmpty())
             // Decode everything first (parents before children, SyncCollections.ALL order), then re-encode.
             for (d in docs) {
-                if (d.deleted && c != SyncCollections.NOTES) continue
+                if (d.deleted && c !in SOFT_DELETED) continue
                 val ok = store.applying { store.apply(c, d.id, d.data, d.created, d.updated, d.deleted) }
                 assertTrue("$c/${d.id} could not be stored", ok)
             }
             for (d in docs) {
-                if (d.deleted && c != SyncCollections.NOTES) {
+                if (d.deleted && c !in SOFT_DELETED) {
                     assertEquals("tombstone $c/${d.id} must not create a row", null, store.build(c, d.id))
                     continue
                 }
                 val built = checkNotNull(store.build(c, d.id)) { "$c/${d.id} missing after apply" }
                 assertEquals("$c/${d.id}", normalize(d.data), normalize(built.fields))
                 assertEquals("$c/${d.id} deleted", d.deleted, built.deleted)
-                if (c == SyncCollections.NOTES) assertEquals("$c/${d.id} created", d.created, built.created)
+                if (c in SOFT_DELETED) assertEquals("$c/${d.id} created", d.created, built.created)
                 checked++
             }
         }
         assertTrue(checked > 30)
     }
+
+    /** Collections whose tombstones stay as a soft-deleted local row. */
+    private val SOFT_DELETED = setOf(SyncCollections.NOTES, SyncCollections.MEMORY_CARDS)
 
     @Test fun applyingFromTheCloudDoesNotFillTheOutbox() {
         for (c in SyncCollections.ALL) for (d in loadFixture(c)) {

@@ -54,7 +54,7 @@ import app.word.core.markdown.WikiIndex
 import app.word.core.markdown.WikiSyntax
 
 /**
- * The personal wiki (Labs): [WikiPage.HOME] lists topics, tags and recently linked notes; [WikiPage.TOPIC] and
+ * The personal wiki: [WikiPage.HOME] lists topics, tags and recently linked notes; [WikiPage.TOPIC] and
  * [WikiPage.TAG] are the pages a tapped `[[topic]]` or `#tag` opens; [WikiPage.GRAPH] draws the link graph.
  * [onOpenWiki] navigates to another wiki page; [onNewNote] starts a note titled with a topic's name.
  */

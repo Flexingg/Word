@@ -25,7 +25,6 @@ import app.word.core.media.VerseLoopState
 import app.word.core.model.Book
 import app.word.core.model.ChapterRef
 import app.word.core.model.HighlightColor
-import app.word.core.model.Labs
 import app.word.core.model.ReferenceParser
 import app.word.core.model.NoteKind
 import app.word.core.model.chapterAnchor
@@ -149,10 +148,10 @@ class ReaderViewModel @Inject constructor(
 
     fun setFollowAlong(v: Boolean) { viewModelScope.launch { settingsRepo.setFollowAlong(v) } }
 
-    // ----- margin notes (Labs) -----------------------------------------------------------------------------
+    // ----- margin notes -----------------------------------------------------------------------------
 
-    /** Margin mode is on: the Labs toggle is set and the Labs build is running. */
-    val marginEnabled: StateFlow<Boolean> = settings.map { Labs.enabled && it.marginNotes }
+    /** Margin mode is on: the toggle is set. */
+    val marginEnabled: StateFlow<Boolean> = settings.map { it.marginNotes }
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
@@ -479,7 +478,7 @@ class ReaderViewModel @Inject constructor(
         }
     }
 
-    /** Labs: adds the selected verses (first to last) to the memory verses. */
+    /** Adds the selected verses (first to last) to the memory verses. */
     fun memorizeSelection() {
         val sel = _state.value.selection
         if (sel.isEmpty()) return

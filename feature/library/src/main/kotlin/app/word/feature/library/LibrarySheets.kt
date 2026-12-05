@@ -26,7 +26,6 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import app.word.core.designsystem.ScriptureFontFamily
 import app.word.core.designsystem.fluid.ModalBottomSheet
-import app.word.core.model.Labs
 import app.word.core.model.VerseId
 
 /** The two reader sheets of the module library. */
@@ -38,10 +37,9 @@ sealed interface LibrarySheet {
     data class Compare(val verse: VerseId) : LibrarySheet
 }
 
-/** The verse-menu items "Commentaries" and "Compare translations", for use inside the selection's DropdownMenu. Labs only. */
+/** The verse-menu items "Commentaries" and "Compare translations", for use inside the selection's DropdownMenu. */
 @Composable
 fun ColumnScope.LibraryVerseMenuItems(onSheet: (isCompare: Boolean) -> Unit) {
-    if (!Labs.enabled) return
     DropdownMenuItem(
         text = { Text("Commentaries") },
         leadingIcon = { Icon(Icons.Outlined.AutoStories, null) },
@@ -54,10 +52,9 @@ fun ColumnScope.LibraryVerseMenuItems(onSheet: (isCompare: Boolean) -> Unit) {
     )
 }
 
-/** The chapter menu's "Commentary" item. Labs only. */
+/** The chapter menu's "Commentary" item. */
 @Composable
 fun ColumnScope.LibraryChapterMenuItem(onClick: () -> Unit) {
-    if (!Labs.enabled) return
     DropdownMenuItem(
         text = { Text("Commentary") },
         leadingIcon = { Icon(Icons.Outlined.AutoStories, null) },
@@ -65,10 +62,10 @@ fun ColumnScope.LibraryChapterMenuItem(onClick: () -> Unit) {
     )
 }
 
-/** Shows [sheet] as a bottom sheet; nothing when it is null or Labs is off. */
+/** Shows [sheet] as a bottom sheet; nothing when it is null. */
 @Composable
 fun LibrarySheetHost(sheet: LibrarySheet?, onDismiss: () -> Unit) {
-    if (sheet == null || !Labs.enabled) return
+    if (sheet == null) return
     val viewModel = hiltViewModel<LibrarySheetsViewModel>()
     when (sheet) {
         is LibrarySheet.Commentary -> CommentarySheet(sheet, onDismiss, viewModel)
@@ -86,7 +83,7 @@ private fun CommentarySheet(sheet: LibrarySheet.Commentary, onDismiss: () -> Uni
                 d == null -> Unit
                 d.items.isEmpty() -> Empty(
                     if (d.hasCommentaries) "The installed commentaries have nothing on this passage."
-                    else "No commentaries installed. Add one under Settings, Library (Labs).",
+                    else "No commentaries installed. Add one under Settings, Library.",
                 )
                 else -> d.items.forEachIndexed { i, hit ->
                     if (i > 0) HorizontalDivider(Modifier.padding(vertical = 12.dp))
@@ -115,7 +112,7 @@ private fun CompareSheet(sheet: LibrarySheet.Compare, onDismiss: () -> Unit, vie
                         MaterialTheme.typography.bodyLarge.copy(fontFamily = ScriptureFontFamily),
                     )
                 }
-                if (d.rows.size <= 1) Empty("No other translations installed. Add one under Settings, Library (Labs).")
+                if (d.rows.size <= 1) Empty("No other translations installed. Add one under Settings, Library.")
             }
         }
     }

@@ -2,7 +2,6 @@
 
 package app.word.feature.settings
 
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
@@ -56,16 +55,15 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.word.core.data.ReaderSettings
-import app.word.core.model.Labs
 import app.word.core.designsystem.ScriptureFontFamily
 import app.word.core.designsystem.scriptureTextStyle
 
 @Composable
 fun SettingsScreen(
     modifier: Modifier = Modifier,
-    /** Opens the Labs memory verses deck; null leaves the Labs section out. */
+    /** Opens the memory verses deck; null leaves the entry out. */
     onOpenMemory: (() -> Unit)? = null,
-    /** Opens the Labs module library; null leaves the entry out. */
+    /** Opens the module library; null leaves the entry out. */
     onOpenLibrary: (() -> Unit)? = null,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
@@ -117,10 +115,8 @@ fun SettingsScreen(
             SettingSwitch("Tap words for Strong’s", "Tap a word to open its Hebrew or Greek entry", settings.strongsTapEnabled, viewModel::setStrongsTap)
             FluidGroupDivider()
             SettingSwitch("Follow along", "Highlight and scroll to the verse being read aloud", settings.followAlong, viewModel::setFollowAlong)
-            if (Labs.enabled) {
-                FluidGroupDivider()
-                SettingSwitch("Margin notes (Labs)", "Show notes beside or under the verses they belong to", settings.marginNotes, viewModel::setMarginNotes)
-            }
+            FluidGroupDivider()
+            SettingSwitch("Margin notes", "Show notes beside or under the verses they belong to", settings.marginNotes, viewModel::setMarginNotes)
         }
         FilledTonalButton(onClick = { viewModel.reset() }, modifier = Modifier.padding(start = 4.dp)) { Text("Reset reader settings") }
 
@@ -162,38 +158,7 @@ fun SettingsScreen(
 
         NotesExportSection(viewModel)
 
-        LabsSection(onOpenMemory)
-        LibraryEntry(onOpenLibrary)
-
-        // Only builds that ship the launcher provider (foss) offer launcher access; the Play build leaves it out.
-        val launcherContext = LocalContext.current
-        val launcherSupport = remember {
-            launcherContext.packageManager.resolveContentProvider("${launcherContext.packageName}.omalauncher", 0) != null
-        }
-        val launchers by viewModel.launchers.collectAsStateWithLifecycle()
-        if (launcherSupport) {
-        FluidSectionHeader("Launchers")
-        FluidGroup {
-            Text(
-                if (launchers.isEmpty()) {
-                    "Launchers like Omalauncher can show your streak, today's goal, the verse of the day and where to continue in their widgets. One that asks shows up here; nothing is shared until you turn it on."
-                } else {
-                    "These launchers asked to show your streak, goal, verse of the day and where to continue in their widgets."
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(16.dp),
-            )
-            launchers.forEach { app ->
-                FluidGroupDivider()
-                SettingSwitch(
-                    app.label,
-                    if (app.allowed) "Can read your reading summary" else "Asked to read your reading summary",
-                    app.allowed,
-                ) { viewModel.allowLauncher(app.pkg, it) }
-            }
-        }
-        }
+        StudyToolsSection(onOpenMemory, onOpenLibrary)
     }
     SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
     }

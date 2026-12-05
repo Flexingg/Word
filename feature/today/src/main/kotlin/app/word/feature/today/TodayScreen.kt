@@ -83,7 +83,7 @@ fun TodayScreen(
     onOpenProgress: () -> Unit,
     onOpenPlans: () -> Unit,
     onOpenPlan: (planId: String) -> Unit,
-    /** Opens the memory verse review queue (Labs). */
+    /** Opens the memory verse review queue. */
     onOpenMemory: () -> Unit = {},
     /** Opens (or starts) the general note for the given ISO date. */
     onDayNote: (isoDate: String) -> Unit,

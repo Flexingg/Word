@@ -85,6 +85,8 @@ class DocStore(private val db: UserDatabase) {
         C.PRAYER_GROUPS -> query("SELECT id, created AS t FROM prayer_groups")
         C.PRAYER_PEOPLE -> query("SELECT id, updated AS t FROM prayer_people")
         C.PRAYERS -> query("SELECT id, updated AS t FROM prayers")
+        C.MEMORY_CARDS -> query("SELECT id, updated AS t FROM memory_cards")
+        C.MEMORY_REVIEWS -> query("SELECT card_id || '_' || reviewed_at AS id, reviewed_at AS t FROM memory_reviews")
         else -> emptyList()
     }.map { (it["id"] as String) to ((it["t"] as? Long) ?: 0L) }
 
@@ -167,7 +169,35 @@ class DocStore(private val db: UserDatabase) {
                 r["created"] as Long, false,
             )
         }
+        C.MEMORY_CARDS -> one("SELECT * FROM memory_cards WHERE id = ?", id)?.let { r ->
+            BuiltDoc(
+                mapOf(
+                    "verseStart" to r["verse_start"], "verseEnd" to r["verse_end"], "due" to r["due"],
+                    "stability" to r["stability"], "difficulty" to r["difficulty"], "reps" to r["reps"], "lapses" to r["lapses"],
+                    "state" to r["state"], "step" to r["step"], "lastReview" to r["last_review"], "clozeStage" to r["cloze_stage"],
+                ),
+                r["created"] as Long, (r["deleted"] as Long) != 0L,
+            )
+        }
+        C.MEMORY_REVIEWS -> reviewKey(id)?.let { (card, at) ->
+            one("SELECT * FROM memory_reviews WHERE card_id = ? AND reviewed_at = ?", card, at)
+        }?.let { r ->
+            BuiltDoc(
+                mapOf(
+                    "cardId" to r["card_id"], "reviewedAt" to r["reviewed_at"], "rating" to r["rating"], "state" to r["state"],
+                    "elapsedDays" to r["elapsed_days"], "scheduledDays" to r["scheduled_days"],
+                ),
+                r["reviewed_at"] as Long, false,
+            )
+        }
         else -> null
+    }
+
+    /** A review document id is `{cardId}_{reviewedAt}`; card ids are UUIDs, so the last underscore splits it. */
+    private fun reviewKey(id: String): Pair<String, Long>? {
+        val i = id.lastIndexOf('_')
+        if (i <= 0) return null
+        return id.substring(0, i) to (id.substring(i + 1).toLongOrNull() ?: return null)
     }
 
     // ----- document -> Room ------------------------------------------------------------------------------------
@@ -191,6 +221,9 @@ class DocStore(private val db: UserDatabase) {
             C.PRAYER_GROUPS -> exec("DELETE FROM prayer_groups WHERE id = ?", id)
             C.PRAYER_PEOPLE -> exec("DELETE FROM prayer_people WHERE id = ?", id)
             C.PRAYERS -> exec("DELETE FROM prayers WHERE id = ?", id)
+            // Cards are soft-deleted locally (the review log and the "never seen this card" check depend on the row).
+            C.MEMORY_CARDS -> exec("UPDATE memory_cards SET deleted = 1 WHERE id = ?", id)
+            C.MEMORY_REVIEWS -> reviewKey(id)?.let { (card, at) -> exec("DELETE FROM memory_reviews WHERE card_id = ? AND reviewed_at = ?", card, at) }
         }
     }
 
@@ -334,6 +367,30 @@ class DocStore(private val db: UserDatabase) {
                         id, minute, m.int("days") ?: 0, m.str("date"), if (m.bool("enabled") == false) 0 else 1,
                     )
                 }
+            }
+            C.MEMORY_CARDS -> {
+                val a = arrayOf<Any?>(
+                    f.int("verseStart") ?: return true, f.int("verseEnd") ?: return true, updated, if (deleted) 1 else 0,
+                    f.long("due") ?: updated, f.double("stability") ?: 0.0, f.double("difficulty") ?: 0.0, f.int("reps") ?: 0,
+                    f.int("lapses") ?: 0, f.int("state") ?: 0, f.int("step") ?: 0, f.long("lastReview"), f.int("clozeStage") ?: 0,
+                )
+                val set = "verse_start=?, verse_end=?, updated=?, deleted=?, due=?, stability=?, difficulty=?, reps=?, lapses=?, state=?, step=?, last_review=?, cloze_stage=?"
+                if (update("UPDATE memory_cards SET $set WHERE id=?", *a, id) == 0) {
+                    update(
+                        "INSERT INTO memory_cards (verse_start, verse_end, updated, deleted, due, stability, difficulty, reps, lapses, state, step, last_review, cloze_stage, id, created) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                        *a, id, cr,
+                    )
+                }
+            }
+            C.MEMORY_REVIEWS -> {
+                val card = f.str("cardId") ?: return true
+                val at = f.long("reviewedAt") ?: return true
+                // The log belongs to a card: wait for the card (cards are pulled first) instead of dropping the review.
+                if (one("SELECT 1 AS x FROM memory_cards WHERE id = ?", card) == null) return false
+                exec(
+                    "INSERT OR IGNORE INTO memory_reviews (card_id, reviewed_at, rating, state, elapsed_days, scheduled_days) VALUES (?,?,?,?,?,?)",
+                    card, at, f.int("rating") ?: return true, f.int("state") ?: 0, f.double("elapsedDays") ?: 0.0, f.double("scheduledDays") ?: 0.0,
+                )
             }
         }
         return true

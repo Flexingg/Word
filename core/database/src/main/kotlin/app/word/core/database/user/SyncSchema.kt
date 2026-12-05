@@ -3,7 +3,7 @@ package app.word.core.database.user
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 /**
- * Schema-level support for cloud sync (version 6): a uuid per highlight and session, three bookkeeping tables, and
+ * Schema-level support for cloud sync (version 6, memory verses added in 8): a uuid per highlight and session, three bookkeeping tables, and
  * SQLite triggers that record every local change of a synced table in `sync_outbox`.
  *
  * Why triggers: highlights, bookmarks, sessions and friends are hard-deleted by many DAO queries and replaced with
@@ -43,12 +43,33 @@ object SyncSchema {
                 "`updated` INTEGER NOT NULL, `deleted` INTEGER NOT NULL, PRIMARY KEY(`collection`, `doc_id`))",
         )
         db.execSQL("CREATE TABLE IF NOT EXISTS `sync_meta` (`key` TEXT NOT NULL, `value` TEXT NOT NULL, PRIMARY KEY(`key`))")
-        createTriggers(db)
+        createTriggers(db, sources.filter { it !in memorySources })
+    }
+
+    /**
+     * Migration 7 -> 8: memory verses join cloud sync. The tables are unchanged; this installs their triggers (they
+     * are only created on a fresh database and in 5 -> 6, so existing installs would otherwise never record a change)
+     * and queues the rows that already exist, since an account that finished its first sync never seeds the outbox again.
+     */
+    fun migrate7To8(db: SupportSQLiteDatabase) {
+        createTriggers(db, memorySources)
+        db.execSQL("INSERT OR IGNORE INTO sync_outbox (collection, doc_id, ts) SELECT 'memoryCards', id, updated FROM memory_cards")
+        db.execSQL(
+            "INSERT OR IGNORE INTO sync_outbox (collection, doc_id, ts) " +
+                "SELECT 'memoryReviews', card_id || '_' || reviewed_at, reviewed_at FROM memory_reviews",
+        )
     }
 
     private class Source(val table: String, val collection: String, val idExpr: String, val updateOf: String? = null)
 
     // idExpr is applied to NEW. (insert/update) or OLD. (delete); it uses the `ROW.` placeholder.
+    // Tables added in version 7 (their triggers arrive in migration 7 -> 8; migration 5 -> 6 predates the tables).
+    private val memorySources = listOf(
+        Source("memory_cards", "memoryCards", "ROW.id"),
+        // The review log is append-only; its natural key (the table has a unique (card_id, reviewed_at) index) is the doc id.
+        Source("memory_reviews", "memoryReviews", "(ROW.card_id || '_' || ROW.reviewed_at)"),
+    )
+
     private val sources = listOf(
         Source("notes", "notes", "ROW.id", "kind, title, body_md, anchor_start, anchor_end, created, updated, deleted, day, plan_id, plan_day"),
         Source("note_tags", "notes", "ROW.note_id"),
@@ -68,11 +89,13 @@ object SyncSchema {
         Source("prayers", "prayers", "ROW.id"),
         Source("prayer_verses", "prayers", "ROW.prayer_id"),
         Source("prayer_reminders", "prayers", "ROW.prayer_id"),
-    )
+    ) + memorySources
 
     /** (Re)creates the change-recording triggers. Idempotent. */
-    fun createTriggers(db: SupportSQLiteDatabase) {
-        for (s in sources) {
+    fun createTriggers(db: SupportSQLiteDatabase) = createTriggers(db, sources)
+
+    private fun createTriggers(db: SupportSQLiteDatabase, which: List<Source>) {
+        for (s in which) {
             for (event in listOf("INSERT", "UPDATE", "DELETE")) {
                 val row = if (event == "DELETE") "OLD" else "NEW"
                 val on = if (event == "UPDATE" && s.updateOf != null) "UPDATE OF ${s.updateOf}" else event
@@ -104,9 +127,11 @@ object SyncCollections {
     const val PRAYER_GROUPS = "prayerGroups"
     const val PRAYER_PEOPLE = "prayerPeople"
     const val PRAYERS = "prayers"
+    const val MEMORY_CARDS = "memoryCards"
+    const val MEMORY_REVIEWS = "memoryReviews"
 
     val ALL = listOf(
         NOTES, HIGHLIGHTS, BOOKMARKS, SESSIONS, CHAPTER_PROGRESS, CUSTOM_PLANS, PLANS, MILESTONES, VERSE_FLAGS,
-        PRAYER_GROUPS, PRAYER_PEOPLE, PRAYERS,
+        PRAYER_GROUPS, PRAYER_PEOPLE, PRAYERS, MEMORY_CARDS, MEMORY_REVIEWS,
     )
 }
