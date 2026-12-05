@@ -11,6 +11,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import app.word.core.data.UserRepository
 import app.word.core.data.VaultSettingsRepository
+import app.word.core.model.Labs
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -50,7 +51,7 @@ class VaultSyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
 /**
  * Keeps the vault in sync: a debounced one-time run shortly after any note / highlight / bookmark change
  * (unique work, replaced by each new change so it fires [DEBOUNCE_SECONDS] after the last one), a daily periodic
- * run, and "Sync now". Does nothing until the user has picked a folder and switched sync on.
+ * run, a run when the app returns to the foreground (two-way sync only) and "Sync now". Does nothing until the user has picked a folder and switched sync on.
  */
 @Singleton
 class VaultSyncScheduler @Inject constructor(
@@ -89,11 +90,28 @@ class VaultSyncScheduler @Inject constructor(
         work.enqueueUniqueWork(UNIQUE_DEBOUNCED, ExistingWorkPolicy.REPLACE, req)
     }
 
+    private var lastResumeRequest = 0L
+
+    /**
+     * The app came to the foreground: with two-way sync, look at the folder for edits made meanwhile. Throttled, since
+     * every activity resume calls it, and it never replaces a sync that is already waiting for the debounce.
+     */
+    fun onAppResumed() {
+        val now = System.currentTimeMillis()
+        if (!Labs.enabled || now - lastResumeRequest < RESUME_THROTTLE_MS) return
+        lastResumeRequest = now
+        scope.launch {
+            val s = settings.current()
+            if (s.enabled && s.configured && s.twoWay) requestSync(delaySeconds = 2)
+        }
+    }
+
     /** "Sync now": rewrites everything, immediately. */
     fun syncNow() = requestSync(delaySeconds = 0, force = true)
 
     companion object {
         const val DEBOUNCE_SECONDS = 10L
+        private const val RESUME_THROTTLE_MS = 60_000L
         const val UNIQUE_DEBOUNCED = "vault-sync"
         const val UNIQUE_PERIODIC = "vault-sync-daily"
     }

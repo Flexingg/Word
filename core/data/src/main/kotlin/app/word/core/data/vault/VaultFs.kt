@@ -4,6 +4,10 @@ import android.content.ContentResolver
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
+import app.word.core.markdown.VaultIgnore
+
+/** A file found by [VaultFs.listNotes]; [path] is relative to the `Word/` folder. */
+data class VaultEntry(val path: String, val size: Long, val modified: Long)
 
 /** Minimal file operations the sync needs. Paths are relative to the `Word/` folder inside the vault. */
 interface VaultFs {
@@ -11,6 +15,18 @@ interface VaultFs {
 
     /** First [maxBytes] of a file as text, or null if it does not exist. */
     fun readHead(path: String, maxBytes: Int = 512): String?
+
+    /** Whole file as UTF-8 text, or null if it does not exist or is over [VaultIgnore.MAX_FILE_BYTES]. */
+    fun readText(path: String): String?
+
+    /** Size and modification time of a file, or null if it does not exist. */
+    fun stat(path: String): VaultEntry?
+
+    /**
+     * Every note candidate under [dir] (recursive, one directory query per folder): `.md` files that are not temp or
+     * conflict files, not over [VaultIgnore.MAX_FILE_BYTES], outside dot folders. Empty if [dir] does not exist.
+     */
+    fun listNotes(dir: String): List<VaultEntry>
 
     /** Writes via a temporary name and renames over the target where the provider allows. */
     fun write(path: String, content: String)
@@ -36,7 +52,7 @@ class SafVaultFs(
 
     private fun uri(docId: String): Uri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
 
-    private class Child(val docId: String, val name: String, val mime: String) {
+    private class Child(val docId: String, val name: String, val mime: String, val size: Long, val modified: Long) {
         val isDir get() = mime == Document.MIME_TYPE_DIR
     }
 
@@ -45,10 +61,18 @@ class SafVaultFs(
         val out = ArrayList<Child>()
         resolver.query(
             childrenUri,
-            arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE),
+            arrayOf(
+                Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE,
+                Document.COLUMN_SIZE, Document.COLUMN_LAST_MODIFIED,
+            ),
             null, null, null,
         )?.use { c ->
-            while (c.moveToNext()) out += Child(c.getString(0), c.getString(1), c.getString(2) ?: "")
+            while (c.moveToNext()) {
+                out += Child(
+                    c.getString(0), c.getString(1), c.getString(2) ?: "",
+                    if (c.isNull(3)) -1L else c.getLong(3), if (c.isNull(4)) 0L else c.getLong(4),
+                )
+            }
         }
         return out
     }
@@ -98,6 +122,30 @@ class SafVaultFs(
             return String(buf, 0, n, Charsets.UTF_8)
         }
         return ""
+    }
+
+    override fun readText(path: String): String? {
+        val (_, c) = find(path) ?: return null
+        if (c.size > VaultIgnore.MAX_FILE_BYTES) return null
+        return resolver.openInputStream(uri(c.docId))?.use { String(it.readBytes(), Charsets.UTF_8) }
+    }
+
+    override fun stat(path: String): VaultEntry? = find(path)?.let { (_, c) -> VaultEntry(path, c.size, c.modified) }
+
+    override fun listNotes(dir: String): List<VaultEntry> {
+        val root = dirId(dir, create = false) ?: return emptyList()
+        val out = ArrayList<VaultEntry>()
+        fun walk(docId: String, path: String) {
+            for (c in children(docId)) {
+                val childPath = "$path/${c.name}"
+                when {
+                    c.isDir -> if (!VaultIgnore.isIgnoredDir(c.name)) walk(c.docId, childPath)
+                    VaultIgnore.isNoteFile(c.name) && c.size <= VaultIgnore.MAX_FILE_BYTES -> out += VaultEntry(childPath, c.size, c.modified)
+                }
+            }
+        }
+        walk(root, dir)
+        return out
     }
 
     override fun write(path: String, content: String) {
