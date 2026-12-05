@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.word.core.data.ReaderSettings
+import app.word.core.model.Labs
 import app.word.core.designsystem.ScriptureFontFamily
 import app.word.core.designsystem.scriptureTextStyle
 
@@ -116,6 +117,10 @@ fun SettingsScreen(
             SettingSwitch("Tap words for Strong’s", "Tap a word to open its Hebrew or Greek entry", settings.strongsTapEnabled, viewModel::setStrongsTap)
             FluidGroupDivider()
             SettingSwitch("Follow along", "Highlight and scroll to the verse being read aloud", settings.followAlong, viewModel::setFollowAlong)
+            if (Labs.enabled) {
+                FluidGroupDivider()
+                SettingSwitch("Margin notes (Labs)", "Show notes beside or under the verses they belong to", settings.marginNotes, viewModel::setMarginNotes)
+            }
         }
         FilledTonalButton(onClick = { viewModel.reset() }, modifier = Modifier.padding(start = 4.dp)) { Text("Reset reader settings") }
 

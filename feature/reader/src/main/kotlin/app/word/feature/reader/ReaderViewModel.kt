@@ -25,6 +25,8 @@ import app.word.core.media.VerseLoopState
 import app.word.core.model.Book
 import app.word.core.model.ChapterRef
 import app.word.core.model.HighlightColor
+import app.word.core.model.Labs
+import app.word.core.model.ReferenceParser
 import app.word.core.model.NoteKind
 import app.word.core.model.chapterAnchor
 import app.word.core.model.VerseId
@@ -49,6 +51,7 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -145,6 +148,59 @@ class ReaderViewModel @Inject constructor(
     val loop: StateFlow<VerseLoopState?> = playback.loop
 
     fun setFollowAlong(v: Boolean) { viewModelScope.launch { settingsRepo.setFollowAlong(v) } }
+
+    // ----- margin notes (Labs) -----------------------------------------------------------------------------
+
+    /** Margin mode is on: the Labs toggle is set and the Labs build is running. */
+    val marginEnabled: StateFlow<Boolean> = settings.map { Labs.enabled && it.marginNotes }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    fun setMarginNotes(on: Boolean) { viewModelScope.launch { settingsRepo.setMarginNotes(on) } }
+
+    /** Notes hidden from the margin until the app restarts. */
+    private val hiddenNotes = MutableStateFlow<Set<String>>(emptySet())
+    val hiddenNoteCount: StateFlow<Int> = hiddenNotes.map { it.size }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
+    fun hideFromMargin(noteId: String) = hiddenNotes.update { it + noteId }
+    fun showHiddenMarginNotes() { hiddenNotes.value = emptySet() }
+
+    fun deleteNote(noteId: String) { viewModelScope.launch { users.deleteNote(noteId) } }
+
+    /** For the wiki links and references inside margin notes. */
+    val referenceParser: StateFlow<ReferenceParser?> = flow { emit(bible.referenceParser()) }
+        .stateIn(viewModelScope, SharingStarted.Lazily, null)
+
+    /**
+     * Where every margin card goes, for the loaded chapters. Cards are placed per reader item, so an edit to one
+     * note only changes the cards of one paragraph and the rest of the list does not recompose.
+     */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val margin: StateFlow<MarginLayout> = marginEnabled
+        .flatMapLatest { on ->
+            if (!on) flowOf(MarginLayout.EMPTY)
+            else combine(
+                users.observeNotes().map { notes -> notes.mapNotNull(::marginNote) },
+                hiddenNotes,
+                _state.map { it.items }.distinctUntilChanged(),
+                _state.map { it.books }.distinctUntilChanged(),
+            ) { notes, hidden, items, books ->
+                val names = books.associate { it.id to it.name }
+                MarginPlacement.place(items, notes.filter { it.id !in hidden }) { names[it] ?: "?" }
+            }
+        }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MarginLayout.EMPTY)
+
+    private fun marginNote(note: Note): MarginNote? {
+        val start = note.anchorStart ?: return null
+        if (note.kind.isDated || note.isBlank) return null
+        return MarginNote(
+            id = note.id, title = note.title, body = note.body, chapterNote = note.kind == NoteKind.CHAPTER,
+            start = start, end = note.anchorEnd ?: start,
+        )
+    }
 
     private val _events = Channel<ReaderEvent>(Channel.BUFFERED)
     val events = _events.receiveAsFlow()

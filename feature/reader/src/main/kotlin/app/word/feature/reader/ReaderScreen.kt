@@ -108,6 +108,9 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.ViewSidebar
+import androidx.compose.material.icons.outlined.Visibility
+import app.word.core.model.Labs
 import app.word.core.media.VerseLoopState
 import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
@@ -166,6 +169,7 @@ fun ReaderScreen(
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val follow by viewModel.followVerse.collectAsStateWithLifecycle()
     val loop by viewModel.loop.collectAsStateWithLifecycle()
+    val hiddenMarginNotes by viewModel.hiddenNoteCount.collectAsStateWithLifecycle()
     val followScroll = remember { FollowScroll() }
     val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
@@ -299,6 +303,21 @@ fun ReaderScreen(
                                         onClick = { showMenu = false; viewModel.openChapterNotes() },
                                     )
                                 }
+                                if (Labs.enabled) {
+                                    DropdownMenuItem(
+                                        text = { Text("Margin notes") },
+                                        leadingIcon = { Icon(Icons.Outlined.ViewSidebar, contentDescription = null) },
+                                        trailingIcon = { if (settings.marginNotes) Icon(Icons.Outlined.Check, contentDescription = "On") },
+                                        onClick = { showMenu = false; viewModel.setMarginNotes(!settings.marginNotes) },
+                                    )
+                                    if (hiddenMarginNotes > 0) {
+                                        DropdownMenuItem(
+                                            text = { Text("Show hidden margin notes ($hiddenMarginNotes)") },
+                                            leadingIcon = { Icon(Icons.Outlined.Visibility, contentDescription = null) },
+                                            onClick = { showMenu = false; viewModel.showHiddenMarginNotes() },
+                                        )
+                                    }
+                                }
                                 LibraryChapterMenuItem {
                                     showMenu = false
                                     librarySheet = LibrarySheet.Commentary(VerseId.of(state.currentBook, state.currentChapter, 1), wholeChapter = true)
@@ -340,6 +359,7 @@ fun ReaderScreen(
                 Box(Modifier.fillMaxSize().glassSource(pageGlass)) {
                 ReaderList(
                     state, settings, viewModel, listState, onFootnote = { m, t -> footnote = m to t }, lexiconViewModel,
+                    onOpenNote = onOpenNote,
                     follow = follow,
                     autoScroll = settings.followAlong && follow != null && follow!!.book == state.currentBook &&
                         kotlin.math.abs(follow!!.chapter - state.currentChapter) <= 1,
@@ -488,6 +508,7 @@ private fun ReaderList(
     listState: androidx.compose.foundation.lazy.LazyListState,
     onFootnote: (String, String) -> Unit,
     lexicon: LexiconViewModel,
+    onOpenNote: (noteId: String) -> Unit,
     follow: VerseId?,
     autoScroll: Boolean,
     followScroll: FollowScroll,
@@ -505,6 +526,23 @@ private fun ReaderList(
             onVerseNumber = viewModel::seekToVerse,
         )
     }
+
+    // Labs margin notes: cards are placed per item by the view model and drawn inside that item's own list slot.
+    val marginOn by viewModel.marginEnabled.collectAsStateWithLifecycle()
+    val margin by viewModel.margin.collectAsStateWithLifecycle()
+    val parser by viewModel.referenceParser.collectAsStateWithLifecycle()
+    val wide = isWideMargin()
+    val marginActions = remember(viewModel, onOpenNote, parser) {
+        MarginActions(
+            onOpen = onOpenNote,
+            onDelete = viewModel::deleteNote,
+            onHide = viewModel::hideFromMargin,
+            onRef = { ref -> viewModel.jumpTo(ref.book, ref.chapter, ref.verseStart) },
+            parser = parser,
+        )
+    }
+    val addNote = remember(viewModel) { viewModel::noteFromSelection }
+    val selectionStart = remember(state.selection) { state.selection.minByOrNull { it.value } }
 
     // Follow-along: auto-scroll to keep the spoken verse in a comfortable band of the viewport.
     var followPos by remember { mutableStateOf<FollowPos?>(null) }
@@ -541,30 +579,46 @@ private fun ReaderList(
     ) {
         items(state.items, key = { it.key }, contentType = { it::class }) { item ->
             when (item) {
-                is ReaderItem.ChapterHeader -> ChapterHeaderRow(
-                    item,
-                    noteCount = state.annotations.chapterNoteCount(item.book, item.chapter),
-                    onNotes = { viewModel.openChapterNotes(item.book, item.chapter) },
-                )
-                is ReaderItem.HeadingItem -> if (settings.showHeadings) HeadingRow(item, settings)
-                is ReaderItem.Paragraph -> ParagraphText(
-                    item = item,
-                    settings = settings,
-                    textStyle = textStyle,
-                    selection = state.selection,
-                    flash = state.flashVerse,
-                    actions = actions,
-                    annotations = state.annotations,
-                    following = follow,
-                    onFollowPosition = onFollowPosition,
-                    modifier = Modifier.fillMaxWidth().padding(
-                        top = when {
-                            item.blankBefore -> 20.dp
-                            else -> 8.dp
-                        },
-                        bottom = 4.dp,
-                    ),
-                )
+                is ReaderItem.ChapterHeader -> {
+                    val header = @Composable {
+                        ChapterHeaderRow(
+                            item,
+                            noteCount = state.annotations.chapterNoteCount(item.book, item.chapter),
+                            onNotes = { viewModel.openChapterNotes(item.book, item.chapter) },
+                        )
+                    }
+                    if (marginOn) MarginRow(wide, margin.cardsFor(item.key), marginActions, content = header) else header()
+                }
+                is ReaderItem.HeadingItem -> if (settings.showHeadings) {
+                    if (marginOn) MarginRow(wide, emptyList(), marginActions) { HeadingRow(item, settings) } else HeadingRow(item, settings)
+                }
+                is ReaderItem.Paragraph -> {
+                    val top = if (item.blankBefore) 20.dp else 8.dp
+                    val paragraph = @Composable {
+                        ParagraphText(
+                            item = item,
+                            settings = settings,
+                            textStyle = textStyle,
+                            selection = state.selection,
+                            flash = state.flashVerse,
+                            actions = actions,
+                            annotations = state.annotations,
+                            following = follow,
+                            onFollowPosition = onFollowPosition,
+                            modifier = Modifier.fillMaxWidth().padding(top = top, bottom = 4.dp),
+                        )
+                    }
+                    if (marginOn) {
+                        MarginRow(
+                            wide, margin.cardsFor(item.key), marginActions,
+                            marginTop = top,
+                            addNote = addNote.takeIf { selectionStart != null && selectionStart in item.verses },
+                            content = paragraph,
+                        )
+                    } else {
+                        paragraph()
+                    }
+                }
             }
         }
         item(key = "end") { Box(Modifier.height(120.dp)) }

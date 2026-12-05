@@ -128,6 +128,7 @@ class SettingsViewModel @Inject constructor(
     fun setShowHeadings(v: Boolean) = viewModelScope.launch { repo.setShowHeadings(v) }
     fun setStrongsTap(v: Boolean) = viewModelScope.launch { repo.setStrongsTap(v) }
     fun setFollowAlong(v: Boolean) = viewModelScope.launch { repo.setFollowAlong(v) }
+    fun setMarginNotes(v: Boolean) = viewModelScope.launch { repo.setMarginNotes(v) }
     fun reset() = viewModelScope.launch { repo.reset() }
 
     // ----- habits ---------------------------------------------------------------------------------------------
