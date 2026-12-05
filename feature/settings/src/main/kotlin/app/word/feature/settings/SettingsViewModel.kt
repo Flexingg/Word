@@ -75,6 +75,12 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun setVaultEnabled(on: Boolean) = viewModelScope.launch { vaultRepo.setEnabled(on) }
+
+    /** Labs: also read edits made in the folder back into the app. Turning it on checks the folder soon. */
+    fun setVaultTwoWay(on: Boolean) = viewModelScope.launch {
+        vaultRepo.setTwoWay(on)
+        if (on) scheduler.requestSync(delaySeconds = 1)
+    }
     fun syncNow() { scheduler.syncNow(); _messages.trySend("Sync started") }
     fun forgetVault() = viewModelScope.launch { vaultRepo.setTree(null) }
 

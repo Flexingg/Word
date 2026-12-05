@@ -33,6 +33,41 @@ Memory-friendly settings live in `gradle.properties`.
 
 Notes understand Obsidian-style wiki syntax: `[[Note]]`, `[[Note|alias]]`, `[[Note#heading]]` and inline `#tags` (`#theme/grace`). A `[[...]]` that parses as a Bible reference (`[[John 3:16]]`, `[[John 11#35]]`) is a verse link and opens the reader; any other target links to the note with that title (case-insensitive), or is a **topic** until a note with that title exists. Typing `[[` or `#` in the editor suggests titles, topics, references and tags; inline tags are added to the note's tags when you leave it. Linked and unlinked mentions appear under a note, renaming a note offers to update links to it, and **Notes > Wiki** opens topics, tags, recent notes and the graph view (a note's ⋮ menu opens its local graph). Everything is computed in memory from note bodies; no database schema is involved.
 
+## Markdown vault
+
+Settings > Notes & export > *Sync notes to a folder* keeps a folder of Markdown files (a Syncthing, Nextcloud, Git or Obsidian / Logseq vault works well) next to the app's notes. Everything lives under a `Word/` folder inside the one you choose. The *Play* build and the foss build with Labs off export one way only: Word writes, edits in the folder are not read back. In the foss build, **Two-way sync (Labs)** (on by default once a folder is chosen) also reads the folder back into the app.
+
+**Files.** `Word/Notes/{yyyy}/{title-slug}--{shortid}.md` per note; `Word/Highlights/{NN Book}.md`, `Word/Bookmarks.md` and `Word/README.md` are export only (marked `generator: Word`, never read back).
+
+**Front matter** (YAML, written by Word, all optional when you write a file yourself):
+
+| key | meaning |
+|---|---|
+| `id` | the note's identity; written into any new file Word adopts. Do not duplicate it |
+| `kind` | `verse`, `chapter`, `free`, `day` or `plan` (kept from the app for existing notes; new files become `free`) |
+| `title` | note title; else the first `# heading`, else the file name |
+| `created`, `updated` | ISO-8601 UTC (`2026-10-12T10:00:00Z`; plain dates also read) |
+| `date`, `plan`, `plan_day` | daily and plan-day notes |
+| `tags` | a block list, `[a, b]` or `a, b`; `#` is optional. Inline `#tags` in the body count too |
+| `refs` | the passage label of an anchored note (informational) |
+
+Obsidian's `aliases` and any other keys are tolerated and ignored (Word rewrites a file from its own keys only when the note changes in the app). A BOM, Windows line endings and files without any front matter are fine.
+
+**What round-trips.** Title, body and tags. The body is exactly the note text: Word writes `# Title` and, for a passage note, a `> [[John 3:16]]` quote block above it, and strips both again on import, so a body that itself starts with `#` or `>`, code blocks, `[[wiki links]]`, unicode and blank lines come back unchanged (outer blank lines and `\r\n` are normalised). The passage a note is attached to, its kind and its dates are kept by the app and are not read from the file for existing notes.
+
+**Who wins.** Each note is compared with what both sides last agreed on:
+
+- only the file changed: the edit is imported (through the normal note save, so cloud sync sees it);
+- only the app changed: the file is rewritten;
+- both changed: the app's version stays in the file and yours is saved next to it as `{name} (conflict YYYY-MM-DD HHmm).md` (not imported; merge it by hand and delete it). Nothing is lost, and the settings screen counts conflicts;
+- a new `.md` file without an `id` under `Word/Notes/` becomes a free note and Word writes the `id` into it. It keeps its name and folder;
+- a file moved or renamed (same `id`) is followed, not re-created, and stays where you put it;
+- a deleted file soft-deletes the note unless the note also changed (then the file comes back); a note deleted in the app deletes its file unless you edited it since (then the note comes back). If many files vanish at once (an unmounted or half-synced folder) nothing is deleted.
+
+**Ignored.** `.obsidian/`, `.git/`, `.stfolder/`, `.trash/` and every other dot folder or file; temp and partial files (`name~`, `.tmp`, `.swp`, `.syncthing.*.tmp`, `~$*`); Syncthing `.sync-conflict-` files; non-`.md` files; files over 1 MB; and Word's conflict copies.
+
+**When it runs.** On app start and resume, 10 s after any change in the app, daily, and on *Sync now*. Only files whose size or modification time changed since the last scan are read. Per-file bookkeeping (`export_path` / `export_hash` on the note row plus `files/vault-sync-state.json`) never touches the database schema.
+
 ## Prayer
 
 The **Prayer** tab keeps a prayer list: requests for the people in your life, for whole groups, and for your own prayer life.
