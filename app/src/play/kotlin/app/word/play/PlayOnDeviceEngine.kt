@@ -8,6 +8,7 @@ import com.cor925.donkey.core.OnDeviceEngine
 import com.cor925.donkey.core.OnDeviceModelInfo
 import com.cor925.donkey.core.OnDeviceResult
 import com.cor925.donkey.core.OnDeviceStatus
+import com.google.mediapipe.tasks.genai.llminference.LlmInference
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -17,6 +18,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.HttpURLConnection
@@ -25,21 +28,29 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Google Play on-device AI engine:
- * 1. Primary: Android AICore / Gemini Nano (zero-download, system-managed on supported devices).
- * 2. Fallback: MediaPipe LLM Inference (`com.google.mediapipe.tasks.genai.llminference.LlmInference`)
- *    running a downloaded or imported Gemma `.task` bundle.
+ * Google Play on-device AI engine backed directly by MediaPipe LLM Inference (`com.google.mediapipe:tasks-genai`).
+ *
+ * Downloads an ungated LiteRT/MediaPipe `.task` bundle (or imports any user-supplied Gemma `.task` bundle),
+ * caches the initialized [LlmInference] handle for fast follow-up turns, and automatically falls back to CPU
+ * if the device's GPU delegate fails to initialize.
  */
 @Singleton
 class PlayOnDeviceEngine @Inject constructor(
     @ApplicationContext private val context: Context,
 ) : OnDeviceEngine {
 
-    override val engineName: String = "AICore / MediaPipe"
+    override val engineName: String = "MediaPipe"
+
+    /** Keep prompt + local RAG context comfortably inside 1024-token KV cache bundles (e.g. ekv1280). */
+    override val maxContextChars: Int = 2_400
 
     private val modelDir: File get() = File(context.filesDir, "donkey/mediapipe").apply { mkdirs() }
     private val _status = MutableStateFlow(computeStatus())
     override val status: Flow<OnDeviceStatus> = _status.asStateFlow()
+
+    private val inferenceMutex = Mutex()
+    private var loadedLlm: LlmInference? = null
+    private var loadedPath: String? = null
 
     @Volatile
     private var downloadJob: Job? = null
@@ -50,45 +61,83 @@ class PlayOnDeviceEngine @Inject constructor(
         context: DonkeyContextPacket,
         history: List<ChatHistoryTurn>,
     ): OnDeviceResult = withContext(Dispatchers.Default) {
+        val taskFile = installedTaskFile()
+            ?: return@withContext OnDeviceResult.Escalate(
+                "No on-device MediaPipe model installed yet. Download one in Settings → Balaam's Donkey.",
+            )
+
         val fullPrompt = buildString {
-            append(systemPrompt)
+            append(systemPrompt.take(700))
             if (!context.isEmpty) {
                 append("\n\nLocal context:\n")
-                append(context.formattedContext())
+                append(context.formattedContext().take(1_400))
             }
             if (history.isNotEmpty()) {
-                append("\n\nRecent conversation:\n")
-                history.takeLast(4).forEach { turn ->
+                append("\n\nRecent:\n")
+                history.takeLast(2).forEach { turn ->
                     append(if (turn.fromUser) "User: " else "Assistant: ")
-                    append(turn.text.take(300))
+                    append(turn.text.take(200))
                     append('\n')
                 }
             }
             append("\nQuestion: ")
             append(userPrompt)
+            append("\nAnswer concisely:")
         }
 
-        // 1. Try MediaPipe LlmInference if a Gemma .task model is installed
-        val taskFile = installedTaskFile()
-        if (taskFile != null) {
-            val mpReply = runCatching { invokeMediaPipeIfPresent(taskFile, fullPrompt) }.getOrNull()
-            if (!mpReply.isNullOrBlank()) {
-                return@withContext OnDeviceResult.Answered(mpReply, "MediaPipe · Gemma")
+        inferenceMutex.withLock {
+            runCatching {
+                val llm = ensureLoadedLocked(taskFile)
+                val reply = llm.generateResponse(fullPrompt)?.trim().orEmpty()
+                if (reply.isEmpty()) {
+                    OnDeviceResult.Escalate("MediaPipe returned an empty response.")
+                } else {
+                    OnDeviceResult.Answered(reply, "MediaPipe · On-device")
+                }
+            }.getOrElse { err ->
+                closeLoadedLocked()
+                OnDeviceResult.Escalate("MediaPipe error: ${err.message ?: err::class.simpleName}")
             }
         }
+    }
 
-        // 2. Otherwise escalate cleanly (AICore / MediaPipe model not ready)
-        val reason = if (taskFile == null) {
-            "No on-device MediaPipe Gemma bundle installed yet (and AICore is unavailable on this device)."
-        } else {
-            "MediaPipe runtime could not generate a response for this query."
+    private fun ensureLoadedLocked(taskFile: File): LlmInference {
+        val current = loadedLlm
+        if (current != null && loadedPath == taskFile.absolutePath) return current
+        closeLoadedLocked()
+
+        // Try DEFAULT backend first; if GPU delegate fails on this device/model, fall back cleanly to CPU.
+        val llm = runCatching {
+            val opts = LlmInference.LlmInferenceOptions.builder()
+                .setModelPath(taskFile.absolutePath)
+                .setMaxTokens(1024)
+                .setPreferredBackend(LlmInference.Backend.DEFAULT)
+                .build()
+            LlmInference.createFromOptions(context, opts)
+        }.getOrElse {
+            val cpuOpts = LlmInference.LlmInferenceOptions.builder()
+                .setModelPath(taskFile.absolutePath)
+                .setMaxTokens(1024)
+                .setPreferredBackend(LlmInference.Backend.CPU)
+                .build()
+            LlmInference.createFromOptions(context, cpuOpts)
         }
-        OnDeviceResult.Escalate(reason)
+
+        loadedLlm = llm
+        loadedPath = taskFile.absolutePath
+        return llm
+    }
+
+    private fun closeLoadedLocked() {
+        loadedLlm?.let { runCatching { it.close() } }
+        loadedLlm = null
+        loadedPath = null
     }
 
     override suspend fun downloadModel(model: OnDeviceModelInfo): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             _status.value = OnDeviceStatus.Downloading("MediaPipe", model.displayName, 0f, 0L, model.sizeBytes)
+            inferenceMutex.withLock { closeLoadedLocked() }
             val dest = File(modelDir, model.fileName)
             val tmp = File(modelDir, "${model.fileName}.part")
             val conn = openFollowingRedirects(model.downloadUrl)
@@ -158,6 +207,7 @@ class PlayOnDeviceEngine @Inject constructor(
 
     override suspend fun importModelFromUri(uriString: String, displayName: String): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
+            inferenceMutex.withLock { closeLoadedLocked() }
             val safeName = displayName.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "gemma.task" }
             val dest = File(modelDir, safeName)
             val uri = Uri.parse(uriString)
@@ -170,6 +220,7 @@ class PlayOnDeviceEngine @Inject constructor(
 
     override suspend fun deleteModel(): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
+            inferenceMutex.withLock { closeLoadedLocked() }
             modelDir.listFiles()?.forEach { it.delete() }
             _status.value = computeStatus()
         }
@@ -197,21 +248,6 @@ class PlayOnDeviceEngine @Inject constructor(
             recommendedModel = RECOMMENDED_MEDIAPIPE_MODEL,
             detail = "Uses MediaPipe LLM Inference offline. You can also import any Gemma .task bundle via Import file.",
         )
-    }
-
-    private fun invokeMediaPipeIfPresent(taskFile: File, prompt: String): String? {
-        val optionsClass = Class.forName("com.google.mediapipe.tasks.genai.llminference.LlmInference\$LlmInferenceOptions")
-        val builder = optionsClass.getMethod("builder").invoke(null)
-        builder.javaClass.getMethod("setModelPath", String::class.java).invoke(builder, taskFile.absolutePath)
-        val options = builder.javaClass.getMethod("build").invoke(builder)
-
-        val llmClass = Class.forName("com.google.mediapipe.tasks.genai.llminference.LlmInference")
-        val llm = llmClass.getMethod("createFromOptions", Context::class.java, optionsClass).invoke(null, context, options)
-        return try {
-            llmClass.getMethod("generateResponse", String::class.java).invoke(llm, prompt) as? String
-        } finally {
-            runCatching { llmClass.getMethod("close").invoke(llm) }
-        }
     }
 
     companion object {

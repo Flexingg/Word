@@ -197,6 +197,25 @@ fun DonkeyBottomSheet(
                 }
 
                 state.needsCloudSetup?.let { setup ->
+                    if (setup.localCards.isNotEmpty()) {
+                        items(setup.localCards, key = { "setup_card_${it.title}_${it.deepLink}" }) { card ->
+                            val deepLink = card.deepLink
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .let { m -> if (deepLink != null) m.clickable { onOpenDeepLink(deepLink) } else m },
+                            ) {
+                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(card.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                    if (card.body.isNotBlank()) {
+                                        Text(card.body, style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                            }
+                        }
+                    }
                     item(key = "needs_setup") {
                         Surface(
                             shape = RoundedCornerShape(16.dp),
