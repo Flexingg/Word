@@ -130,6 +130,10 @@ import androidx.navigation.toRoute
 import app.word.feature.reader.LexiconScreen
 import app.word.feature.reader.ReaderScreen
 import app.word.feature.search.SearchScreen
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.word.feature.donkey.WordDonkeySettingsRoute
+import app.word.feature.donkey.WordDonkeySheetHost
+import app.word.feature.donkey.WordDonkeyViewModel
 import app.word.feature.library.LibraryScreen
 import app.word.feature.library.ModuleBookScreen
 import app.word.feature.settings.SettingsScreen
@@ -137,10 +141,25 @@ import app.word.feature.today.TodayScreen
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalSharedTransitionApi::class)
 @Composable
-fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: UserEventsViewModel = hiltViewModel()) {
+fun WordApp(
+    playerViewModel: PlayerViewModel = hiltViewModel(),
+    userEvents: UserEventsViewModel = hiltViewModel(),
+    donkeyViewModel: WordDonkeyViewModel = hiltViewModel(),
+) {
     val navController = rememberNavController()
     var playerExpanded by rememberSaveable { mutableStateOf(false) }
     var carMode by rememberSaveable { mutableStateOf(false) }
+    val donkeySettings by donkeyViewModel.settings.collectAsStateWithLifecycle()
+    var donkeySheetOpen by remember { mutableStateOf(false) }
+    var donkeyInitialQuery by remember { mutableStateOf("") }
+    var donkeyContextHint by remember { mutableStateOf<String?>(null) }
+    var donkeyAutoSubmit by remember { mutableStateOf(false) }
+    fun openDonkey(query: String = "", contextHint: String? = null, autoSubmit: Boolean = false) {
+        donkeyInitialQuery = query
+        donkeyContextHint = contextHint
+        donkeyAutoSubmit = autoSubmit
+        donkeySheetOpen = true
+    }
     val snackbarHost = remember { SnackbarHostState() }
     LaunchedEffect(playerViewModel) {
         playerViewModel.events.collect { e ->
@@ -174,7 +193,7 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: User
         isRouteOf(NoteEditor::class) || isRoute(Progress) || isRoute(YearInReview) || isRouteOf(PlanDetail::class) || isRoute(PlanBuilder) ||
         isRoute(FlagQueue) || isRouteOf(ShareImport::class) || isRoute(MemoryReview) || isRoute(MemoryDeck) ||
         isRouteOf(PrayerEditor::class) || isRouteOf(PrayerLink::class) || isRouteOf(PrayerPerson::class) || isRouteOf(Wiki::class) ||
-        isRoute(Library) || isRouteOf(ModuleBook::class)
+        isRoute(Library) || isRouteOf(ModuleBook::class) || isRoute(DonkeySettings)
     val showBottomBar = topLevel != null
     val reduceMotion = WordTheme.fluid.reduceMotion
     val density = LocalDensity.current
@@ -320,6 +339,7 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: User
                     onNewNote = { kind, start, end ->
                         navController.navigate(NoteEditor(kind = kind.id, anchorStart = start, anchorEnd = end))
                     },
+                    onAskDonkey = if (donkeySettings.enabled) { ctx -> openDonkey(contextHint = ctx) } else null,
                 )
             }
             fluidComposable<Reader>(
@@ -332,6 +352,7 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: User
                     onNewNote = { kind, start, end ->
                         navController.navigate(NoteEditor(kind = kind.id, anchorStart = start, anchorEnd = end))
                     },
+                    onAskDonkey = if (donkeySettings.enabled) { ctx -> openDonkey(contextHint = ctx) } else null,
                 )
             }
             fluidComposable<Lexicon>(
@@ -350,6 +371,7 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: User
                     onGoToPassage = { book, chapter, verse -> navController.navigate(Reader(book, chapter, verse)) },
                     onOpenLexicon = { navController.navigate(Lexicon(it)) },
                     onOpenNote = { id -> navController.navigate(NoteEditor(noteId = id)) },
+                    onAskDonkey = if (donkeySettings.enabled) { q -> openDonkey(query = q, autoSubmit = q.isNotBlank()) } else null,
                 )
             }
             fluidComposable<Listen> { AudioScreen(onOpenQueue = { navController.navigate(FlagQueue) }) }
@@ -466,7 +488,25 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: User
             ) { SettingsScreen(
                 onOpenMemory = { navController.navigate(MemoryDeck) },
                 onOpenLibrary = { navController.navigate(Library) },
+                onOpenDonkey = { navController.navigate(DonkeySettings) },
             ) }
+            fluidComposable<DonkeySettings>(
+                deepLinks = listOf(navDeepLink<DonkeySettings>(basePath = "${DEEP_LINK_BASE}donkey/settings")),
+            ) {
+                WordDonkeySettingsRoute(
+                    onBack = { navController.popBackStack() },
+                    viewModel = donkeyViewModel,
+                )
+            }
+            fluidComposable<DonkeyAsk>(
+                deepLinks = listOf(navDeepLink<DonkeyAsk>(basePath = "${DEEP_LINK_BASE}ask")),
+            ) { entry ->
+                val q = entry.toRoute<DonkeyAsk>().q.orEmpty()
+                LaunchedEffect(q) {
+                    openDonkey(query = q, autoSubmit = q.isNotBlank())
+                    navController.popBackStack()
+                }
+            }
             fluidComposable<MemoryReview>(
                 deepLinks = listOf(navDeepLink<MemoryReview>(basePath = "${DEEP_LINK_BASE}memory")),
             ) {
@@ -561,6 +601,37 @@ fun WordApp(playerViewModel: PlayerViewModel = hiltViewModel(), userEvents: User
         )
     }
     if (carMode) CarModeScreen(onExit = { carMode = false })
+    if (donkeySheetOpen) {
+        WordDonkeySheetHost(
+            initialQuery = donkeyInitialQuery,
+            contextHint = donkeyContextHint,
+            autoSubmit = donkeyAutoSubmit,
+            onOpenDeepLink = { link ->
+                donkeySheetOpen = false
+                val uri = runCatching { android.net.Uri.parse(link) }.getOrNull()
+                when (uri?.host) {
+                    "reader" -> {
+                        val segs = uri.pathSegments
+                        val b = segs.getOrNull(0)?.toIntOrNull()
+                        val c = segs.getOrNull(1)?.toIntOrNull()
+                        val v = uri.getQueryParameter("verse")?.toIntOrNull()
+                        if (b != null && c != null) navController.navigate(Reader(b, c, v))
+                    }
+                    "lexicon" -> {
+                        val code = uri.pathSegments.firstOrNull()
+                        if (!code.isNullOrBlank()) navController.navigate(Lexicon(code))
+                    }
+                    "note" -> {
+                        val id = uri.pathSegments.firstOrNull()
+                        if (!id.isNullOrBlank()) navController.navigate(NoteEditor(noteId = id))
+                    }
+                }
+            },
+            onOpenSettings = { navController.navigate(DonkeySettings) },
+            onDismiss = { donkeySheetOpen = false },
+            viewModel = donkeyViewModel,
+        )
+    }
     }
     }
 }

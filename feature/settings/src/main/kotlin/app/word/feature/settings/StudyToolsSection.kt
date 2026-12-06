@@ -20,20 +20,31 @@ import app.word.core.designsystem.FluidGroupDivider
 import app.word.core.designsystem.FluidSectionHeader
 
 /**
- * Study tools: [onOpenMemory] opens the memory verses deck, [onOpenLibrary] the module library. A null callback
- * leaves its entry out; with both null the section is not shown.
+ * Study tools: [onOpenMemory] opens the memory verses deck, [onOpenLibrary] the module library, and
+ * [onOpenDonkey] Balaam's Donkey assistant settings. A null callback leaves its entry out.
  */
 @Composable
-internal fun StudyToolsSection(onOpenMemory: (() -> Unit)?, onOpenLibrary: (() -> Unit)?) {
-    if (onOpenMemory == null && onOpenLibrary == null) return
+internal fun StudyToolsSection(
+    onOpenMemory: (() -> Unit)?,
+    onOpenLibrary: (() -> Unit)?,
+    onOpenDonkey: (() -> Unit)? = null,
+) {
+    if (onOpenMemory == null && onOpenLibrary == null && onOpenDonkey == null) return
     FluidSectionHeader("Study tools")
     FluidGroup {
+        var shown = false
         if (onOpenMemory != null) {
             StudyToolRow("Memory verses", "Learn verses by heart with spaced repetition", onOpenMemory)
+            shown = true
         }
-        if (onOpenMemory != null && onOpenLibrary != null) FluidGroupDivider()
         if (onOpenLibrary != null) {
+            if (shown) FluidGroupDivider()
             StudyToolRow("Library", "Import commentaries, translations and books from files and read them next to the BSB", onOpenLibrary)
+            shown = true
+        }
+        if (onOpenDonkey != null) {
+            if (shown) FluidGroupDivider()
+            StudyToolRow("Balaam's Donkey", "Offline search, on-device AI, and optional cloud study assistant", onOpenDonkey)
         }
     }
 }

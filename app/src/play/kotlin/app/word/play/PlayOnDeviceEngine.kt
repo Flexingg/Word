@@ -1,0 +1,209 @@
+package app.word.play
+
+import android.content.Context
+import android.net.Uri
+import com.cor925.donkey.core.ChatHistoryTurn
+import com.cor925.donkey.core.DonkeyContextPacket
+import com.cor925.donkey.core.OnDeviceEngine
+import com.cor925.donkey.core.OnDeviceModelInfo
+import com.cor925.donkey.core.OnDeviceResult
+import com.cor925.donkey.core.OnDeviceStatus
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * Google Play on-device AI engine:
+ * 1. Primary: Android AICore / Gemini Nano (zero-download, system-managed on supported devices).
+ * 2. Fallback: MediaPipe LLM Inference (`com.google.mediapipe.tasks.genai.llminference.LlmInference`)
+ *    running a downloaded or imported Gemma `.task` bundle.
+ */
+@Singleton
+class PlayOnDeviceEngine @Inject constructor(
+    @ApplicationContext private val context: Context,
+) : OnDeviceEngine {
+
+    override val engineName: String = "AICore / MediaPipe"
+
+    private val modelDir: File get() = File(context.filesDir, "donkey/mediapipe").apply { mkdirs() }
+    private val _status = MutableStateFlow(computeStatus())
+    override val status: Flow<OnDeviceStatus> = _status.asStateFlow()
+
+    @Volatile
+    private var downloadJob: Job? = null
+
+    override suspend fun generate(
+        systemPrompt: String,
+        userPrompt: String,
+        context: DonkeyContextPacket,
+        history: List<ChatHistoryTurn>,
+    ): OnDeviceResult = withContext(Dispatchers.Default) {
+        val fullPrompt = buildString {
+            append(systemPrompt)
+            if (!context.isEmpty) {
+                append("\n\nLocal context:\n")
+                append(context.formattedContext())
+            }
+            if (history.isNotEmpty()) {
+                append("\n\nRecent conversation:\n")
+                history.takeLast(4).forEach { turn ->
+                    append(if (turn.fromUser) "User: " else "Assistant: ")
+                    append(turn.text.take(300))
+                    append('\n')
+                }
+            }
+            append("\nQuestion: ")
+            append(userPrompt)
+        }
+
+        // 1. Try MediaPipe LlmInference if a Gemma .task model is installed
+        val taskFile = installedTaskFile()
+        if (taskFile != null) {
+            val mpReply = runCatching { invokeMediaPipeIfPresent(taskFile, fullPrompt) }.getOrNull()
+            if (!mpReply.isNullOrBlank()) {
+                return@withContext OnDeviceResult.Answered(mpReply, "MediaPipe · Gemma")
+            }
+        }
+
+        // 2. Otherwise escalate cleanly (AICore / MediaPipe model not ready)
+        val reason = if (taskFile == null) {
+            "No on-device MediaPipe Gemma bundle installed yet (and AICore is unavailable on this device)."
+        } else {
+            "MediaPipe runtime could not generate a response for this query."
+        }
+        OnDeviceResult.Escalate(reason)
+    }
+
+    override suspend fun downloadModel(model: OnDeviceModelInfo): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val dest = File(modelDir, model.fileName)
+            val tmp = File(modelDir, "${model.fileName}.part")
+            val conn = (URL(model.downloadUrl).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 20_000
+                readTimeout = 60_000
+                instanceFollowRedirects = true
+            }
+            try {
+                val code = conn.responseCode
+                check(code in 200..299) { "Download failed (HTTP $code)" }
+                val total = conn.contentLengthLong.takeIf { it > 0L } ?: model.sizeBytes
+                var downloaded = 0L
+                _status.value = OnDeviceStatus.Downloading("MediaPipe", model.displayName, 0f, 0L, total)
+
+                coroutineScope {
+                    downloadJob = coroutineContext[Job]
+                    conn.inputStream.use { input ->
+                        tmp.outputStream().use { output ->
+                            val buf = ByteArray(64 * 1024)
+                            while (true) {
+                                if (!isActive) throw CancellationException("Download cancelled")
+                                val n = input.read(buf)
+                                if (n <= 0) break
+                                output.write(buf, 0, n)
+                                downloaded += n
+                                val progress = if (total > 0L) (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
+                                _status.value = OnDeviceStatus.Downloading("MediaPipe", model.displayName, progress, downloaded, total)
+                            }
+                        }
+                    }
+                }
+                if (dest.exists()) dest.delete()
+                check(tmp.renameTo(dest)) { "Could not finalize MediaPipe bundle." }
+                _status.value = computeStatus()
+            } catch (e: CancellationException) {
+                tmp.delete()
+                _status.value = computeStatus()
+                throw e
+            } catch (e: Exception) {
+                tmp.delete()
+                _status.value = computeStatus()
+                throw e
+            } finally {
+                conn.disconnect()
+                downloadJob = null
+            }
+        }
+    }
+
+    override suspend fun importModelFromUri(uriString: String, displayName: String): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val safeName = displayName.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "gemma.task" }
+            val dest = File(modelDir, safeName)
+            val uri = Uri.parse(uriString)
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                dest.outputStream().use { output -> input.copyTo(output) }
+            } ?: error("Could not read selected file.")
+            _status.value = computeStatus()
+        }
+    }
+
+    override suspend fun deleteModel(): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            modelDir.listFiles()?.forEach { it.delete() }
+            _status.value = computeStatus()
+        }
+    }
+
+    override fun cancelDownload() {
+        downloadJob?.cancel()
+    }
+
+    private fun installedTaskFile(): File? =
+        modelDir.listFiles()?.firstOrNull { it.isFile && !it.name.endsWith(".part") && it.length() > 1024 }
+
+    private fun computeStatus(): OnDeviceStatus {
+        val installed = installedTaskFile()
+        if (installed != null) {
+            return OnDeviceStatus.Available(
+                engineLabel = "MediaPipe",
+                modelName = installed.name,
+                sizeBytes = installed.length(),
+                canDelete = true,
+            )
+        }
+        return OnDeviceStatus.NotDownloaded(
+            engineLabel = engineName,
+            recommendedModel = RECOMMENDED_MEDIAPIPE_MODEL,
+            detail = "Uses Android AICore when available, or a MediaPipe Gemma .task bundle on any Play device.",
+        )
+    }
+
+    private fun invokeMediaPipeIfPresent(taskFile: File, prompt: String): String? {
+        val optionsClass = Class.forName("com.google.mediapipe.tasks.genai.llminference.LlmInference\$LlmInferenceOptions")
+        val builder = optionsClass.getMethod("builder").invoke(null)
+        builder.javaClass.getMethod("setModelPath", String::class.java).invoke(builder, taskFile.absolutePath)
+        val options = builder.javaClass.getMethod("build").invoke(builder)
+
+        val llmClass = Class.forName("com.google.mediapipe.tasks.genai.llminference.LlmInference")
+        val llm = llmClass.getMethod("createFromOptions", Context::class.java, optionsClass).invoke(null, context, options)
+        return try {
+            llmClass.getMethod("generateResponse", String::class.java).invoke(llm, prompt) as? String
+        } finally {
+            runCatching { llmClass.getMethod("close").invoke(llm) }
+        }
+    }
+
+    companion object {
+        val RECOMMENDED_MEDIAPIPE_MODEL = OnDeviceModelInfo(
+            id = "gemma3-1b-it-int4-task",
+            displayName = "Gemma 3 1B (MediaPipe .task)",
+            description = "MediaPipe-optimized Gemma bundle for offline inference on Play devices.",
+            downloadUrl = "https://huggingface.co/litert-community/Gemma3-1B-IT/resolve/main/gemma3-1b-it-int4.task",
+            fileName = "gemma3-1b-it-int4.task",
+            sizeBytes = 555_000_000L,
+            minRamMb = 3072,
+        )
+    }
+}

@@ -160,6 +160,7 @@ fun ReaderScreen(
     onOpenSettings: () -> Unit,
     onOpenNote: (noteId: String) -> Unit,
     onNewNote: (kind: NoteKind, anchorStart: Int, anchorEnd: Int) -> Unit,
+    onAskDonkey: ((passageContext: String) -> Unit)? = null,
     modifier: Modifier = Modifier,
     viewModel: ReaderViewModel = hiltViewModel(),
     lexiconViewModel: LexiconViewModel = hiltViewModel(),
@@ -433,6 +434,33 @@ fun ReaderScreen(
                         onCrossRefs = viewModel::showCrossRefs,
                         onListen = viewModel::listenFromSelection,
                         onLoop = viewModel::loopSelection,
+                        onAskDonkey = onAskDonkey?.let { ask ->
+                            {
+                                val selectedIds = state.selection.sortedBy { it.value }
+                                val selectedSet = selectedIds.toSet()
+                                val text = if (selectedIds.isNotEmpty()) {
+                                    val first = selectedIds.first()
+                                    val last = selectedIds.last()
+                                    val bookName = state.books.firstOrNull { it.id == first.book }?.name ?: "Book ${first.book}"
+                                    val ref = when {
+                                        first == last -> "$bookName ${first.chapter}:${first.verse}"
+                                        first.book == last.book && first.chapter == last.chapter ->
+                                            "$bookName ${first.chapter}:${first.verse}-${last.verse}"
+                                        else -> "$bookName ${first.chapter}:${first.verse}–${last.chapter}:${last.verse}"
+                                    }
+                                    val body = state.items.filterIsInstance<ReaderItem.Paragraph>()
+                                        .flatMap { it.lines }
+                                        .flatMap { it.runs }
+                                        .filterIsInstance<Run.Words>()
+                                        .filter { it.verse in selectedSet }
+                                        .joinToString("") { it.text }
+                                        .trim()
+                                    if (body.isNotEmpty()) "$ref (BSB)\n$body" else "$ref (BSB)"
+                                } else ""
+                                viewModel.clearSelection()
+                                ask(text)
+                            }
+                        },
                         onClose = viewModel::clearSelection,
                     )
                 }
@@ -707,6 +735,7 @@ private fun SelectionToolbar(
     onCrossRefs: () -> Unit,
     onListen: () -> Unit,
     onLoop: (repeats: Int) -> Unit,
+    onAskDonkey: (() -> Unit)? = null,
     onClose: () -> Unit,
 ) {
     var more by remember { mutableStateOf(false) }
@@ -746,6 +775,19 @@ private fun SelectionToolbar(
                                 )
                             }
                             return@DropdownMenu
+                        }
+                        if (onAskDonkey != null) {
+                            DropdownMenuItem(
+                                text = { Text("Ask Balaam's Donkey") },
+                                leadingIcon = {
+                                    Icon(
+                                        com.cor925.donkey.ui.DonkeyIcons.Donkey,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                },
+                                onClick = { more = false; onAskDonkey() },
+                            )
                         }
                         LibraryVerseMenuItems { compare -> more = false; onLibrary(compare) }
                         DropdownMenuItem(
