@@ -54,6 +54,7 @@ import com.cor925.donkey.core.OnDeviceStatus
 fun DonkeySettingsScreen(
     settings: DonkeySettings,
     onDeviceStatus: OnDeviceStatus,
+    onDeviceMessage: String? = null,
     contextScopes: List<DonkeyContextScope>,
     connectedPeers: List<String>,
     connectionTestMessage: String?,
@@ -124,6 +125,7 @@ fun DonkeySettingsScreen(
                         HorizontalDivider()
                         OnDeviceStatusBlock(
                             status = onDeviceStatus,
+                            message = onDeviceMessage,
                             onDownload = onDownloadModel,
                             onImport = onImportModelFile,
                             onDelete = onDeleteModel,
@@ -277,6 +279,7 @@ fun DonkeySettingsScreen(
 @Composable
 private fun OnDeviceStatusBlock(
     status: OnDeviceStatus,
+    message: String?,
     onDownload: (OnDeviceModelInfo) -> Unit,
     onImport: (() -> Unit)?,
     onDelete: () -> Unit,
@@ -316,7 +319,7 @@ private fun OnDeviceStatusBlock(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { onDownload(status.recommendedModel) }) { Text("Download Gemma") }
+                    Button(onClick = { onDownload(status.recommendedModel) }) { Text("Download model") }
                     if (onImport != null) {
                         OutlinedButton(onClick = onImport) { Text("Import file") }
                     }
@@ -324,13 +327,18 @@ private fun OnDeviceStatusBlock(
             }
             is OnDeviceStatus.Downloading -> {
                 Text(
-                    text = "Downloading ${status.modelName}…",
+                    text = if (status.downloadedBytes == 0L) "Connecting to download ${status.modelName}…"
+                    else "Downloading ${status.modelName}…",
                     style = MaterialTheme.typography.titleSmall,
                 )
-                LinearProgressIndicator(
-                    progress = { status.progress.coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                if (status.downloadedBytes == 0L) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                } else {
+                    LinearProgressIndicator(
+                        progress = { status.progress.coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
                 Text(
                     text = "${formatBytes(status.downloadedBytes)} / ${formatBytes(status.totalBytes)}",
                     style = MaterialTheme.typography.labelSmall,
@@ -349,6 +357,13 @@ private fun OnDeviceStatusBlock(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+        }
+        if (!message.isNullOrBlank()) {
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
         }
     }
 }

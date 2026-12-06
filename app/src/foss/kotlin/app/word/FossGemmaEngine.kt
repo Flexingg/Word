@@ -107,14 +107,11 @@ class FossGemmaEngine @Inject constructor(
 
     override suspend fun downloadModel(model: OnDeviceModelInfo): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
+            _status.value = OnDeviceStatus.Downloading(engineName, model.displayName, 0f, 0L, model.sizeBytes)
             inferenceMutex.withLock { releaseModelLocked() }
             val dest = File(modelDir, model.fileName)
             val tmp = File(modelDir, "${model.fileName}.part")
-            val conn = (URL(model.downloadUrl).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 20_000
-                readTimeout = 60_000
-                instanceFollowRedirects = true
-            }
+            val conn = openFollowingRedirects(model.downloadUrl)
             try {
                 val code = conn.responseCode
                 check(code in 200..299) { "Download failed (HTTP $code)" }
@@ -155,6 +152,28 @@ class FossGemmaEngine @Inject constructor(
                 downloadJob = null
             }
         }
+    }
+
+    private fun openFollowingRedirects(initialUrl: String, maxHops: Int = 8): HttpURLConnection {
+        var current = initialUrl
+        repeat(maxHops) {
+            val conn = (URL(current).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 20_000
+                readTimeout = 60_000
+                instanceFollowRedirects = false
+                setRequestProperty("User-Agent", "BalaamsDonkey/1.0 (Android)")
+            }
+            val code = conn.responseCode
+            if (code in listOf(301, 302, 303, 307, 308)) {
+                val loc = conn.getHeaderField("Location")
+                conn.disconnect()
+                check(!loc.isNullOrBlank()) { "Redirect missing Location header (HTTP $code)" }
+                current = URL(URL(current), loc).toString()
+            } else {
+                return conn
+            }
+        }
+        error("Too many redirects while downloading model.")
     }
 
     override suspend fun importModelFromUri(uriString: String, displayName: String): Result<Unit> = withContext(Dispatchers.IO) {

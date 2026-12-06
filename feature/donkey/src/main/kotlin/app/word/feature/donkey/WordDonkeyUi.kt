@@ -22,6 +22,7 @@ fun WordDonkeySettingsRoute(
     val onDeviceStatus by viewModel.onDeviceStatus.collectAsStateWithLifecycle()
     val sheetState by viewModel.sheet.collectAsStateWithLifecycle()
     val testMsg by viewModel.connectionTestMessage.collectAsStateWithLifecycle()
+    val onDeviceMsg by viewModel.onDeviceMessage.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -38,6 +39,7 @@ fun WordDonkeySettingsRoute(
     DonkeySettingsScreen(
         settings = settings,
         onDeviceStatus = onDeviceStatus,
+        onDeviceMessage = onDeviceMsg,
         contextScopes = viewModel.profile.contextScopes,
         connectedPeers = sheetState.connectedPeers,
         connectionTestMessage = testMsg,

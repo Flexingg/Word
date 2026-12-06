@@ -56,6 +56,9 @@ class WordDonkeyViewModel @Inject constructor(
     private val _connectionTestMessage = MutableStateFlow<String?>(null)
     val connectionTestMessage: StateFlow<String?> = _connectionTestMessage.asStateFlow()
 
+    private val _onDeviceMessage = MutableStateFlow<String?>(null)
+    val onDeviceMessage: StateFlow<String?> = _onDeviceMessage.asStateFlow()
+
     private var activeContextHint: String? = null
 
     init {
@@ -208,19 +211,35 @@ class WordDonkeyViewModel @Inject constructor(
     }
 
     fun downloadModel(model: OnDeviceModelInfo) {
-        viewModelScope.launch { onDeviceEngine.downloadModel(model) }
+        _onDeviceMessage.value = null
+        viewModelScope.launch {
+            onDeviceEngine.downloadModel(model).onFailure { err ->
+                _onDeviceMessage.value = err.message ?: "Download failed."
+            }
+        }
     }
 
     fun importModel(uriString: String, displayName: String) {
-        viewModelScope.launch { onDeviceEngine.importModelFromUri(uriString, displayName) }
+        _onDeviceMessage.value = null
+        viewModelScope.launch {
+            onDeviceEngine.importModelFromUri(uriString, displayName).onFailure { err ->
+                _onDeviceMessage.value = err.message ?: "Import failed."
+            }
+        }
     }
 
     fun deleteModel() {
-        viewModelScope.launch { onDeviceEngine.deleteModel() }
+        _onDeviceMessage.value = null
+        viewModelScope.launch {
+            onDeviceEngine.deleteModel().onFailure { err ->
+                _onDeviceMessage.value = err.message ?: "Delete failed."
+            }
+        }
     }
 
     fun cancelDownload() {
         onDeviceEngine.cancelDownload()
+        _onDeviceMessage.value = "Download cancelled."
     }
 
     fun testCloudConnection() {

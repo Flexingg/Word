@@ -88,13 +88,10 @@ class PlayOnDeviceEngine @Inject constructor(
 
     override suspend fun downloadModel(model: OnDeviceModelInfo): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
+            _status.value = OnDeviceStatus.Downloading("MediaPipe", model.displayName, 0f, 0L, model.sizeBytes)
             val dest = File(modelDir, model.fileName)
             val tmp = File(modelDir, "${model.fileName}.part")
-            val conn = (URL(model.downloadUrl).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 20_000
-                readTimeout = 60_000
-                instanceFollowRedirects = true
-            }
+            val conn = openFollowingRedirects(model.downloadUrl)
             try {
                 val code = conn.responseCode
                 check(code in 200..299) { "Download failed (HTTP $code)" }
@@ -137,6 +134,28 @@ class PlayOnDeviceEngine @Inject constructor(
         }
     }
 
+    private fun openFollowingRedirects(initialUrl: String, maxHops: Int = 8): HttpURLConnection {
+        var current = initialUrl
+        repeat(maxHops) {
+            val conn = (URL(current).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 20_000
+                readTimeout = 60_000
+                instanceFollowRedirects = false
+                setRequestProperty("User-Agent", "BalaamsDonkey/1.0 (Android)")
+            }
+            val code = conn.responseCode
+            if (code in listOf(301, 302, 303, 307, 308)) {
+                val loc = conn.getHeaderField("Location")
+                conn.disconnect()
+                check(!loc.isNullOrBlank()) { "Redirect missing Location header (HTTP $code)" }
+                current = URL(URL(current), loc).toString()
+            } else {
+                return conn
+            }
+        }
+        error("Too many redirects while downloading model.")
+    }
+
     override suspend fun importModelFromUri(uriString: String, displayName: String): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             val safeName = displayName.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "gemma.task" }
@@ -176,7 +195,7 @@ class PlayOnDeviceEngine @Inject constructor(
         return OnDeviceStatus.NotDownloaded(
             engineLabel = engineName,
             recommendedModel = RECOMMENDED_MEDIAPIPE_MODEL,
-            detail = "Uses Android AICore when available, or a MediaPipe Gemma .task bundle on any Play device.",
+            detail = "Uses MediaPipe LLM Inference offline. You can also import any Gemma .task bundle via Import file.",
         )
     }
 
@@ -197,13 +216,13 @@ class PlayOnDeviceEngine @Inject constructor(
 
     companion object {
         val RECOMMENDED_MEDIAPIPE_MODEL = OnDeviceModelInfo(
-            id = "gemma3-1b-it-int4-task",
-            displayName = "Gemma 3 1B (MediaPipe .task)",
-            description = "MediaPipe-optimized Gemma bundle for offline inference on Play devices.",
-            downloadUrl = "https://huggingface.co/litert-community/Gemma3-1B-IT/resolve/main/gemma3-1b-it-int4.task",
-            fileName = "gemma3-1b-it-int4.task",
-            sizeBytes = 555_000_000L,
-            minRamMb = 3072,
+            id = "qwen2.5-1.5b-instruct-q8-task",
+            displayName = "Qwen 2.5 1.5B (MediaPipe .task)",
+            description = "Public, ungated LiteRT/MediaPipe bundle for fast offline inference on Play devices.",
+            downloadUrl = "https://huggingface.co/litert-community/Qwen2.5-1.5B-Instruct/resolve/main/Qwen2.5-1.5B-Instruct_multi-prefill-seq_q8_ekv1280.task",
+            fileName = "Qwen2.5-1.5B-Instruct_multi-prefill-seq_q8_ekv1280.task",
+            sizeBytes = 1_597_913_616L,
+            minRamMb = 4096,
         )
     }
 }
