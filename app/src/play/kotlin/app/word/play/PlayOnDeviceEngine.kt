@@ -87,8 +87,7 @@ class PlayOnDeviceEngine @Inject constructor(
 
         inferenceMutex.withLock {
             runCatching {
-                val llm = ensureLoadedLocked(taskFile)
-                val reply = llm.generateResponse(fullPrompt)?.trim().orEmpty()
+                val reply = generateWithBackendFallback(taskFile, fullPrompt)
                 if (reply.isEmpty()) {
                     OnDeviceResult.Escalate("MediaPipe returned an empty response.")
                 } else {
@@ -96,35 +95,55 @@ class PlayOnDeviceEngine @Inject constructor(
                 }
             }.getOrElse { err ->
                 closeLoadedLocked()
-                OnDeviceResult.Escalate("MediaPipe error: ${err.message ?: err::class.simpleName}")
+                val brief = (err.message ?: err::class.simpleName ?: "Unknown error").take(260)
+                OnDeviceResult.Escalate("MediaPipe error: $brief")
             }
         }
     }
 
-    private fun ensureLoadedLocked(taskFile: File): LlmInference {
-        val current = loadedLlm
-        if (current != null && loadedPath == taskFile.absolutePath) return current
-        closeLoadedLocked()
+    private var activeBackend: LlmInference.Backend? = null
 
-        // Try DEFAULT backend first; if GPU delegate fails on this device/model, fall back cleanly to CPU.
-        val llm = runCatching {
-            val opts = LlmInference.LlmInferenceOptions.builder()
-                .setModelPath(taskFile.absolutePath)
-                .setMaxTokens(1024)
-                .setPreferredBackend(LlmInference.Backend.DEFAULT)
-                .build()
-            LlmInference.createFromOptions(context, opts)
-        }.getOrElse {
-            val cpuOpts = LlmInference.LlmInferenceOptions.builder()
-                .setModelPath(taskFile.absolutePath)
-                .setMaxTokens(1024)
-                .setPreferredBackend(LlmInference.Backend.CPU)
-                .build()
-            LlmInference.createFromOptions(context, cpuOpts)
+    /**
+     * Never use Backend.DEFAULT (routes to MediaPipe's legacy CPU path, which rejects newer LiteRT .task
+     * signatures with input masks). Try LiteRT GPU first, then fall back to LiteRT CPU across both
+     * model load AND session init / generateResponse.
+     */
+    private fun generateWithBackendFallback(taskFile: File, prompt: String): String {
+        val cached = loadedLlm
+        if (cached != null && loadedPath == taskFile.absolutePath) {
+            return runCatching { cached.generateResponse(prompt)?.trim().orEmpty() }
+                .getOrElse {
+                    if (activeBackend == LlmInference.Backend.GPU) {
+                        closeLoadedLocked()
+                        val cpu = loadWithBackend(taskFile, LlmInference.Backend.CPU)
+                        cpu.generateResponse(prompt)?.trim().orEmpty()
+                    } else {
+                        throw it
+                    }
+                }
         }
 
+        closeLoadedLocked()
+        return runCatching {
+            val gpu = loadWithBackend(taskFile, LlmInference.Backend.GPU)
+            gpu.generateResponse(prompt)?.trim().orEmpty()
+        }.getOrElse {
+            closeLoadedLocked()
+            val cpu = loadWithBackend(taskFile, LlmInference.Backend.CPU)
+            cpu.generateResponse(prompt)?.trim().orEmpty()
+        }
+    }
+
+    private fun loadWithBackend(taskFile: File, backend: LlmInference.Backend): LlmInference {
+        val opts = LlmInference.LlmInferenceOptions.builder()
+            .setModelPath(taskFile.absolutePath)
+            .setMaxTokens(1024)
+            .setPreferredBackend(backend)
+            .build()
+        val llm = LlmInference.createFromOptions(context, opts)
         loadedLlm = llm
         loadedPath = taskFile.absolutePath
+        activeBackend = backend
         return llm
     }
 
@@ -132,6 +151,7 @@ class PlayOnDeviceEngine @Inject constructor(
         loadedLlm?.let { runCatching { it.close() } }
         loadedLlm = null
         loadedPath = null
+        activeBackend = null
     }
 
     override suspend fun downloadModel(model: OnDeviceModelInfo): Result<Unit> = withContext(Dispatchers.IO) {

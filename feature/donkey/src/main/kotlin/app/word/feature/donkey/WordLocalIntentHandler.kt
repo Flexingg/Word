@@ -203,7 +203,8 @@ class WordLocalIntentHandler @Inject constructor(
         }
 
         if (WordDonkeyScopes.BIBLE in activeScopes) {
-            val hits = bible.search(trimmed, limit = 4, prefixLast = false)
+            val searchTerms = extractSearchTerms(trimmed)
+            val hits = if (searchTerms.isNotBlank()) bible.search(searchTerms, limit = 4, prefixLast = false) else emptyList()
             if (hits.isNotEmpty()) {
                 scopesUsed += WordDonkeyScopes.BIBLE
                 summaryParts += "${hits.size} BSB verse${if (hits.size == 1) "" else "s"}"
@@ -263,5 +264,20 @@ class WordLocalIntentHandler @Inject constructor(
             ),
             localCards = previewCards.take(4),
         )
+    }
+
+    private fun extractSearchTerms(raw: String): String {
+        val stopWords = setOf(
+            "a", "an", "the", "of", "on", "in", "to", "for", "with", "about", "by", "from", "is", "are", "was",
+            "were", "what", "which", "who", "where", "when", "why", "how", "does", "do", "did", "say", "says",
+            "bible", "scripture", "verse", "verses", "passage", "passages", "find", "show", "me", "give", "tell",
+            "explain", "meaning", "mean",
+        )
+        val tokens = raw.lowercase()
+            .replace(Regex("[^a-z0-9\\s']"), " ")
+            .split(Regex("\\s+"))
+            .filter { it.length >= 2 && it !in stopWords }
+            .take(4)
+        return tokens.joinToString(" ")
     }
 }
