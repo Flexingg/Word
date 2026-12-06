@@ -26,6 +26,7 @@ firebaseBom = "35.2.0"
 credentials = "1.6.0"
 googleid = "1.2.1"
 mediapipeGenai = "0.10.22"
+llamaAndroid = "0.1.1"
 
 [libraries]
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
@@ -75,6 +76,7 @@ androidx-credentials-play = { module = "androidx.credentials:credentials-play-se
 googleid = { module = "com.google.android.libraries.identity.googleid:googleid", version.ref = "googleid" }
 kotlinx-coroutines-play-services = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-play-services", version.ref = "coroutines" }
 mediapipe-tasks-genai = { module = "com.google.mediapipe:tasks-genai", version.ref = "mediapipeGenai" }
+llama-android = { module = "dev.ffmpegkit-maintained:llama-android", version.ref = "llamaAndroid" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

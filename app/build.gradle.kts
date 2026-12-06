@@ -123,6 +123,8 @@ dependencies {
     "playImplementation"(libs.kotlinx.coroutines.play.services)
     "playImplementation"(libs.google.mlkit.text.recognition)
     "playImplementation"(libs.mediapipe.tasks.genai)
+    // Pure MIT llama.cpp JNI runtime for on-device Gemma in the foss build (zero Google dependencies).
+    "fossImplementation"(libs.llama.android)
     implementation(libs.androidx.work.runtime)
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)

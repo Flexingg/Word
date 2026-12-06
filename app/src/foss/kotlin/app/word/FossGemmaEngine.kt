@@ -10,6 +10,9 @@ import com.cor925.donkey.core.OnDeviceModelInfo
 import com.cor925.donkey.core.OnDeviceResult
 import com.cor925.donkey.core.OnDeviceStatus
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.ffmpegkit.llama.Llama
+import dev.ffmpegkit.llama.LlamaConfig
+import dev.ffmpegkit.llama.LlamaModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -18,6 +21,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.HttpURLConnection
@@ -28,18 +33,23 @@ import javax.inject.Singleton
 /**
  * Pure FOSS on-device Gemma engine for the `foss` flavor (zero Google Play / AICore / MediaPipe dependencies).
  *
- * Supports optional in-app Gemma GGUF download or local file import, stored under `filesDir/donkey/models/`.
+ * Uses `llama.cpp` JNI (`dev.ffmpegkit-maintained:llama-android`, MIT) to run downloaded or user-imported
+ * Gemma GGUF models completely offline under `filesDir/donkey/models/`.
  */
 @Singleton
 class FossGemmaEngine @Inject constructor(
     @ApplicationContext private val context: Context,
 ) : OnDeviceEngine {
 
-    override val engineName: String = "Gemma (FOSS)"
+    override val engineName: String = "Gemma (FOSS · llama.cpp)"
 
     private val modelDir: File get() = File(context.filesDir, "donkey/models").apply { mkdirs() }
     private val _status = MutableStateFlow(computeInitialStatus())
     override val status: Flow<OnDeviceStatus> = _status.asStateFlow()
+
+    private val inferenceMutex = Mutex()
+    private var loadedModel: LlamaModel? = null
+    private var loadedModelPath: String? = null
 
     @Volatile
     private var downloadJob: Job? = null
@@ -55,19 +65,49 @@ class FossGemmaEngine @Inject constructor(
                 "Gemma isn't downloaded yet. Download it in Settings → Balaam's Donkey for offline answers.",
             )
 
-        // Hook for native llama.cpp JNI backend once libllama-android.so is bundled in the FOSS build.
-        val nativeReply = runCatching { invokeNativeGemmaIfPresent(modelFile, systemPrompt, userPrompt, context) }.getOrNull()
-        if (!nativeReply.isNullOrBlank()) {
-            return@withContext OnDeviceResult.Answered(nativeReply, "Gemma · On-device")
+        val prompt = buildString {
+            if (!context.isEmpty) {
+                append("Local context:\n")
+                append(context.formattedContext())
+                append("\n\n")
+            }
+            if (history.isNotEmpty()) {
+                append("Recent conversation:\n")
+                history.takeLast(4).forEach { turn ->
+                    append(if (turn.fromUser) "User: " else "Assistant: ")
+                    append(turn.text.take(300))
+                    append('\n')
+                }
+                append('\n')
+            }
+            append(userPrompt)
         }
 
-        OnDeviceResult.Escalate(
-            "Gemma model (${modelFile.name}) is installed, but native inference runtime isn't active on this build yet.",
-        )
+        inferenceMutex.withLock {
+            runCatching {
+                val model = ensureModelLoaded(modelFile)
+                val result = Llama.complete(
+                    model = model,
+                    prompt = prompt,
+                    systemPrompt = systemPrompt,
+                    maxTokens = 512,
+                )
+                val text = result.text.trim()
+                if (text.isEmpty()) {
+                    OnDeviceResult.Escalate("Gemma returned an empty response.")
+                } else {
+                    OnDeviceResult.Answered(text, "Gemma · On-device")
+                }
+            }.getOrElse { err ->
+                releaseModelLocked()
+                OnDeviceResult.Escalate("On-device Gemma error: ${err.message ?: err::class.simpleName}")
+            }
+        }
     }
 
     override suspend fun downloadModel(model: OnDeviceModelInfo): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
+            inferenceMutex.withLock { releaseModelLocked() }
             val dest = File(modelDir, model.fileName)
             val tmp = File(modelDir, "${model.fileName}.part")
             val conn = (URL(model.downloadUrl).openConnection() as HttpURLConnection).apply {
@@ -119,6 +159,7 @@ class FossGemmaEngine @Inject constructor(
 
     override suspend fun importModelFromUri(uriString: String, displayName: String): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
+            inferenceMutex.withLock { releaseModelLocked() }
             val safeName = displayName.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "gemma.gguf" }
             val dest = File(modelDir, safeName)
             val uri = Uri.parse(uriString)
@@ -131,6 +172,7 @@ class FossGemmaEngine @Inject constructor(
 
     override suspend fun deleteModel(): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
+            inferenceMutex.withLock { releaseModelLocked() }
             modelDir.listFiles()?.forEach { it.delete() }
             _status.value = computeInitialStatus()
         }
@@ -138,6 +180,28 @@ class FossGemmaEngine @Inject constructor(
 
     override fun cancelDownload() {
         downloadJob?.cancel()
+    }
+
+    private suspend fun ensureModelLoaded(file: File): LlamaModel {
+        val current = loadedModel
+        if (current != null && loadedModelPath == file.absolutePath) return current
+        releaseModelLocked()
+        val threads = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(2, 6)
+        val model = Llama.loadModel(
+            modelPath = file.absolutePath,
+            config = LlamaConfig(contextSize = 2048, threads = threads),
+        )
+        loadedModel = model
+        loadedModelPath = file.absolutePath
+        return model
+    }
+
+    private suspend fun releaseModelLocked() {
+        loadedModel?.let { model ->
+            runCatching { Llama.releaseModel(model) }
+        }
+        loadedModel = null
+        loadedModelPath = null
     }
 
     private fun installedModelFile(): File? =
@@ -162,7 +226,7 @@ class FossGemmaEngine @Inject constructor(
         return OnDeviceStatus.NotDownloaded(
             engineLabel = engineName,
             recommendedModel = RECOMMENDED_MODEL,
-            detail = "Optional download — stays completely offline on your phone.",
+            detail = "Optional download — runs completely offline via llama.cpp.",
         )
     }
 
@@ -172,32 +236,6 @@ class FossGemmaEngine @Inject constructor(
         am.getMemoryInfo(info)
         (info.totalMem / (1024L * 1024L)).toInt()
     }.getOrDefault(0)
-
-    /**
-     * Optional JNI bridge hook: if a `com.cor925.donkey.llama.LlamaRunner` native wrapper is present on the
-     * classpath, invokes `generate(modelPath, prompt)` without hard-coupling the FOSS build to prebuilt binaries.
-     */
-    private fun invokeNativeGemmaIfPresent(
-        modelFile: File,
-        systemPrompt: String,
-        userPrompt: String,
-        context: DonkeyContextPacket,
-    ): String? {
-        val clazz = Class.forName("com.cor925.donkey.llama.LlamaRunner")
-        val method = clazz.getMethod("generate", String::class.java, String::class.java)
-        val prompt = buildString {
-            append("<start_of_turn>user\n")
-            append(systemPrompt)
-            if (!context.isEmpty) {
-                append("\n\nContext:\n")
-                append(context.formattedContext())
-            }
-            append("\n\nQuestion: ")
-            append(userPrompt)
-            append("<end_of_turn>\n<start_of_turn>model\n")
-        }
-        return method.invoke(null, modelFile.absolutePath, prompt) as? String
-    }
 
     companion object {
         val RECOMMENDED_MODEL = OnDeviceModelInfo(
