@@ -71,6 +71,12 @@ import kotlinx.serialization.Serializable
 /** Search, optionally prefilled; `word://search?query=love`. */
 @Serializable data class Search(val query: String? = null)
 
+/** Balaam's Donkey assistant settings; `word://donkey/settings`. */
+@Serializable data object DonkeySettings
+
+/** Open Balaam's Donkey directly with an optional prompt; `word://ask?q=John+3:16`. */
+@Serializable data class DonkeyAsk(val q: String? = null)
+
 /**
  * The note editor. Open an existing note with [noteId]; start a new one with [kind] (verse, chapter, free) and,
  * for anchored notes, [anchorStart]/[anchorEnd] (VerseId values; chapter notes use verse 0, a run of chapters ends at

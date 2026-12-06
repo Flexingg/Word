@@ -9,6 +9,19 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
 
+    <!-- Cross-app Balaam's Donkey bridge permission shared by Cor925 apps. -->
+    <permission
+        android:name="com.cor925.permission.DONKEY_BRIDGE"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="com.cor925.permission.DONKEY_BRIDGE" />
+
+    <queries>
+        <provider android:authorities="com.cor925.salt.donkey" />
+        <provider android:authorities="com.bytelog.app.donkey" />
+        <provider android:authorities="com.cor925.centsible.donkey" />
+        <provider android:authorities="com.cor925.gauntlet.donkey" />
+    </queries>
+
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <application
@@ -66,6 +79,12 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+
+        <provider
+            android:name="app.word.feature.donkey.WordDonkeyBridgeProvider"
+            android:authorities="${applicationId}.donkey"
+            android:exported="true"
+            android:permission="com.cor925.permission.DONKEY_BRIDGE" />
 
         <!-- Android Auto media app: manifest entry only, no Play Services dependency. -->
         <meta-data

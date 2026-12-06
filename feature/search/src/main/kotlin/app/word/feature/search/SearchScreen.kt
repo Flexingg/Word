@@ -82,6 +82,7 @@ fun SearchScreen(
     onGoToPassage: (book: Int, chapter: Int, verse: Int?) -> Unit,
     onOpenLexicon: (String) -> Unit,
     onOpenNote: (noteId: String) -> Unit = {},
+    onAskDonkey: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier,
     viewModel: SearchViewModel = hiltViewModel(),
 ) {
@@ -116,12 +117,26 @@ fun SearchScreen(
                         }
                     },
                     trailingIcon = {
-                        if (state.query.isNotEmpty()) {
-                            IconButton(onClick = { viewModel.onQueryChange("") }) {
-                                Icon(Icons.Outlined.Clear, contentDescription = "Clear")
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (state.query.isNotEmpty()) {
+                                IconButton(onClick = { viewModel.onQueryChange("") }) {
+                                    Icon(Icons.Outlined.Clear, contentDescription = "Clear")
+                                }
                             }
-                        } else {
-                            Icon(Icons.Outlined.Search, contentDescription = null)
+                            if (onAskDonkey != null) {
+                                IconButton(onClick = {
+                                    keyboard?.hide()
+                                    onAskDonkey(state.query)
+                                }) {
+                                    Icon(
+                                        com.cor925.donkey.ui.DonkeyIcons.Donkey,
+                                        contentDescription = "Ask Balaam's Donkey",
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            } else if (state.query.isEmpty()) {
+                                Icon(Icons.Outlined.Search, contentDescription = null)
+                            }
                         }
                     },
                     modifier = Modifier.focusRequester(focus),

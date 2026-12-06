@@ -90,6 +90,11 @@ dependencies {
     implementation(project(":feature:settings"))
     implementation(project(":feature:progress"))
     implementation(project(":feature:library"))
+    implementation(project(":feature:donkey"))
+    implementation(project(":donkey:core"))
+    implementation(project(":donkey:cloud"))
+    implementation(project(":donkey:bridge"))
+    implementation(project(":donkey:ui"))
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
@@ -108,7 +113,7 @@ dependencies {
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
     implementation(libs.hilt.navigation.compose)
-    // Everything Google (Firebase, Credential Manager, ML Kit) is play-only; the foss APK must stay free of it.
+    // Everything Google (Firebase, Credential Manager, ML Kit, MediaPipe) is play-only; the foss APK must stay free of it.
     "playImplementation"(platform(libs.firebase.bom))
     "playImplementation"(libs.firebase.auth)
     "playImplementation"(libs.firebase.firestore)
@@ -117,6 +122,9 @@ dependencies {
     "playImplementation"(libs.googleid)
     "playImplementation"(libs.kotlinx.coroutines.play.services)
     "playImplementation"(libs.google.mlkit.text.recognition)
+    "playImplementation"(libs.mediapipe.tasks.genai)
+    // Pure MIT llama.cpp JNI runtime for on-device Gemma in the foss build (zero Google dependencies).
+    "fossImplementation"(libs.llama.android)
     implementation(libs.androidx.work.runtime)
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
