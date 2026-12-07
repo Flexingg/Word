@@ -74,8 +74,8 @@ class DonkeyRouter @Inject constructor(
                 val systemPrompt = buildSystemPrompt(systemAddendum, forOnDevice = true)
                 when (val result = onDeviceEngine.generate(systemPrompt, trimmed, contextPacket, history)) {
                     is OnDeviceResult.Answered -> {
-                        val cleaned = result.text.trim()
-                        if (!cleaned.contains(ESCALATE_SENTINEL)) {
+                        val cleaned = sanitizeOnDeviceReply(result.text)
+                        if (cleaned != null) {
                             return DonkeyTurnResult.Answered(
                                 text = cleaned,
                                 source = DonkeySource.ON_DEVICE,
@@ -249,9 +249,8 @@ class DonkeyRouter @Inject constructor(
     private fun buildSystemPrompt(addendum: String, forOnDevice: Boolean): String = buildString {
         append(profile.systemPrompt.trim())
         if (forOnDevice) {
-            append("\n\nIf the user's question requires deeper analysis, broader knowledge, or tools beyond the provided context, respond with exactly ")
+            append("\n\nAnswer directly in plain prose. Only if you truly cannot answer at all, reply with the single word: ")
             append(ESCALATE_SENTINEL)
-            append(" so the app can offer a larger model.")
         }
         if (addendum.isNotBlank()) {
             append("\n\n")
@@ -265,7 +264,30 @@ class DonkeyRouter @Inject constructor(
     }
 
     companion object {
-        const val ESCALATE_SENTINEL = "[[ESCALATE]]"
+        const val ESCALATE_SENTINEL = "ESCALATE"
         private const val MAX_TOOL_ROUNDS = 6
+
+        /**
+         * Cleans up small on-device model output:
+         * - Returns null (triggering escalation) ONLY if the model emitted an escalation token with no answer.
+         * - Strips malformed wrappers like `[[ESCALATE\nActual answer.]]` and converts escaped `\n` to real newlines.
+         */
+        internal fun sanitizeOnDeviceReply(raw: String): String? {
+            var text = raw.replace("\\n", "\n").trim()
+            if (text.isEmpty()) return null
+
+            val normalized = text.trim('[', ']', ' ', '\n', '\r', '.', ':')
+            if (normalized.equals("ESCALATE", ignoreCase = true)) return null
+
+            val leadingEscalate = Regex("^\\[*\\s*ESCALATE\\]*\\s*[:\\-]?\\s*", RegexOption.IGNORE_CASE)
+            if (leadingEscalate.containsMatchIn(text)) {
+                val hadOpeningBrackets = text.startsWith("[")
+                text = text.replaceFirst(leadingEscalate, "").trim()
+                if (hadOpeningBrackets) {
+                    text = text.trimEnd(']').trim()
+                }
+            }
+            return text.takeIf { it.isNotBlank() }
+        }
     }
 }

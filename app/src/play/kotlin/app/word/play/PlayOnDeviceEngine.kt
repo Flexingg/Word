@@ -9,6 +9,12 @@ import com.cor925.donkey.core.OnDeviceModelInfo
 import com.cor925.donkey.core.OnDeviceResult
 import com.cor925.donkey.core.OnDeviceStatus
 import com.google.mediapipe.tasks.genai.llminference.LlmInference
+import com.google.mediapipe.tasks.genai.llminference.LlmInferenceSession
+import com.google.mlkit.genai.common.FeatureStatus
+import com.google.mlkit.genai.prompt.Generation
+import com.google.mlkit.genai.prompt.GenerativeModel
+import com.google.mlkit.genai.prompt.TextPart
+import com.google.mlkit.genai.prompt.generateContentRequest
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -28,20 +34,19 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Google Play on-device AI engine backed directly by MediaPipe LLM Inference (`com.google.mediapipe:tasks-genai`).
- *
- * Downloads an ungated LiteRT/MediaPipe `.task` bundle (or imports any user-supplied Gemma `.task` bundle),
- * caches the initialized [LlmInference] handle for fast follow-up turns, and automatically falls back to CPU
- * if the device's GPU delegate fails to initialize.
+ * Google Play on-device AI engine (mirroring Salt's proven on-phone assistant stack):
+ * 1. Downloaded/imported MediaPipe `.task` model (Gemma 3 1B with HF token, Qwen 2.5 0.5B no-account,
+ *    or any imported `.task` file) using MediaPipe 0.10.35 + per-turn [LlmInferenceSession].
+ * 2. Gemini Nano through ML Kit GenAI Prompt (AICore) when available on the phone and no `.task` is installed.
  */
 @Singleton
 class PlayOnDeviceEngine @Inject constructor(
     @ApplicationContext private val context: Context,
 ) : OnDeviceEngine {
 
-    override val engineName: String = "MediaPipe"
+    override val engineName: String = "AICore / MediaPipe"
 
-    /** Keep prompt + local RAG context comfortably inside 1024-token KV cache bundles (e.g. ekv1280). */
+    /** Keep prompt + local RAG context comfortably inside 1024-token KV cache bundles. */
     override val maxContextChars: Int = 2_400
 
     private val modelDir: File get() = File(context.filesDir, "donkey/mediapipe").apply { mkdirs() }
@@ -51,6 +56,7 @@ class PlayOnDeviceEngine @Inject constructor(
     private val inferenceMutex = Mutex()
     private var loadedLlm: LlmInference? = null
     private var loadedPath: String? = null
+    private var nanoClient: GenerativeModel? = null
 
     @Volatile
     private var downloadJob: Job? = null
@@ -61,11 +67,6 @@ class PlayOnDeviceEngine @Inject constructor(
         context: DonkeyContextPacket,
         history: List<ChatHistoryTurn>,
     ): OnDeviceResult = withContext(Dispatchers.Default) {
-        val taskFile = installedTaskFile()
-            ?: return@withContext OnDeviceResult.Escalate(
-                "No on-device MediaPipe model installed yet. Download one in Settings → Balaam's Donkey.",
-            )
-
         val fullPrompt = buildString {
             append(systemPrompt.take(700))
             if (!context.isEmpty) {
@@ -85,123 +86,169 @@ class PlayOnDeviceEngine @Inject constructor(
             append("\nAnswer concisely:")
         }
 
-        inferenceMutex.withLock {
-            runCatching {
-                val reply = generateWithBackendFallback(taskFile, fullPrompt)
-                if (reply.isEmpty()) {
-                    OnDeviceResult.Escalate("MediaPipe returned an empty response.")
-                } else {
-                    OnDeviceResult.Answered(reply, "MediaPipe · On-device")
+        // 1. Prefer an installed MediaPipe .task model (Gemma 3 1B / Qwen 2.5) if present.
+        val taskFile = installedTaskFile()
+        if (taskFile != null) {
+            return@withContext inferenceMutex.withLock {
+                runCatching {
+                    val reply = generateWithMediaPipe(taskFile, fullPrompt)
+                    if (reply.isEmpty()) {
+                        OnDeviceResult.Escalate("MediaPipe returned an empty response.")
+                    } else {
+                        val label = if (taskFile.name.contains("gemma", ignoreCase = true)) {
+                            "Gemma · On-device"
+                        } else {
+                            "MediaPipe · On-device"
+                        }
+                        OnDeviceResult.Answered(reply, label)
+                    }
+                }.getOrElse { err ->
+                    closeLoadedLocked()
+                    val brief = (err.message ?: err::class.simpleName ?: "Unknown error").take(260)
+                    OnDeviceResult.Escalate("MediaPipe error: $brief")
                 }
-            }.getOrElse { err ->
-                closeLoadedLocked()
-                val brief = (err.message ?: err::class.simpleName ?: "Unknown error").take(260)
-                OnDeviceResult.Escalate("MediaPipe error: $brief")
             }
         }
+
+        // 2. Otherwise try Gemini Nano (AICore via ML Kit GenAI Prompt) if available on this phone.
+        val nanoReply = runCatching { generateWithGeminiNanoIfAvailable(fullPrompt) }.getOrNull()
+        if (!nanoReply.isNullOrBlank()) {
+            return@withContext OnDeviceResult.Answered(nanoReply, "Gemini Nano · AICore")
+        }
+
+        OnDeviceResult.Escalate(
+            "No on-device model installed yet. Download Gemma 3 1B or Qwen 2.5 in Settings → Balaam's Donkey.",
+        )
     }
 
-    private var activeBackend: LlmInference.Backend? = null
+    private suspend fun generateWithGeminiNanoIfAvailable(prompt: String): String? {
+        val client = nanoClient ?: Generation.getClient().also { nanoClient = it }
+        if (client.checkStatus() != FeatureStatus.AVAILABLE) return null
+        val request = generateContentRequest(TextPart(prompt)) {
+            temperature = 0.2f
+            topK = 20
+            maxOutputTokens = 384
+        }
+        return client.generateContent(request).candidates.firstOrNull()?.text?.trim()
+    }
 
     /**
-     * Always use LiteRT Backend.CPU explicitly:
-     * - Backend.DEFAULT routes to MediaPipe's legacy CPU path (rejects newer LiteRT .task input-mask signatures).
-     * - Backend.GPU triggers a native C++ SIGABRT crash on CPU-quantized (q8) .task models like Qwen2.5-1.5B q8.
+     * Runs MediaPipe 0.10.35 with explicit LiteRT Backend.CPU and a fresh [LlmInferenceSession] per turn
+     * (matching Salt's MediaPipeModel pattern).
      */
-    private fun generateWithBackendFallback(taskFile: File, prompt: String): String {
+    private fun generateWithMediaPipe(taskFile: File, prompt: String): String {
         val llm = if (loadedLlm != null && loadedPath == taskFile.absolutePath) {
             loadedLlm!!
         } else {
             closeLoadedLocked()
-            loadWithBackend(taskFile, LlmInference.Backend.CPU)
+            val opts = LlmInference.LlmInferenceOptions.builder()
+                .setModelPath(taskFile.absolutePath)
+                .setMaxTokens(1024)
+                .setPreferredBackend(LlmInference.Backend.CPU)
+                .build()
+            LlmInference.createFromOptions(context.applicationContext, opts).also {
+                loadedLlm = it
+                loadedPath = taskFile.absolutePath
+            }
         }
-        return llm.generateResponse(prompt)?.trim().orEmpty()
-    }
-
-    private fun loadWithBackend(taskFile: File, backend: LlmInference.Backend): LlmInference {
-        val opts = LlmInference.LlmInferenceOptions.builder()
-            .setModelPath(taskFile.absolutePath)
-            .setMaxTokens(1024)
-            .setPreferredBackend(backend)
-            .build()
-        val llm = LlmInference.createFromOptions(context, opts)
-        loadedLlm = llm
-        loadedPath = taskFile.absolutePath
-        activeBackend = backend
-        return llm
+        val session = LlmInferenceSession.createFromOptions(
+            llm,
+            LlmInferenceSession.LlmInferenceSessionOptions.builder()
+                .setTemperature(0.2f)
+                .setTopK(20)
+                .build(),
+        )
+        return try {
+            session.addQueryChunk(prompt)
+            session.generateResponse()?.trim().orEmpty()
+        } finally {
+            runCatching { session.close() }
+        }
     }
 
     private fun closeLoadedLocked() {
         loadedLlm?.let { runCatching { it.close() } }
         loadedLlm = null
         loadedPath = null
-        activeBackend = null
     }
 
-    override suspend fun downloadModel(model: OnDeviceModelInfo): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
-            _status.value = OnDeviceStatus.Downloading("MediaPipe", model.displayName, 0f, 0L, model.sizeBytes)
-            inferenceMutex.withLock { closeLoadedLocked() }
-            val dest = File(modelDir, model.fileName)
-            val tmp = File(modelDir, "${model.fileName}.part")
-            val conn = openFollowingRedirects(model.downloadUrl)
-            try {
-                val code = conn.responseCode
-                check(code in 200..299) { "Download failed (HTTP $code)" }
-                val total = conn.contentLengthLong.takeIf { it > 0L } ?: model.sizeBytes
-                var downloaded = 0L
-                _status.value = OnDeviceStatus.Downloading("MediaPipe", model.displayName, 0f, 0L, total)
+    override suspend fun downloadModel(model: OnDeviceModelInfo, authToken: String?): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                if (model.needsToken && authToken.isNullOrBlank()) {
+                    error("Paste a free Hugging Face access token first (after accepting the Gemma license on Model page).")
+                }
+                _status.value = OnDeviceStatus.Downloading("MediaPipe", model.displayName, 0f, 0L, model.sizeBytes)
+                inferenceMutex.withLock { closeLoadedLocked() }
+                val dest = File(modelDir, model.fileName)
+                val tmp = File(modelDir, "${model.fileName}.part")
+                val conn = openFollowingRedirects(model.downloadUrl, authToken?.trim()?.takeIf { it.isNotEmpty() })
+                try {
+                    val code = conn.responseCode
+                    if (code == 401 || code == 403) {
+                        error("Access denied (HTTP $code). Accept the Gemma license on Model page and check your Hugging Face token.")
+                    }
+                    check(code in 200..299) { "Download failed (HTTP $code)" }
+                    val total = conn.contentLengthLong.takeIf { it > 0L } ?: model.sizeBytes
+                    var downloaded = 0L
+                    _status.value = OnDeviceStatus.Downloading("MediaPipe", model.displayName, 0f, 0L, total)
 
-                coroutineScope {
-                    downloadJob = coroutineContext[Job]
-                    conn.inputStream.use { input ->
-                        tmp.outputStream().use { output ->
-                            val buf = ByteArray(64 * 1024)
-                            while (true) {
-                                if (!isActive) throw CancellationException("Download cancelled")
-                                val n = input.read(buf)
-                                if (n <= 0) break
-                                output.write(buf, 0, n)
-                                downloaded += n
-                                val progress = if (total > 0L) (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
-                                _status.value = OnDeviceStatus.Downloading("MediaPipe", model.displayName, progress, downloaded, total)
+                    coroutineScope {
+                        downloadJob = coroutineContext[Job]
+                        conn.inputStream.use { input ->
+                            tmp.outputStream().use { output ->
+                                val buf = ByteArray(128 * 1024)
+                                while (true) {
+                                    if (!isActive) throw CancellationException("Download cancelled")
+                                    val n = input.read(buf)
+                                    if (n <= 0) break
+                                    output.write(buf, 0, n)
+                                    downloaded += n
+                                    val progress = if (total > 0L) (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
+                                    _status.value = OnDeviceStatus.Downloading("MediaPipe", model.displayName, progress, downloaded, total)
+                                }
                             }
                         }
                     }
+                    if (dest.exists()) dest.delete()
+                    check(tmp.renameTo(dest)) { "Could not finalize MediaPipe bundle." }
+                    _status.value = computeStatus()
+                } catch (e: CancellationException) {
+                    tmp.delete()
+                    _status.value = computeStatus()
+                    throw e
+                } catch (e: Exception) {
+                    tmp.delete()
+                    _status.value = computeStatus()
+                    throw e
+                } finally {
+                    conn.disconnect()
+                    downloadJob = null
                 }
-                if (dest.exists()) dest.delete()
-                check(tmp.renameTo(dest)) { "Could not finalize MediaPipe bundle." }
-                _status.value = computeStatus()
-            } catch (e: CancellationException) {
-                tmp.delete()
-                _status.value = computeStatus()
-                throw e
-            } catch (e: Exception) {
-                tmp.delete()
-                _status.value = computeStatus()
-                throw e
-            } finally {
-                conn.disconnect()
-                downloadJob = null
             }
         }
-    }
 
-    private fun openFollowingRedirects(initialUrl: String, maxHops: Int = 8): HttpURLConnection {
+    private fun openFollowingRedirects(initialUrl: String, bearerToken: String?, maxHops: Int = 8): HttpURLConnection {
         var current = initialUrl
+        val initialHost = URL(initialUrl).host
         repeat(maxHops) {
-            val conn = (URL(current).openConnection() as HttpURLConnection).apply {
+            val url = URL(current)
+            val conn = (url.openConnection() as HttpURLConnection).apply {
                 connectTimeout = 20_000
                 readTimeout = 60_000
                 instanceFollowRedirects = false
                 setRequestProperty("User-Agent", "BalaamsDonkey/1.0 (Android)")
+                // Only send Authorization to the origin host (Hugging Face); signed CDN URLs reject extra auth headers.
+                if (!bearerToken.isNullOrBlank() && url.host.equals(initialHost, ignoreCase = true)) {
+                    setRequestProperty("Authorization", "Bearer $bearerToken")
+                }
             }
             val code = conn.responseCode
             if (code in listOf(301, 302, 303, 307, 308)) {
                 val loc = conn.getHeaderField("Location")
                 conn.disconnect()
                 check(!loc.isNullOrBlank()) { "Redirect missing Location header (HTTP $code)" }
-                current = URL(URL(current), loc).toString()
+                current = URL(url, loc).toString()
             } else {
                 return conn
             }
@@ -249,20 +296,35 @@ class PlayOnDeviceEngine @Inject constructor(
         }
         return OnDeviceStatus.NotDownloaded(
             engineLabel = engineName,
-            recommendedModel = RECOMMENDED_MEDIAPIPE_MODEL,
-            detail = "Uses MediaPipe LLM Inference offline. You can also import any Gemma .task bundle via Import file.",
+            recommendedModel = GEMMA_3_1B_OFFER,
+            alternativeModels = listOf(QWEN_2_5_0_5B_OFFER),
+            detail = "Uses Gemini Nano (AICore) automatically if your phone has it, or download a MediaPipe .task model below.",
         )
     }
 
     companion object {
-        val RECOMMENDED_MEDIAPIPE_MODEL = OnDeviceModelInfo(
-            id = "qwen2.5-1.5b-instruct-q8-task",
-            displayName = "Qwen 2.5 1.5B (MediaPipe .task)",
-            description = "Public, ungated LiteRT/MediaPipe bundle for fast offline inference on Play devices.",
-            downloadUrl = "https://huggingface.co/litert-community/Qwen2.5-1.5B-Instruct/resolve/main/Qwen2.5-1.5B-Instruct_multi-prefill-seq_q8_ekv1280.task",
-            fileName = "Qwen2.5-1.5B-Instruct_multi-prefill-seq_q8_ekv1280.task",
-            sizeBytes = 1_597_913_616L,
-            minRamMb = 4096,
+        val GEMMA_3_1B_OFFER = OnDeviceModelInfo(
+            id = "gemma3-1b-it-int4",
+            displayName = "Gemma 3 1B",
+            description = "Google's small open model. Best at reading longer sentences. Needs a free Hugging Face account: accept the Gemma license, then paste an access token.",
+            downloadUrl = "https://huggingface.co/litert-community/Gemma3-1B-IT/resolve/main/gemma3-1b-it-int4.task",
+            fileName = "gemma3-1b-it-int4.task",
+            sizeBytes = 555_000_000L,
+            minRamMb = 3072,
+            needsToken = true,
+            modelPageUrl = "https://huggingface.co/litert-community/Gemma3-1B-IT",
+        )
+
+        val QWEN_2_5_0_5B_OFFER = OnDeviceModelInfo(
+            id = "qwen2.5-0.5b-instruct",
+            displayName = "Qwen 2.5 0.5B",
+            description = "A smaller open model (Apache 2.0). No account needed.",
+            downloadUrl = "https://huggingface.co/litert-community/Qwen2.5-0.5B-Instruct/resolve/main/Qwen2.5-0.5B-Instruct_multi-prefill-seq_q8_ekv1280.task",
+            fileName = "Qwen2.5-0.5B-Instruct_multi-prefill-seq_q8_ekv1280.task",
+            sizeBytes = 547_000_000L,
+            minRamMb = 3072,
+            needsToken = false,
+            modelPageUrl = "https://huggingface.co/litert-community/Qwen2.5-0.5B-Instruct",
         )
     }
 }

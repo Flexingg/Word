@@ -38,6 +38,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -61,7 +62,7 @@ fun DonkeySettingsScreen(
     onBack: () -> Unit,
     onToggleEnabled: (Boolean) -> Unit,
     onToggleOnDevice: (Boolean) -> Unit,
-    onDownloadModel: (OnDeviceModelInfo) -> Unit,
+    onDownloadModel: (OnDeviceModelInfo, String?) -> Unit,
     onImportModelFile: (() -> Unit)?,
     onDeleteModel: () -> Unit,
     onCancelDownload: () -> Unit,
@@ -280,12 +281,13 @@ fun DonkeySettingsScreen(
 private fun OnDeviceStatusBlock(
     status: OnDeviceStatus,
     message: String?,
-    onDownload: (OnDeviceModelInfo) -> Unit,
+    onDownload: (OnDeviceModelInfo, String?) -> Unit,
     onImport: (() -> Unit)?,
     onDelete: () -> Unit,
     onCancel: () -> Unit,
 ) {
-    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val uriHandler = LocalUriHandler.current
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         when (status) {
             is OnDeviceStatus.Available -> {
                 Text(
@@ -304,25 +306,57 @@ private fun OnDeviceStatusBlock(
                 }
             }
             is OnDeviceStatus.NotDownloaded -> {
-                Text(
-                    text = "${status.engineLabel} — optional download",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    text = buildString {
-                        append("${status.recommendedModel.displayName} (${formatBytes(status.recommendedModel.sizeBytes)}). ")
-                        append(status.recommendedModel.description)
-                        if (status.detail.isNotBlank()) append("\n${status.detail}")
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { onDownload(status.recommendedModel) }) { Text("Download model") }
-                    if (onImport != null) {
-                        OutlinedButton(onClick = onImport) { Text("Import file") }
+                if (status.detail.isNotBlank()) {
+                    Text(
+                        text = status.detail,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                val offers = listOf(status.recommendedModel) + status.alternativeModels
+                offers.forEachIndexed { idx, offer ->
+                    if (idx > 0) HorizontalDivider()
+                    var hfToken by remember(offer.id) { mutableStateOf("") }
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "${offer.displayName} · ${formatBytes(offer.sizeBytes)}",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = offer.description,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (offer.needsToken) {
+                            OutlinedTextField(
+                                value = hfToken,
+                                onValueChange = { hfToken = it },
+                                label = { Text("Hugging Face access token") },
+                                placeholder = { Text("hf_…") },
+                                visualTransformation = PasswordVisualTransformation(),
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = { onDownload(offer, hfToken.takeIf { it.isNotBlank() }) },
+                                enabled = !offer.needsToken || hfToken.isNotBlank(),
+                            ) {
+                                Text("Download")
+                            }
+                            offer.modelPageUrl?.let { pageUrl ->
+                                OutlinedButton(onClick = { runCatching { uriHandler.openUri(pageUrl) } }) {
+                                    Text("Model page")
+                                }
+                            }
+                        }
                     }
+                }
+                if (onImport != null) {
+                    HorizontalDivider()
+                    OutlinedButton(onClick = onImport) { Text("Import a model file") }
                 }
             }
             is OnDeviceStatus.Downloading -> {

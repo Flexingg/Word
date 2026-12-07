@@ -105,7 +105,8 @@ class FossGemmaEngine @Inject constructor(
         }
     }
 
-    override suspend fun downloadModel(model: OnDeviceModelInfo): Result<Unit> = withContext(Dispatchers.IO) {
+    override suspend fun downloadModel(model: OnDeviceModelInfo, authToken: String?): Result<Unit> =
+        withContext(Dispatchers.IO) {
         runCatching {
             _status.value = OnDeviceStatus.Downloading(engineName, model.displayName, 0f, 0L, model.sizeBytes)
             inferenceMutex.withLock { releaseModelLocked() }

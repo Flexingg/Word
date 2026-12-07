@@ -113,7 +113,7 @@ sealed interface LocalOutcome {
     ) : LocalOutcome
 }
 
-/** Metadata for a downloadable or sideloadable on-device Gemma model. */
+/** Metadata for a downloadable or sideloadable on-device model. */
 data class OnDeviceModelInfo(
     val id: String,
     val displayName: String,
@@ -123,6 +123,10 @@ data class OnDeviceModelInfo(
     val sizeBytes: Long,
     val minRamMb: Int,
     val sha256: String? = null,
+    /** True when the host (e.g. Hugging Face gated Gemma) requires an access token. */
+    val needsToken: Boolean = false,
+    /** Optional web page where the user can review/accept the model license. */
+    val modelPageUrl: String? = null,
 )
 
 /** Availability state of the flavor's on-device AI engine. */
@@ -138,6 +142,7 @@ sealed interface OnDeviceStatus {
         val engineLabel: String,
         val recommendedModel: OnDeviceModelInfo,
         val detail: String = "",
+        val alternativeModels: List<OnDeviceModelInfo> = emptyList(),
     ) : OnDeviceStatus
 
     data class Downloading(

@@ -34,8 +34,9 @@ interface OnDeviceEngine {
         history: List<ChatHistoryTurn>,
     ): OnDeviceResult
 
-    /** Starts downloading the recommended on-device model (no-op if AICore/system-managed). */
-    suspend fun downloadModel(model: OnDeviceModelInfo): Result<Unit> = Result.failure(UnsupportedOperationException())
+    /** Starts downloading an on-device model (optionally using a bearer [authToken], e.g. Hugging Face). */
+    suspend fun downloadModel(model: OnDeviceModelInfo, authToken: String? = null): Result<Unit> =
+        Result.failure(UnsupportedOperationException())
 
     /** Imports a user-picked local model file (`.gguf` or `.task`). */
     suspend fun importModelFromUri(uriString: String, displayName: String): Result<Unit> =

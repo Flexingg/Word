@@ -210,10 +210,10 @@ class WordDonkeyViewModel @Inject constructor(
         viewModelScope.launch { settingsRepo.setScopeEnabled(scopeId, enabled, profile.contextScopes) }
     }
 
-    fun downloadModel(model: OnDeviceModelInfo) {
+    fun downloadModel(model: OnDeviceModelInfo, authToken: String? = null) {
         _onDeviceMessage.value = null
         viewModelScope.launch {
-            onDeviceEngine.downloadModel(model).onFailure { err ->
+            onDeviceEngine.downloadModel(model, authToken).onFailure { err ->
                 _onDeviceMessage.value = err.message ?: "Download failed."
             }
         }

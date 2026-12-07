@@ -173,4 +173,18 @@ class DonkeyRouterTest {
         assertEquals(1, res.actions.size)
         assertEquals("add_prayer", res.actions.first().toolName)
     }
+
+    @Test
+    fun malformedEscalateWrapperIsCleanedAndReturned() = runTest {
+        val r = router(
+            local = LocalOutcome.NeedsLlm(DonkeyContextPacket("3 BSB verses")),
+            onDevice = OnDeviceResult.Answered(
+                "[[ESCALATE\\nLeviticus 2:13 mentions adding salt to grain offerings.]",
+                "MediaPipe · On-device",
+            ),
+        )
+        val res = r.ask("verses about salt", DonkeySettings()) as DonkeyTurnResult.Answered
+        assertEquals(DonkeySource.ON_DEVICE, res.source)
+        assertEquals("Leviticus 2:13 mentions adding salt to grain offerings.", res.text)
+    }
 }
