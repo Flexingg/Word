@@ -104,34 +104,18 @@ class PlayOnDeviceEngine @Inject constructor(
     private var activeBackend: LlmInference.Backend? = null
 
     /**
-     * Never use Backend.DEFAULT (routes to MediaPipe's legacy CPU path, which rejects newer LiteRT .task
-     * signatures with input masks). Try LiteRT GPU first, then fall back to LiteRT CPU across both
-     * model load AND session init / generateResponse.
+     * Always use LiteRT Backend.CPU explicitly:
+     * - Backend.DEFAULT routes to MediaPipe's legacy CPU path (rejects newer LiteRT .task input-mask signatures).
+     * - Backend.GPU triggers a native C++ SIGABRT crash on CPU-quantized (q8) .task models like Qwen2.5-1.5B q8.
      */
     private fun generateWithBackendFallback(taskFile: File, prompt: String): String {
-        val cached = loadedLlm
-        if (cached != null && loadedPath == taskFile.absolutePath) {
-            return runCatching { cached.generateResponse(prompt)?.trim().orEmpty() }
-                .getOrElse {
-                    if (activeBackend == LlmInference.Backend.GPU) {
-                        closeLoadedLocked()
-                        val cpu = loadWithBackend(taskFile, LlmInference.Backend.CPU)
-                        cpu.generateResponse(prompt)?.trim().orEmpty()
-                    } else {
-                        throw it
-                    }
-                }
-        }
-
-        closeLoadedLocked()
-        return runCatching {
-            val gpu = loadWithBackend(taskFile, LlmInference.Backend.GPU)
-            gpu.generateResponse(prompt)?.trim().orEmpty()
-        }.getOrElse {
+        val llm = if (loadedLlm != null && loadedPath == taskFile.absolutePath) {
+            loadedLlm!!
+        } else {
             closeLoadedLocked()
-            val cpu = loadWithBackend(taskFile, LlmInference.Backend.CPU)
-            cpu.generateResponse(prompt)?.trim().orEmpty()
+            loadWithBackend(taskFile, LlmInference.Backend.CPU)
         }
+        return llm.generateResponse(prompt)?.trim().orEmpty()
     }
 
     private fun loadWithBackend(taskFile: File, backend: LlmInference.Backend): LlmInference {
