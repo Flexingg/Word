@@ -68,7 +68,7 @@ class PlayOnDeviceEngine @Inject constructor(
         history: List<ChatHistoryTurn>,
     ): OnDeviceResult = withContext(Dispatchers.Default) {
         val fullPrompt = buildString {
-            append(systemPrompt.take(700))
+            append(systemPrompt.take(1_400))
             if (!context.isEmpty) {
                 append("\n\nLocal context:\n")
                 append(context.formattedContext().take(1_400))

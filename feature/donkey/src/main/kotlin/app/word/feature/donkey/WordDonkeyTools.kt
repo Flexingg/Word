@@ -75,6 +75,13 @@ class WordDonkeyTools @Inject constructor(
                 )
                 add(
                     DonkeyToolSpec(
+                        name = "word_book_stats",
+                        description = "Get chapter and verse counts for a Bible book, or pass 'longest' / 'shortest' for top books.",
+                        schema = objSchema("query" to "Book name (e.g. 'Romans'), 'longest', or 'shortest'"),
+                    ),
+                )
+                add(
+                    DonkeyToolSpec(
                         name = "word_add_memory_verse",
                         description = "Add a verse range to the user's Memory Deck.",
                         schema = objSchema(
@@ -170,6 +177,32 @@ class WordDonkeyTools @Inject constructor(
                 val xrefs = bible.crossRefPreviews(verse, limit = 6)
                 if (xrefs.isEmpty()) "No cross-references found."
                 else xrefs.joinToString("\n") { "${it.target.label}: ${it.target.text}" }
+            }
+            "word_book_stats" -> {
+                val q = args.str("query").lowercase()
+                val books = bible.books()
+                val counts = bible.verseCounts()
+                val stats = books.map { b ->
+                    val verses = (1..b.chapterCount).sumOf { ch -> counts[b.id * 1000 + ch] ?: 0 }
+                    Triple(b.name, b.chapterCount, verses)
+                }
+                when {
+                    q.isBlank() || "longest" in q || "most" in q -> {
+                        val byChapters = stats.sortedByDescending { it.second }.take(5)
+                        val byVerses = stats.sortedByDescending { it.third }.take(5)
+                        "Longest by chapters: " + byChapters.joinToString(", ") { "${it.first} (${it.second} ch, ${it.third} v)" } +
+                            "\nLongest by verses: " + byVerses.joinToString(", ") { "${it.first} (${it.third} v, ${it.second} ch)" }
+                    }
+                    "shortest" in q || "least" in q -> {
+                        val byVerses = stats.sortedBy { it.third }.take(5)
+                        "Shortest by verses: " + byVerses.joinToString(", ") { "${it.first} (${it.third} v, ${it.second} ch)" }
+                    }
+                    else -> {
+                        val match = stats.firstOrNull { it.first.lowercase() == q || it.first.lowercase().startsWith(q) }
+                            ?: error("Book not found: $q")
+                        "${match.first}: ${match.second} chapters, ${match.third} verses."
+                    }
+                }
             }
             "word_get_reading_progress" -> {
                 val stats = habitRepo.snapshot()

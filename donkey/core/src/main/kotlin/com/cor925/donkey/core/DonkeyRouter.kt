@@ -64,32 +64,26 @@ class DonkeyRouter @Inject constructor(
         }
         val systemAddendum = (localOutcome as? LocalOutcome.NeedsLlm)?.systemAddendum.orEmpty()
 
-        // Tier 2: On-device AI (unless user explicitly requested cloud or turned on-device off).
+        // Tier 2: On-device AI with local tool calling (unless user explicitly requested cloud or turned on-device off).
         var escalationReason = "Requested cloud model"
         if (!forceCloud && settings.onDeviceEnabled) {
             val totalContextSize = contextPacket.formattedContext().length + trimmed.length
             if (totalContextSize > onDeviceEngine.maxContextChars) {
                 escalationReason = "Context is larger than the on-device model's window."
             } else {
-                val systemPrompt = buildSystemPrompt(systemAddendum, forOnDevice = true)
-                when (val result = onDeviceEngine.generate(systemPrompt, trimmed, contextPacket, history)) {
-                    is OnDeviceResult.Answered -> {
-                        val cleaned = sanitizeOnDeviceReply(result.text)
-                        if (cleaned != null) {
-                            return DonkeyTurnResult.Answered(
-                                text = cleaned,
-                                source = DonkeySource.ON_DEVICE,
-                                engineLabel = result.engineLabel,
-                                cards = localCards,
-                                canEscalateToCloud = settings.isCloudReady,
-                                contextSummary = contextPacket.summary,
-                            )
-                        }
-                        escalationReason = "On-device model recommended a larger model for this question."
-                    }
-                    is OnDeviceResult.Escalate -> {
-                        escalationReason = result.reason
-                    }
+                when (
+                    val onDeviceOutcome = runOnDeviceWithTools(
+                        query = trimmed,
+                        context = contextPacket,
+                        systemAddendum = systemAddendum,
+                        history = history,
+                        activeScopes = activeScopes,
+                        localCards = localCards,
+                        canEscalateToCloud = settings.isCloudReady,
+                    )
+                ) {
+                    is OnDeviceLoopOutcome.Answered -> return onDeviceOutcome.turn
+                    is OnDeviceLoopOutcome.Escalate -> escalationReason = onDeviceOutcome.reason
                 }
             }
         } else if (!forceCloud && !settings.onDeviceEnabled) {
@@ -246,6 +240,107 @@ class DonkeyRouter @Inject constructor(
         }
     }
 
+    private sealed interface OnDeviceLoopOutcome {
+        data class Answered(val turn: DonkeyTurnResult.Answered) : OnDeviceLoopOutcome
+        data class Escalate(val reason: String) : OnDeviceLoopOutcome
+    }
+
+    private suspend fun runOnDeviceWithTools(
+        query: String,
+        context: DonkeyContextPacket,
+        systemAddendum: String,
+        history: List<ChatHistoryTurn>,
+        activeScopes: Set<String>,
+        localCards: List<DonkeyCard>,
+        canEscalateToCloud: Boolean,
+    ): OnDeviceLoopOutcome {
+        val tools = toolExecutor.availableTools(activeScopes)
+        val toolsByName = tools.associateBy { it.name }
+        val toolAddendum = buildString {
+            if (systemAddendum.isNotBlank()) {
+                append(systemAddendum.trim())
+                append("\n\n")
+            }
+            if (tools.isNotEmpty()) {
+                append(formatCompactToolList(tools))
+            }
+        }
+        val systemPrompt = buildSystemPrompt(toolAddendum, forOnDevice = true)
+
+        val scratchBlocks = context.blocks.toMutableList()
+        val proposedActions = mutableListOf<DonkeyProposedAction>()
+        val usedCrossApp = linkedSetOf<String>()
+        var toolCallsMade = 0
+        var lastEngineLabel = onDeviceEngine.engineName
+
+        for (round in 0..MAX_ON_DEVICE_TOOL_ROUNDS) {
+            val roundContext = context.copy(blocks = scratchBlocks)
+            val roundPrompt = if (round == 0) {
+                query
+            } else {
+                "$query\n(Using the tool results above, give a clear, concise final answer in plain prose.)"
+            }
+
+            when (val result = onDeviceEngine.generate(systemPrompt, roundPrompt, roundContext, history)) {
+                is OnDeviceResult.Escalate -> return OnDeviceLoopOutcome.Escalate(result.reason)
+                is OnDeviceResult.Answered -> {
+                    lastEngineLabel = result.engineLabel
+                    val parsedCall = if (round < MAX_ON_DEVICE_TOOL_ROUNDS && tools.isNotEmpty()) {
+                        parseOnDeviceToolCall(result.text, tools)
+                    } else {
+                        null
+                    }
+
+                    if (parsedCall != null) {
+                        val spec = toolsByName[parsedCall.name]
+                        if (spec != null) {
+                            toolCallsMade++
+                            if (spec.requiresConfirmation) {
+                                proposedActions += DonkeyProposedAction(
+                                    id = "od_${round}_${parsedCall.name}",
+                                    label = spec.description.substringBefore('.').take(48),
+                                    description = formatActionDescription(parsedCall.name, parsedCall.args),
+                                    toolName = parsedCall.name,
+                                    args = parsedCall.args,
+                                )
+                                scratchBlocks += "Tool ${parsedCall.name} queued for user confirmation."
+                            } else {
+                                spec.sourceApp?.let { usedCrossApp += it }
+                                val output = runCatching { toolExecutor.execute(parsedCall.name, parsedCall.args) }
+                                    .getOrElse { "Tool error: ${it.message}" }
+                                scratchBlocks += "Tool ${parsedCall.name} result:\n${output.take(MAX_ON_DEVICE_TOOL_RESULT_CHARS)}"
+                            }
+                            continue
+                        }
+                    }
+
+                    val cleaned = sanitizeOnDeviceReply(result.text)
+                        ?: return OnDeviceLoopOutcome.Escalate("On-device model recommended a larger model for this question.")
+
+                    val label = if (toolCallsMade > 0) {
+                        "$lastEngineLabel · $toolCallsMade tool${if (toolCallsMade == 1) "" else "s"}"
+                    } else {
+                        lastEngineLabel
+                    }
+                    return OnDeviceLoopOutcome.Answered(
+                        DonkeyTurnResult.Answered(
+                            text = cleaned,
+                            source = DonkeySource.ON_DEVICE,
+                            engineLabel = label,
+                            cards = localCards,
+                            actions = proposedActions,
+                            canEscalateToCloud = canEscalateToCloud,
+                            contextSummary = context.summary,
+                            usedCrossAppTools = usedCrossApp.toList(),
+                        ),
+                    )
+                }
+            }
+        }
+
+        return OnDeviceLoopOutcome.Escalate("On-device model did not finish within the tool limit.")
+    }
+
     private fun buildSystemPrompt(addendum: String, forOnDevice: Boolean): String = buildString {
         append(profile.systemPrompt.trim())
         if (forOnDevice) {
@@ -258,6 +353,15 @@ class DonkeyRouter @Inject constructor(
         }
     }
 
+    private fun formatCompactToolList(tools: List<DonkeyToolSpec>): String = buildString {
+        append("Local tools (call one if you need exact text, searches, or stats):\n")
+        tools.take(10).forEach { tool ->
+            val props = (tool.schema["properties"] as? JsonObject)?.keys?.joinToString(", ").orEmpty()
+            append("- ${tool.name}($props): ${tool.description.substringBefore('.')}\n")
+        }
+        append("To use a tool, reply ONLY with:\nTOOL: tool_name {\"arg\": \"value\"}")
+    }
+
     private fun formatActionDescription(toolName: String, args: JsonObject): String {
         val summary = args.entries.take(3).joinToString(", ") { (k, v) -> "$k: ${v.toString().trim('"').take(40)}" }
         return if (summary.isNotEmpty()) "$toolName ($summary)" else toolName
@@ -266,6 +370,74 @@ class DonkeyRouter @Inject constructor(
     companion object {
         const val ESCALATE_SENTINEL = "ESCALATE"
         private const val MAX_TOOL_ROUNDS = 6
+        private const val MAX_ON_DEVICE_TOOL_ROUNDS = 3
+        private const val MAX_ON_DEVICE_TOOL_RESULT_CHARS = 900
+        private val lenientJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true; isLenient = true }
+
+        /**
+         * Parses a lightweight on-device tool invocation in any of the formats small models produce:
+         * 1. `TOOL: word_search_bible {"query": "salt"}`
+         * 2. `TOOL: word_get_passage("John 3:16")`
+         * 3. `{"tool": "word_search_bible", "args": {"query": "salt"}}`
+         */
+        internal fun parseOnDeviceToolCall(raw: String, tools: List<DonkeyToolSpec>): DonkeyToolCall? {
+            val cleaned = raw
+                .replace(Regex("```[a-zA-Z]*\\s*"), "")
+                .replace("```", "")
+                .trim()
+            if (cleaned.isEmpty()) return null
+
+            val toolNames = tools.associateBy { it.name.lowercase() }
+
+            // Format 1 & 2: TOOL: <name> <json-or-parens>
+            val line = cleaned.lines().firstOrNull { it.trim().startsWith("TOOL:", ignoreCase = true) }?.trim()
+            if (line != null) {
+                val afterPrefix = line.substringAfter(':').trim()
+                val nameMatch = Regex("^([a-zA-Z0-9_]+)(.*)$").find(afterPrefix) ?: return null
+                val rawName = nameMatch.groupValues[1]
+                val spec = toolNames[rawName.lowercase()] ?: return null
+                val rest = nameMatch.groupValues[2].trim()
+                val args = parseFlexibleArgs(rest, spec)
+                return DonkeyToolCall(id = "od_${spec.name}", name = spec.name, args = args)
+            }
+
+            // Format 3: Pure JSON object {"tool": "...", "args": {...}}
+            if (cleaned.startsWith("{") && cleaned.endsWith("}")) {
+                val obj = runCatching { lenientJson.parseToJsonElement(cleaned) as? JsonObject }.getOrNull() ?: return null
+                val rawName = (obj["tool"] ?: obj["name"])?.toString()?.trim('"') ?: return null
+                val spec = toolNames[rawName.lowercase()] ?: return null
+                val args = (obj["args"] ?: obj["arguments"] ?: obj["parameters"]) as? JsonObject
+                    ?: kotlinx.serialization.json.buildJsonObject {}
+                return DonkeyToolCall(id = "od_${spec.name}", name = spec.name, args = args)
+            }
+
+            return null
+        }
+
+        private fun parseFlexibleArgs(rest: String, spec: DonkeyToolSpec): JsonObject {
+            if (rest.isEmpty() || rest == "()" || rest == "{}") {
+                return kotlinx.serialization.json.buildJsonObject {}
+            }
+            val braceStart = rest.indexOf('{')
+            val braceEnd = rest.lastIndexOf('}')
+            if (braceStart >= 0 && braceEnd > braceStart) {
+                val jsonSlice = rest.substring(braceStart, braceEnd + 1)
+                val parsed = runCatching { lenientJson.parseToJsonElement(jsonSlice) as? JsonObject }.getOrNull()
+                if (parsed != null) return parsed
+            }
+            // Fallback for single positional argument: ("John 3:16") or ("salt")
+            val parenMatch = Regex("^\\((.*)\\)$").find(rest)
+            if (parenMatch != null) {
+                val inner = parenMatch.groupValues[1].trim().trim('"', '\'')
+                val firstProp = (spec.schema["properties"] as? JsonObject)?.keys?.firstOrNull()
+                if (firstProp != null && inner.isNotEmpty()) {
+                    return kotlinx.serialization.json.buildJsonObject {
+                        put(firstProp, kotlinx.serialization.json.JsonPrimitive(inner))
+                    }
+                }
+            }
+            return kotlinx.serialization.json.buildJsonObject {}
+        }
 
         /**
          * Cleans up small on-device model output:

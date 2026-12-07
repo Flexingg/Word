@@ -187,4 +187,74 @@ class DonkeyRouterTest {
         assertEquals(DonkeySource.ON_DEVICE, res.source)
         assertEquals("Leviticus 2:13 mentions adding salt to grain offerings.", res.text)
     }
+
+    @Test
+    fun onDeviceModelCanCallReadToolAndSynthesizeAnswer() = runTest {
+        var callCount = 0
+        val searchTool = DonkeyToolSpec(
+            name = "word_search_bible",
+            description = "Search BSB verses.",
+            schema = buildJsonObject {
+                put("properties", buildJsonObject { put("query", buildJsonObject {}) })
+            },
+        )
+        val localHandler = object : LocalIntentHandler {
+            override suspend fun handle(query: String, activeScopes: Set<String>, contextHint: String?) =
+                LocalOutcome.NeedsLlm(DonkeyContextPacket("Your question only"))
+        }
+        val engine = object : OnDeviceEngine {
+            override val engineName = "Gemma"
+            override val status: Flow<OnDeviceStatus> = MutableStateFlow(OnDeviceStatus.Unsupported("test"))
+            override suspend fun generate(
+                systemPrompt: String,
+                userPrompt: String,
+                context: DonkeyContextPacket,
+                history: List<ChatHistoryTurn>,
+            ): OnDeviceResult {
+                callCount++
+                return if (callCount == 1) {
+                    OnDeviceResult.Answered("""TOOL: word_search_bible {"query": "salt"}""", "Gemma · On-device")
+                } else {
+                    assertTrue(context.formattedContext().contains("Matthew 5:13"))
+                    OnDeviceResult.Answered("Jesus calls believers the salt of the earth in Matthew 5:13.", "Gemma · On-device")
+                }
+            }
+        }
+        val cloud = object : CloudLlmClient {
+            override fun newSession(
+                config: CloudRequestConfig,
+                systemPrompt: String,
+                history: List<ChatHistoryTurn>,
+                userPrompt: String,
+                tools: List<DonkeyToolSpec>,
+            ) = error("Cloud should not be called")
+            override suspend fun testConnection(config: CloudRequestConfig) = Result.success(emptyList<String>())
+        }
+        val executor = object : DonkeyToolExecutor {
+            override suspend fun availableTools(activeScopes: Set<String>) = listOf(searchTool)
+            override suspend fun execute(name: String, args: JsonObject): String {
+                assertEquals("word_search_bible", name)
+                return "Matthew 5:13: You are the salt of the earth."
+            }
+        }
+        val r = DonkeyRouter(profile, localHandler, engine, cloud, executor)
+        val res = r.ask("What did Jesus say about salt?", DonkeySettings()) as DonkeyTurnResult.Answered
+        assertEquals(DonkeySource.ON_DEVICE, res.source)
+        assertTrue(res.engineLabel.contains("1 tool"))
+        assertTrue(res.text.contains("Matthew 5:13"))
+    }
+
+    @Test
+    fun onDeviceToolParserHandlesFunctionParenSyntax() {
+        val passageTool = DonkeyToolSpec(
+            name = "word_get_passage",
+            description = "Read a passage.",
+            schema = buildJsonObject {
+                put("properties", buildJsonObject { put("reference", buildJsonObject {}) })
+            },
+        )
+        val parsed = DonkeyRouter.parseOnDeviceToolCall("""TOOL: word_get_passage("John 3:16")""", listOf(passageTool))
+        assertEquals("word_get_passage", parsed?.name)
+        assertEquals("John 3:16", parsed?.args?.get("reference")?.toString()?.trim('"'))
+    }
 }
