@@ -303,6 +303,8 @@ fun WordApp(
                             NoteEditor(kind = NoteKind.PLAN.id, planId = planId, planDay = day, day = iso, title = "$name - Day $day"),
                         )
                     },
+                    onOpenSearch = { navController.navigate(Search()) },
+                    onAskDonkey = if (donkeySettings.enabled) { { openDonkey() } } else null,
                 )
             }
             fluidComposable<Progress>(

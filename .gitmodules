@@ -1,0 +1,3 @@
+[submodule "donkey"]
+	path = donkey
+	url = https://github.com/Flexingg/balaams-donkey.git

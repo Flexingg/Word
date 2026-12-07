@@ -4,11 +4,13 @@ import app.word.core.data.BibleRepository
 import app.word.core.data.HabitRepository
 import app.word.core.data.MemoryRepository
 import app.word.core.data.Note
+import app.word.core.data.PlanRepository
 import app.word.core.data.PrayerRepository
 import app.word.core.data.UserRepository
 import app.word.core.model.NoteKind
 import app.word.core.model.ReferenceFormatter
 import app.word.core.model.VerseId
+import app.word.core.modules.ModuleRepository
 import com.cor925.donkey.bridge.ConnectedPeer
 import com.cor925.donkey.bridge.DonkeyBridgeClient
 import com.cor925.donkey.core.DonkeyToolExecutor
@@ -36,6 +38,8 @@ class WordDonkeyTools @Inject constructor(
     private val prayerRepo: PrayerRepository,
     private val memoryRepo: MemoryRepository,
     private val habitRepo: HabitRepository,
+    private val planRepo: PlanRepository,
+    private val moduleRepo: ModuleRepository,
     private val bridgeClient: DonkeyBridgeClient,
 ) : DonkeyToolExecutor {
 
@@ -50,6 +54,7 @@ class WordDonkeyTools @Inject constructor(
                         name = "word_get_passage",
                         description = "Read a Bible passage in the BSB by reference (e.g. 'John 3:16' or 'Rom 8:1-4').",
                         schema = objSchema("reference" to "Bible reference string"),
+                        keywords = listOf("passage", "verse", "read", "chapter", "quote", "text"),
                     ),
                 )
                 add(
@@ -57,6 +62,7 @@ class WordDonkeyTools @Inject constructor(
                         name = "word_search_bible",
                         description = "Search the BSB Bible text for keywords or phrases.",
                         schema = objSchema("query" to "Search phrase"),
+                        keywords = listOf("search", "find", "verses", "about", "mention", "where"),
                     ),
                 )
                 add(
@@ -64,6 +70,7 @@ class WordDonkeyTools @Inject constructor(
                         name = "word_get_strongs",
                         description = "Look up a Strong's Hebrew or Greek lexicon entry (e.g. G26, H2617).",
                         schema = objSchema("code" to "Strong's code"),
+                        keywords = listOf("strongs", "greek", "hebrew", "lexicon", "original", "meaning", "word"),
                     ),
                 )
                 add(
@@ -71,6 +78,7 @@ class WordDonkeyTools @Inject constructor(
                         name = "word_get_cross_refs",
                         description = "Get top cross-references for a Bible verse (e.g. 'John 3:16').",
                         schema = objSchema("reference" to "Verse reference"),
+                        keywords = listOf("cross", "reference", "parallel", "related", "xref"),
                     ),
                 )
                 add(
@@ -78,6 +86,31 @@ class WordDonkeyTools @Inject constructor(
                         name = "word_book_stats",
                         description = "Get chapter and verse counts for a Bible book, or pass 'longest' / 'shortest' for top books.",
                         schema = objSchema("query" to "Book name (e.g. 'Romans'), 'longest', or 'shortest'"),
+                        keywords = listOf("longest", "shortest", "chapters", "count", "how many", "book", "stats"),
+                    ),
+                )
+                add(
+                    DonkeyToolSpec(
+                        name = "word_commentary",
+                        description = "Read installed Library commentaries for a Bible verse (e.g. 'John 3:16').",
+                        schema = objSchema("reference" to "Verse reference"),
+                        keywords = listOf("commentary", "commentaries", "explain", "scholar", "meaning", "library"),
+                    ),
+                )
+                add(
+                    DonkeyToolSpec(
+                        name = "word_compare_translations",
+                        description = "Compare BSB and any installed Library Bible translations for a verse.",
+                        schema = objSchema("reference" to "Verse reference"),
+                        keywords = listOf("compare", "translation", "translations", "kjv", "version", "rendering"),
+                    ),
+                )
+                add(
+                    DonkeyToolSpec(
+                        name = "word_memory_due",
+                        description = "List memory verses currently due for spaced-repetition review.",
+                        schema = objSchema(),
+                        keywords = listOf("memory", "memorize", "due", "review", "deck", "cards"),
                     ),
                 )
                 add(
@@ -89,6 +122,7 @@ class WordDonkeyTools @Inject constructor(
                             "end_verse_id" to "Integer VerseId end (optional)",
                         ),
                         requiresConfirmation = true,
+                        keywords = listOf("memorize", "memory", "add", "card"),
                     ),
                 )
             }
@@ -98,6 +132,15 @@ class WordDonkeyTools @Inject constructor(
                         name = "word_get_reading_progress",
                         description = "Get the user's Bible reading streak and overall Bible coverage stats.",
                         schema = objSchema(),
+                        keywords = listOf("streak", "progress", "habit", "reading", "coverage", "correlate"),
+                    ),
+                )
+                add(
+                    DonkeyToolSpec(
+                        name = "word_reading_plan_today",
+                        description = "Get today's reading plan assignments and completion status.",
+                        schema = objSchema(),
+                        keywords = listOf("plan", "today", "behind", "schedule", "reading"),
                     ),
                 )
             }
@@ -107,6 +150,7 @@ class WordDonkeyTools @Inject constructor(
                         name = "word_search_notes",
                         description = "Search the user's personal Bible study notes.",
                         schema = objSchema("query" to "Search text"),
+                        keywords = listOf("note", "notes", "journal", "wrote", "wiki", "study"),
                     ),
                 )
                 add(
@@ -115,16 +159,26 @@ class WordDonkeyTools @Inject constructor(
                         description = "Save a new free study note in Word.",
                         schema = objSchema("title" to "Note title", "body" to "Markdown body"),
                         requiresConfirmation = true,
+                        keywords = listOf("save", "note", "write", "draft", "journal"),
                     ),
                 )
             }
             if (WordDonkeyScopes.PRAYER in activeScopes) {
                 add(
                     DonkeyToolSpec(
+                        name = "word_prayer_list",
+                        description = "List the user's active or answered prayers (pass 'praying' or 'answered').",
+                        schema = objSchema("status" to "'praying' or 'answered'"),
+                        keywords = listOf("prayer", "prayers", "praying", "answered", "list"),
+                    ),
+                )
+                add(
+                    DonkeyToolSpec(
                         name = "word_add_prayer",
                         description = "Add a new prayer request to the user's Prayer list.",
                         schema = objSchema("title" to "Short prayer title", "details" to "Optional details"),
                         requiresConfirmation = true,
+                        keywords = listOf("pray", "prayer", "add", "request"),
                     ),
                 )
             }
@@ -204,6 +258,41 @@ class WordDonkeyTools @Inject constructor(
                     }
                 }
             }
+            "word_commentary" -> {
+                val refStr = args.str("reference")
+                val ref = bible.referenceParser().parse(refStr) ?: error("Could not parse reference: $refStr")
+                val verse = VerseId.of(ref.book, ref.chapter, ref.verseStart ?: 1)
+                val hits = moduleRepo.commentaryFor(verse)
+                if (hits.isEmpty()) "No installed commentaries have an entry for ${bible.label(verse)}."
+                else hits.take(3).joinToString("\n\n") { h ->
+                    "${h.module.name}: ${h.entry.text.take(350)}"
+                }
+            }
+            "word_compare_translations" -> {
+                val refStr = args.str("reference")
+                val ref = bible.referenceParser().parse(refStr) ?: error("Could not parse reference: $refStr")
+                val verse = VerseId.of(ref.book, ref.chapter, ref.verseStart ?: 1)
+                val bsb = bible.snippet(verse)
+                val others = moduleRepo.compare(verse)
+                buildString {
+                    append("BSB (${bsb.label}): ${bsb.text}")
+                    if (others.isEmpty()) {
+                        append("\nNo additional Bible translations installed in Library.")
+                    } else {
+                        others.take(4).forEach { (mod, text) ->
+                            append("\n${mod.name}: $text")
+                        }
+                    }
+                }
+            }
+            "word_memory_due" -> {
+                val due = memoryRepo.queue()
+                if (due.isEmpty()) "No memory verses are due for review right now."
+                else {
+                    val refs = due.take(8).map { bible.label(VerseId(it.verseStart), VerseId(it.verseEnd)) }
+                    "${due.size} memory verse(s) due: ${refs.joinToString(", ")}"
+                }
+            }
             "word_get_reading_progress" -> {
                 val stats = habitRepo.snapshot()
                 buildJsonObject {
@@ -214,11 +303,33 @@ class WordDonkeyTools @Inject constructor(
                     put("percent_complete", JsonPrimitive((stats.coverage.whole.fraction * 100f).toInt()))
                 }.toString()
             }
+            "word_reading_plan_today" -> {
+                val readings = planRepo.todayReadings.first()
+                if (readings.isEmpty()) "No active reading plan assignments for today."
+                else readings.map { r ->
+                    val status = if (r.dayComplete) "Done" else "${r.doneChapters.size}/${r.chapters.size} chapters read"
+                    val chLabel = r.chapters.map { bible.label(VerseId.of(it.book, it.chapter, 1)).substringBefore(':') }.joinToString(", ")
+                    "${r.subscribed.plan.name} (Day ${r.day.day}): $chLabel — $status"
+                }.joinToString("\n")
+            }
             "word_search_notes" -> {
                 val q = args.str("query")
                 val notes = userRepo.observeNotes(query = q).first().take(5)
                 if (notes.isEmpty()) "No personal notes matched '$q'."
                 else notes.joinToString("\n\n") { "${it.title}: ${it.body.take(300)}" }
+            }
+            "word_prayer_list" -> {
+                val status = args.str("status").lowercase()
+                val wantAnswered = "answer" in status
+                val list = prayerRepo.prayers.first().filter { it.answered == wantAnswered }.take(10)
+                if (list.isEmpty()) {
+                    if (wantAnswered) "No answered prayers recorded yet." else "Your praying list is currently empty."
+                } else {
+                    list.joinToString("\n") { p ->
+                        val note = if (wantAnswered && p.answerNote.isNotBlank()) " — ${p.answerNote.take(100)}" else ""
+                        "- ${p.title}$note"
+                    }
+                }
             }
             "word_save_note" -> {
                 val title = args.str("title").ifBlank { "Study Note" }

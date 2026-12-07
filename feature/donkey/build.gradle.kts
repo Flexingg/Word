@@ -17,11 +17,12 @@ android {
 }
 
 dependencies {
-    api(project(":donkey:core"))
-    api(project(":donkey:ui"))
-    implementation(project(":donkey:bridge"))
+    api("com.cor925.donkey:core")
+    api("com.cor925.donkey:ui")
+    implementation("com.cor925.donkey:bridge")
     implementation(project(":core:model"))
     implementation(project(":core:data"))
+    implementation(project(":core:modules"))
 
     val bom = platform(libs.androidx.compose.bom)
     implementation(bom)

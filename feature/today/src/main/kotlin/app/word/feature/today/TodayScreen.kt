@@ -40,6 +40,7 @@ import androidx.compose.material.icons.outlined.Eco
 import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Search
 import app.word.core.designsystem.fluid.Button
 import androidx.compose.material3.ButtonDefaults
 import app.word.core.designsystem.fluid.Card
@@ -89,6 +90,10 @@ fun TodayScreen(
     onDayNote: (isoDate: String) -> Unit,
     /** Opens (or starts) the note of one plan day. */
     onPlanNote: (planId: String, planName: String, planDay: Int, isoDate: String) -> Unit,
+    /** Opens the built-in quick search across verses, notes, marks, and Strong's. */
+    onOpenSearch: (() -> Unit)? = null,
+    /** Opens Balaam's Donkey directly (null when disabled in settings). */
+    onAskDonkey: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     viewModel: TodayViewModel = hiltViewModel(),
 ) {
@@ -111,6 +116,12 @@ fun TodayScreen(
     ) {
         // Cards rise in one after another the first time Today opens; n is each card's order on screen.
         var n = 0
+
+        if (onOpenSearch != null) {
+            fluidItem(appear, "quick-search", n++) {
+                QuickSearchBar(onOpenSearch = onOpenSearch, onAskDonkey = onAskDonkey)
+            }
+        }
 
         items(stats.unseenMilestones, key = { "ms-" + it.milestone.id }) { m ->
             MilestoneBanner(m, onDismiss = { viewModel.dismissMilestone(m.milestone.id) })
@@ -515,6 +526,51 @@ private fun DayNoteCard(note: Note?, onClick: () -> Unit) {
                 )
             }
             Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = if (note == null) "Write today's note" else "Open today's note")
+        }
+    }
+}
+
+@Composable
+private fun QuickSearchBar(
+    onOpenSearch: () -> Unit,
+    onAskDonkey: (() -> Unit)?,
+) {
+    androidx.compose.material3.Surface(
+        shape = androidx.compose.foundation.shape.CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .clickable(role = Role.Button, onClick = onOpenSearch),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 18.dp, end = if (onAskDonkey != null) 6.dp else 18.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(
+                androidx.compose.material.icons.Icons.Outlined.Search,
+                contentDescription = "Search",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = "Search verses, notes, Strong's…",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            if (onAskDonkey != null) {
+                app.word.core.designsystem.fluid.IconButton(onClick = onAskDonkey) {
+                    Icon(
+                        com.cor925.donkey.ui.DonkeyIcons.Donkey,
+                        contentDescription = "Ask Balaam's Donkey",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
         }
     }
 }

@@ -21,7 +21,7 @@ dependencies {
     implementation(project(":core:media"))
     implementation(project(":feature:library"))
     implementation(project(":feature:notes"))
-    implementation(project(":donkey:ui"))
+    implementation("com.cor925.donkey:ui")
     val bom = platform(libs.androidx.compose.bom)
     implementation(bom)
     implementation(libs.androidx.compose.ui)
