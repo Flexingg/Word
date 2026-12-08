@@ -286,7 +286,7 @@ class WordDonkeyTools @Inject constructor(
                 }
             }
             "word_memory_due" -> {
-                val due = memoryRepo.queue()
+                val due = memoryRepo.queue().filter { !it.isCatechism }
                 if (due.isEmpty()) "No memory verses are due for review right now."
                 else {
                     val refs = due.take(8).map { bible.label(VerseId(it.verseStart), VerseId(it.verseEnd)) }
