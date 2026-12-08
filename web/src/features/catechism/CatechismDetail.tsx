@@ -128,7 +128,7 @@ export default function CatechismDetail() {
       <SourceUpdate cat={cat} />
 
       <div className={s.actions}>
-        <Button size="sm" icon="play" to={`/catechism/${cat.id}/recite`} disabled={items.length === 0} data-testid="recite">
+        <Button size="sm" icon="play" to={`/catechism/${cat.id}/recite`} disabled={items.length === 0}>
           Recite
         </Button>
         <Button size="sm" variant="tonal" icon="sparkle" to={`/catechism/review?c=${cat.id}`} disabled={!memorizing}>

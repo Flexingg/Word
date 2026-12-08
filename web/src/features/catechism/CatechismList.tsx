@@ -51,7 +51,7 @@ export default function CatechismList() {
         }
       />
       <div className={s.actions}>
-        <Button size="sm" variant="tonal" icon="sparkle" to="/catechism/review" data-testid="start-review">
+        <Button size="sm" variant="tonal" icon="sparkle" to="/catechism/review">
           {totalDue > 0 ? `Review (${totalDue} due)` : 'Review'}
         </Button>
         <Button size="sm" variant="tonal" icon="download" onClick={() => fileInput.current?.click()}>

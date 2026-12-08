@@ -196,7 +196,8 @@ export function progressMap(
   cards: readonly CardLite[],
 ): Record<string, number> {
   const out: Record<string, number> = {};
-  for (const catId of circleCatechismIds) {
+  // The rules cap the map at 50 entries.
+  for (const catId of circleCatechismIds.slice(0, 50)) {
     const m = personalFor(mine, cid, { id: catId });
     if (m) out[catId] = memorizedCount(cards, m.id, m.items);
   }
