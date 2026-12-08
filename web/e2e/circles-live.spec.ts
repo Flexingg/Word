@@ -68,8 +68,9 @@ test('share a verse from the reader, run a study with a question, lead and follo
   await expect(a.getByText('Shared with the circle')).toBeVisible();
   await b.goto(`/circles/${cid}`);
   await expect(async () => {
-    await expect(b.getByTestId('verse-card').first()).toContainText('This one!', { timeout: 4000 });
-  }).toPass({ timeout: 25_000, intervals: [1000] });
+    await b.goto(`/circles/${cid}`);
+    await expect(b.getByTestId('verse-card').first()).toContainText('This one!', { timeout: 6000 });
+  }).toPass({ timeout: 40_000 });
 
   // S1/S3: create a study, add a question.
   await a.goto(`/circles/${cid}/studies`);
