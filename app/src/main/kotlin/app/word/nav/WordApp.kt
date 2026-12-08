@@ -131,6 +131,13 @@ import app.word.feature.reader.LexiconScreen
 import app.word.feature.reader.ReaderScreen
 import app.word.feature.search.SearchScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.word.feature.circles.CircleHomeScreen
+import app.word.feature.circles.CircleJoinScreen
+import app.word.feature.circles.CirclePrayerScreen
+import app.word.feature.circles.CircleSettingsScreen
+import app.word.feature.circles.CirclesAvailabilityViewModel
+import app.word.feature.circles.CirclesScreen
+import app.word.feature.circles.CirclesTodayCard
 import app.word.feature.donkey.WordDonkeySettingsRoute
 import app.word.feature.donkey.WordDonkeySheetHost
 import app.word.feature.donkey.WordDonkeyViewModel
@@ -145,7 +152,9 @@ fun WordApp(
     playerViewModel: PlayerViewModel = hiltViewModel(),
     userEvents: UserEventsViewModel = hiltViewModel(),
     donkeyViewModel: WordDonkeyViewModel = hiltViewModel(),
+    circlesAvailability: CirclesAvailabilityViewModel = hiltViewModel(),
 ) {
+    val circlesAvailable = circlesAvailability.available
     val navController = rememberNavController()
     var playerExpanded by rememberSaveable { mutableStateOf(false) }
     var carMode by rememberSaveable { mutableStateOf(false) }
@@ -193,7 +202,8 @@ fun WordApp(
         isRouteOf(NoteEditor::class) || isRoute(Progress) || isRoute(YearInReview) || isRouteOf(PlanDetail::class) || isRoute(PlanBuilder) ||
         isRoute(FlagQueue) || isRouteOf(ShareImport::class) || isRoute(MemoryReview) || isRoute(MemoryDeck) ||
         isRouteOf(PrayerEditor::class) || isRouteOf(PrayerLink::class) || isRouteOf(PrayerPerson::class) || isRouteOf(Wiki::class) ||
-        isRoute(Library) || isRouteOf(ModuleBook::class) || isRoute(DonkeySettings)
+        isRoute(Library) || isRouteOf(ModuleBook::class) || isRoute(DonkeySettings) ||
+        isRoute(Circles) || isRouteOf(CircleHome::class) || isRouteOf(CircleSettings::class) || isRouteOf(CirclePrayerDetail::class) || isRouteOf(CircleJoin::class)
     val showBottomBar = topLevel != null
     val reduceMotion = WordTheme.fluid.reduceMotion
     val density = LocalDensity.current
@@ -305,6 +315,9 @@ fun WordApp(
                     },
                     onOpenSearch = { navController.navigate(Search()) },
                     onAskDonkey = if (donkeySettings.enabled) { { openDonkey() } } else null,
+                    circlesCard = if (circlesAvailable) {
+                        { CirclesTodayCard(onOpenCircles = { navController.navigate(Circles) }, onOpenCircle = { navController.navigate(CircleHome(it)) }) }
+                    } else null,
                 )
             }
             fluidComposable<Progress>(
@@ -491,7 +504,38 @@ fun WordApp(
                 onOpenMemory = { navController.navigate(MemoryDeck) },
                 onOpenLibrary = { navController.navigate(Library) },
                 onOpenDonkey = { navController.navigate(DonkeySettings) },
+                onOpenCircles = if (circlesAvailable) { { navController.navigate(Circles) } } else null,
             ) }
+            fluidComposable<Circles>(
+                deepLinks = listOf(navDeepLink<Circles>(basePath = "${DEEP_LINK_BASE}circles")),
+            ) {
+                CirclesScreen(
+                    onBack = { if (!navController.popBackStack()) navController.navigateTopLevel(Today) },
+                    onOpenCircle = { navController.navigate(CircleHome(it)) },
+                )
+            }
+            fluidComposable<CircleHome> {
+                CircleHomeScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenSettings = { navController.navigate(CircleSettings(it)) },
+                    onOpenPrayer = { cid, pid -> navController.navigate(CirclePrayerDetail(cid, pid)) },
+                )
+            }
+            fluidComposable<CircleSettings> {
+                CircleSettingsScreen(
+                    onBack = { navController.popBackStack() },
+                    onLeft = { if (!navController.popBackStack<Circles>(inclusive = false)) navController.navigate(Circles) { popUpTo<Today>() } },
+                )
+            }
+            fluidComposable<CirclePrayerDetail> { CirclePrayerScreen(onBack = { navController.popBackStack() }) }
+            fluidComposable<CircleJoin>(
+                deepLinks = listOf(navDeepLink<CircleJoin>(basePath = INVITE_LINK_BASE)),
+            ) {
+                CircleJoinScreen(
+                    onBack = { if (!navController.popBackStack()) navController.navigateTopLevel(Today) },
+                    onOpenCircle = { cid -> navController.navigate(CircleHome(cid)) { popUpTo<CircleJoin> { inclusive = true } } },
+                )
+            }
             fluidComposable<DonkeySettings>(
                 deepLinks = listOf(navDeepLink<DonkeySettings>(basePath = "${DEEP_LINK_BASE}donkey/settings")),
             ) {

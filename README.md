@@ -25,7 +25,7 @@ Memory-friendly settings live in `gradle.properties`.
 
 ## Modules
 
-`app`, `core:{designsystem,model,database,data,media,modules}`, `feature:{today,reader,audio,notes,prayer,memory,plans,search,settings,progress,library}`.
+`app`, `core:{designsystem,model,database,data,media,modules,circles}`, `feature:{today,reader,audio,notes,prayer,memory,plans,search,settings,progress,library,circles}`.
 
 ## Wiki
 
@@ -132,3 +132,7 @@ GitHub Actions (`.github/workflows/build.yml`) builds `bible.db` from WordWideWe
 - **Manual run on a branch** (Actions > Build > Run workflow): a `preview-<branch>` pre-release with that branch's APK, replaced on each run.
 
 Release signing uses the repo secrets `WORD_KEYSTORE_BASE64`, `WORD_KEYSTORE_PASSWORD`, `WORD_KEY_ALIAS` and `WORD_KEY_PASSWORD`. Without them, CI publishes a debug-signed APK. To build a signed release locally, export `WORD_KEYSTORE_FILE` plus the same variables, then run `./gradlew :app:assembleRelease`.
+
+## Circles
+
+Small private groups (spouse, family, Bible study) in the play build; see `docs/circles-proposal.md` and the Firestore contract in `docs/circles-schema.md`. Entry points: Settings > Study tools > Circles, the "Your circles" card on Today, `word://circles`, and invite links `https://word.cor925.com/j/{cid}/{token}` (App Link, play manifest). `core:circles` holds the models, the contract mapping, `CirclesBackend` and the logic; the Firestore implementation is `app/src/play/.../FirestoreCirclesBackend.kt`; the foss build binds a no-op backend and shows "not available in this build". Needs Google sign-in; everything else works offline without an account.

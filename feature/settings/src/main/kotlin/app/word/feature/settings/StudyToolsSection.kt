@@ -28,8 +28,9 @@ internal fun StudyToolsSection(
     onOpenMemory: (() -> Unit)?,
     onOpenLibrary: (() -> Unit)?,
     onOpenDonkey: (() -> Unit)? = null,
+    onOpenCircles: (() -> Unit)? = null,
 ) {
-    if (onOpenMemory == null && onOpenLibrary == null && onOpenDonkey == null) return
+    if (onOpenMemory == null && onOpenLibrary == null && onOpenDonkey == null && onOpenCircles == null) return
     FluidSectionHeader("Study tools")
     FluidGroup {
         var shown = false
@@ -45,6 +46,11 @@ internal fun StudyToolsSection(
         if (onOpenDonkey != null) {
             if (shown) FluidGroupDivider()
             StudyToolRow("Balaam's Donkey", "Offline search, on-device AI, and optional cloud study assistant", onOpenDonkey)
+            shown = true
+        }
+        if (onOpenCircles != null) {
+            if (shown) FluidGroupDivider()
+            StudyToolRow("Circles", "Read and pray together with your spouse, family or study group", onOpenCircles)
         }
     }
 }

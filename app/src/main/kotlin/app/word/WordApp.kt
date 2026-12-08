@@ -3,6 +3,7 @@ package app.word
 import android.app.Activity
 import android.app.Application
 import android.os.Bundle
+import app.word.core.circles.ProgressPublisher
 import app.word.core.data.HabitEngine
 import app.word.core.data.vault.VaultSyncScheduler
 import app.word.core.habit.PrayerReminderScheduler
@@ -20,6 +21,7 @@ class WordApp : Application() {
     @Inject lateinit var widgets: WidgetUpdater
     @Inject lateinit var prayerReminders: PrayerReminderScheduler
     @Inject lateinit var syncBackend: SyncBackend
+    @Inject lateinit var circlesProgress: ProgressPublisher
 
     override fun onCreate() {
         app.word.core.model.Labs.enabled = BuildConfig.LABS
@@ -39,6 +41,7 @@ class WordApp : Application() {
         widgets.start()
         prayerReminders.start()
         FlavorInit.install()
+        circlesProgress.start() // keeps the Circles progress doc current while shared; a no-op in foss
         syncBackend.start() // cloud sync in the play build, a no-op in foss; never blocks the main thread
     }
 }

@@ -3,6 +3,8 @@ package app.word.feature.prayer
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.word.core.circles.Circle
+import app.word.core.circles.CirclesRepository
 import app.word.core.data.BibleRepository
 import app.word.core.data.Prayer
 import app.word.core.data.PrayerGroup
@@ -65,6 +67,7 @@ class PrayerEditorViewModel @Inject constructor(
     handle: SavedStateHandle,
     private val repo: PrayerRepository,
     private val bible: BibleRepository,
+    private val circlesRepo: CirclesRepository,
 ) : ViewModel() {
     private val existingId: String? = handle.get<String>("prayerId")
     val id: String = existingId ?: handle.get<String>("newId") ?: repo.newId().also { handle["newId"] = it }
@@ -92,6 +95,20 @@ class PrayerEditorViewModel @Inject constructor(
     private val bookNames: StateFlow<Map<Int, String>> = flow { emit(bible.books().associate { it.id to it.name }) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
     private val snippets = ConcurrentHashMap<PrayerPassage, String>()
+
+    /** The circles this prayer can be shared to (empty when signed out or in the foss build). */
+    val shareTargets: StateFlow<List<Circle>> = (if (circlesRepo.available) circlesRepo.circles else kotlinx.coroutines.flow.flowOf(emptyList()))
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** "Share to circle…": copies the saved prayer into [circle], linked back by its id. */
+    fun shareToCircle(circle: Circle) {
+        flush()
+        viewModelScope.launch {
+            circlesRepo.sharePersonalPrayer(circle.id, id)
+                .onSuccess { _messages.send("Shared to ${circle.name}") }
+                .onFailure { _messages.send(it.message ?: "Couldn't share") }
+        }
+    }
 
     private val _messages = Channel<String>(Channel.BUFFERED)
     val messages = _messages.receiveAsFlow()

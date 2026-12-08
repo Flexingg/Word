@@ -1,0 +1,65 @@
+package app.word.feature.circles
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.word.core.designsystem.fluid.Card
+
+/**
+ * The compact "Your circles" card on Today: the newest few activity items across circles. Not shown at all in the
+ * foss build; signed out or without circles it is a one-line invitation to open Circles.
+ */
+@Composable
+fun CirclesTodayCard(
+    onOpenCircles: () -> Unit,
+    onOpenCircle: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: CirclesTodayViewModel = hiltViewModel(),
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    if (!state.available) return
+    val scheme = MaterialTheme.colorScheme
+    Card(
+        onClick = { if (state.items.size == 1) onOpenCircle(state.items[0].first.id) else onOpenCircles() },
+        modifier = modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = scheme.secondaryContainer, contentColor = scheme.onSecondaryContainer),
+        shape = MaterialTheme.shapes.extraLarge,
+    ) {
+        Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Icon(Icons.Outlined.Groups, null, Modifier.size(24.dp))
+                Text("Your circles", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null)
+            }
+            when {
+                !state.signedIn -> Text("Read and pray together with family and friends. Sign in to start.", style = MaterialTheme.typography.bodyMedium)
+                state.circleCount == 0 -> Text("Start a circle for your spouse, family or study group.", style = MaterialTheme.typography.bodyMedium)
+                state.items.isEmpty() -> Text("No activity yet.", style = MaterialTheme.typography.bodyMedium)
+                else -> state.items.forEach { (circle, a) ->
+                    Text(
+                        (if (state.circleCount > 1) "${circle.name}: " else "") + a.summary,
+                        style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}

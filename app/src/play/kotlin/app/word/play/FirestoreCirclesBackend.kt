@@ -1,0 +1,263 @@
+package app.word.play
+
+import android.content.Context
+import android.util.Log
+import app.word.core.circles.Activity
+import app.word.core.circles.ArrayRemove
+import app.word.core.circles.ArrayUnion
+import app.word.core.circles.Circle
+import app.word.core.circles.CirclePrayer
+import app.word.core.circles.CirclesBackend
+import app.word.core.circles.Contract
+import app.word.core.circles.Increment
+import app.word.core.circles.Invite
+import app.word.core.circles.Member
+import app.word.core.circles.MemberProgress
+import app.word.core.circles.PrayerUpdate
+import app.word.core.circles.ServerTime
+import app.word.core.circles.Shares
+import com.google.firebase.Timestamp
+import com.google.firebase.firestore.CollectionReference
+import com.google.firebase.firestore.DocumentReference
+import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.DocumentSnapshot.ServerTimestampBehavior
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.Date
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * Circles over Firestore, exactly docs/circles-schema.md: top-level `circles/{cid}` and its subcollections. Live data
+ * comes from snapshot listeners (local persistence is on, see [PlayFirebase]); writes are committed with a short wait
+ * so that an offline write is queued and reported as done instead of hanging the screen.
+ */
+@Singleton
+internal class FirestoreCirclesBackend @Inject constructor(
+    @ApplicationContext private val context: Context,
+) : CirclesBackend {
+    override val isAvailable = true
+
+    private val fs: FirebaseFirestore get() { PlayFirebase.init(context); return PlayFirebase.firestore }
+    private fun circles(): CollectionReference = fs.collection("circles")
+    private fun circle(cid: String): DocumentReference = circles().document(cid)
+    private fun sub(cid: String, name: String): CollectionReference = circle(cid).collection(name)
+
+    // ----- reading ----------------------------------------------------------------------------------------------
+
+    /** Document data with timestamps as epoch ms (pending server timestamps estimated, so they are never null). */
+    private fun DocumentSnapshot.map(): Map<String, Any?>? = getData(ServerTimestampBehavior.ESTIMATE)?.let(::fromFirestore)
+
+    private fun <T> listen(query: Query, convert: (DocumentSnapshot) -> T?): Flow<List<T>> = callbackFlow {
+        val reg = query.addSnapshotListener { snap, err ->
+            if (err != null) { Log.w(TAG, "listener ended: ${err.message}"); trySend(emptyList()); return@addSnapshotListener }
+            if (snap != null) trySend(snap.documents.mapNotNull(convert))
+        }
+        awaitClose { reg.remove() }
+    }.flowOn(Dispatchers.IO)
+
+    override fun observeMyCircles(uid: String): Flow<List<Circle>> =
+        listen(circles().whereArrayContains("members", uid)) { d -> d.map()?.let { Contract.circleFromMap(d.id, it) } }
+
+    override fun observeCircle(cid: String): Flow<Circle?> = callbackFlow {
+        val reg = circle(cid).addSnapshotListener { snap, err ->
+            if (err != null) { trySend(null); return@addSnapshotListener }
+            trySend(snap?.map()?.let { Contract.circleFromMap(snap.id, it) })
+        }
+        awaitClose { reg.remove() }
+    }.flowOn(Dispatchers.IO)
+
+    override fun observeMembers(cid: String): Flow<List<Member>> =
+        listen(sub(cid, "members")) { d -> d.map()?.let { Contract.memberFromMap(d.id, it) } }
+
+    override fun observeProgress(cid: String): Flow<List<MemberProgress>> =
+        listen(sub(cid, "progress")) { d -> d.map()?.let { Contract.progressFromMap(d.id, it) } }
+
+    override fun observeInvites(cid: String): Flow<List<Invite>> =
+        listen(sub(cid, "invites")) { d -> d.map()?.let { Contract.inviteFromMap(d.id, it) } }
+
+    override fun observePrayers(cid: String): Flow<List<CirclePrayer>> =
+        listen(sub(cid, "prayers").orderBy("created", Query.Direction.DESCENDING)) { d -> d.map()?.let { Contract.prayerFromMap(d.id, it) } }
+
+    override fun observePrayerUpdates(cid: String, pid: String): Flow<List<PrayerUpdate>> =
+        listen(sub(cid, "prayers").document(pid).collection("updates").orderBy("created")) { d -> d.map()?.let { Contract.prayerUpdateFromMap(d.id, it) } }
+
+    override fun observeActivity(cid: String, limit: Int): Flow<List<Activity>> =
+        listen(sub(cid, "activity").orderBy("at", Query.Direction.DESCENDING).limit(limit.toLong())) { d ->
+            d.map()?.let { Contract.activityFromMap(cid, d.id, it) }
+        }
+
+    override suspend fun getInvite(cid: String, token: String): Invite? = withContext(Dispatchers.IO) {
+        val d = sub(cid, "invites").document(token).get().await()
+        if (d.exists()) d.map()?.let { Contract.inviteFromMap(token, it) } else null
+    }
+
+    // ----- writing ----------------------------------------------------------------------------------------------
+
+    override suspend fun createCircle(circle: Map<String, Any?>, uid: String, member: Map<String, Any?>): String = withContext(Dispatchers.IO) {
+        val ref = circles().document()
+        val batch = fs.batch()
+        batch.set(ref, toFirestore(circle))
+        batch.set(ref.collection("members").document(uid), toFirestore(member))
+        commit(batch.commit())
+        ref.id
+    }
+
+    override suspend fun updateCircle(cid: String, fields: Map<String, Any?>) = withContext(Dispatchers.IO) {
+        commit(circle(cid).update(toFirestore(fields)))
+    }
+
+    override suspend fun removeMember(cid: String, uid: String, wasOwner: Boolean) = withContext(Dispatchers.IO) {
+        val batch = fs.batch()
+        val update = mutableMapOf<String, Any>("members" to FieldValue.arrayRemove(uid), "updated" to FieldValue.serverTimestamp())
+        if (wasOwner) update["owners"] = FieldValue.arrayRemove(uid)
+        batch.update(circle(cid), update)
+        batch.delete(sub(cid, "members").document(uid))
+        batch.delete(sub(cid, "progress").document(uid)) // a no-op if there is none; owners may delete a removed member's doc
+        commit(batch.commit())
+    }
+
+    override suspend fun deleteCircle(cid: String) = withContext(Dispatchers.IO) {
+        // Subcollections first (the rules need the circle doc to still list the caller), then the circle.
+        for ((name, nested) in SUBCOLLECTIONS) deleteCollection(sub(cid, name), nested)
+        circle(cid).delete().await()
+        Unit
+    }
+
+    override suspend fun setShares(cid: String, uid: String, shares: Shares) = withContext(Dispatchers.IO) {
+        commit(sub(cid, "members").document(uid).update("shares", Contract.sharesToMap(shares)))
+    }
+
+    override suspend fun createInvite(cid: String, token: String, fields: Map<String, Any?>) = withContext(Dispatchers.IO) {
+        commit(sub(cid, "invites").document(token).set(toFirestore(fields)))
+    }
+
+    override suspend fun revokeInvite(cid: String, token: String) = withContext(Dispatchers.IO) {
+        commit(sub(cid, "invites").document(token).delete())
+    }
+
+    override suspend fun join(cid: String, uid: String, member: Map<String, Any?>, circleUpdate: Map<String, Any?>) = withContext(Dispatchers.IO) {
+        val batch = fs.batch()
+        batch.set(sub(cid, "members").document(uid), toFirestore(member))
+        batch.update(circle(cid), toFirestore(circleUpdate))
+        // A join needs the server to check the invite: wait for it (no offline "success").
+        batch.commit().await()
+        Unit
+    }
+
+    override suspend fun writeProgress(cid: String, uid: String, fields: Map<String, Any?>) = withContext(Dispatchers.IO) {
+        commit(sub(cid, "progress").document(uid).set(toFirestore(fields)))
+    }
+
+    override suspend fun deleteProgress(cid: String, uid: String) = withContext(Dispatchers.IO) {
+        commit(sub(cid, "progress").document(uid).delete())
+    }
+
+    override suspend fun addPrayer(cid: String, fields: Map<String, Any?>): String = withContext(Dispatchers.IO) {
+        val ref = sub(cid, "prayers").document()
+        commit(ref.set(toFirestore(fields)))
+        ref.id
+    }
+
+    override suspend fun updatePrayer(cid: String, pid: String, fields: Map<String, Any?>) = withContext(Dispatchers.IO) {
+        commit(sub(cid, "prayers").document(pid).update(toFirestore(fields)))
+    }
+
+    override suspend fun deletePrayer(cid: String, pid: String) = withContext(Dispatchers.IO) {
+        deleteCollection(sub(cid, "prayers").document(pid).collection("updates"), emptyList())
+        commit(sub(cid, "prayers").document(pid).delete())
+    }
+
+    override suspend fun addPrayerUpdate(cid: String, pid: String, fields: Map<String, Any?>) = withContext(Dispatchers.IO) {
+        commit(sub(cid, "prayers").document(pid).collection("updates").document().set(toFirestore(fields)))
+    }
+
+    override suspend fun addActivity(cid: String, fields: Map<String, Any?>) = withContext(Dispatchers.IO) {
+        commit(sub(cid, "activity").document().set(toFirestore(fields)))
+    }
+
+    override suspend fun react(cid: String, activityId: String, uid: String, emoji: String?) = withContext(Dispatchers.IO) {
+        commit(sub(cid, "activity").document(activityId).update("reactions.$uid", emoji ?: FieldValue.delete()))
+    }
+
+    override suspend fun deleteActivityBefore(cid: String, beforeMs: Long, limit: Int): Int = withContext(Dispatchers.IO) {
+        val docs = sub(cid, "activity").whereLessThan("at", Timestamp(Date(beforeMs))).orderBy("at").limit(limit.toLong()).get().await().documents
+        if (docs.isEmpty()) return@withContext 0
+        val batch = fs.batch()
+        docs.forEach { batch.delete(it.reference) }
+        commit(batch.commit())
+        docs.size
+    }
+
+    // ----- helpers ----------------------------------------------------------------------------------------------
+
+    /**
+     * Waits for the server to acknowledge a write, but not for long: offline, Firestore keeps the write in its
+     * persistent queue and applies it to the local cache at once, so a timeout is "queued", not "failed". A rejected
+     * write (rules, bad data) completes with an exception and is thrown.
+     */
+    private suspend fun commit(task: com.google.android.gms.tasks.Task<Void>) {
+        withTimeoutOrNull(WRITE_WAIT_MS) { task.await() }
+    }
+
+    private suspend fun deleteCollection(ref: CollectionReference, nested: List<String>) {
+        while (true) {
+            val docs = ref.limit(200).get().await().documents
+            if (docs.isEmpty()) return
+            for (d in docs) for (name in nested) deleteCollection(d.reference.collection(name), emptyList())
+            val batch = fs.batch()
+            docs.forEach { batch.delete(it.reference) }
+            batch.commit().await()
+            if (docs.size < 200) return
+        }
+    }
+
+    private companion object {
+        const val TAG = "Circles"
+        const val WRITE_WAIT_MS = 6_000L
+
+        /** Every subcollection the contract defines, with the nested ones that go first. */
+        val SUBCOLLECTIONS: List<Pair<String, List<String>>> = listOf(
+            "activity" to emptyList(), "progress" to emptyList(), "highlights" to emptyList(), "invites" to emptyList(),
+            "prayers" to listOf("updates"),
+            "notes" to listOf("presence"),
+            "studies" to listOf("questions"),
+            "plans" to listOf("reflections"),
+            "members" to emptyList(),
+        )
+    }
+}
+
+/** Marker values to Firestore values; epoch-ms `expires` becomes a Timestamp. */
+@Suppress("UNCHECKED_CAST")
+internal fun toFirestore(m: Map<String, Any?>): Map<String, Any> = m.mapValues { (k, v) -> toFirestoreValue(k, v) } as Map<String, Any>
+
+private fun toFirestoreValue(key: String, v: Any?): Any? = when (v) {
+    ServerTime -> FieldValue.serverTimestamp()
+    is Increment -> FieldValue.increment(v.by)
+    is ArrayUnion -> FieldValue.arrayUnion(*v.values.toTypedArray())
+    is ArrayRemove -> FieldValue.arrayRemove(*v.values.toTypedArray())
+    is Map<*, *> -> v.entries.associate { (k, x) -> k.toString() to toFirestoreValue(k.toString(), x) }
+    is Long -> if (key == "expires") Timestamp(Date(v)) else v
+    else -> v
+}
+
+/** Firestore values to the plain maps of core:circles: every Timestamp becomes epoch ms. */
+internal fun fromFirestore(m: Map<String, Any?>): Map<String, Any?> = m.mapValues { (_, v) -> fromFirestoreValue(v) }
+
+private fun fromFirestoreValue(v: Any?): Any? = when (v) {
+    is Timestamp -> v.toDate().time
+    is Map<*, *> -> v.entries.associate { (k, x) -> k.toString() to fromFirestoreValue(x) }
+    is List<*> -> v.map(::fromFirestoreValue)
+    else -> v
+}

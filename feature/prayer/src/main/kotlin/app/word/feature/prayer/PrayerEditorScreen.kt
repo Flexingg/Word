@@ -34,6 +34,7 @@ import androidx.compose.material.icons.outlined.AddAlert
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PersonAdd
@@ -118,6 +119,8 @@ fun PrayerEditorScreen(
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val glassButton = IconButtonDefaults.iconButtonColors(containerColor = glassColors(GlassLevel.Thin).fill)
     var confirmDelete by remember { mutableStateOf(false) }
+    var sharing by remember { mutableStateOf(false) }
+    val shareTargets by viewModel.shareTargets.collectAsStateWithLifecycle()
 
     FluidScaffold(
         modifier = modifier.fluidSharedBounds("prayer-${viewModel.id}").fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -137,6 +140,9 @@ fun PrayerEditorScreen(
                         IconButton(onClick = leave, colors = glassButton) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") }
                     },
                     actions = {
+                        if (state.saved != null && shareTargets.isNotEmpty()) {
+                            IconButton(onClick = { sharing = true }, colors = glassButton) { Icon(Icons.Outlined.Groups, "Share to circle") }
+                        }
                         if (state.saved != null) {
                             IconButton(onClick = { confirmDelete = true }, colors = glassButton) { Icon(Icons.Outlined.Delete, "Delete prayer") }
                         }
@@ -157,6 +163,23 @@ fun PrayerEditorScreen(
             }
             else -> EditorBody(state, viewModel, onOpenReader = { b, c, v -> viewModel.flush(); onOpenReader(b, c, v) }, Modifier.padding(padding))
         }
+    }
+
+    if (sharing) {
+        AlertDialog(
+            onDismissRequest = { sharing = false },
+            title = { Text("Share to circle") },
+            text = {
+                Column {
+                    Text("A copy goes to the circle's prayer list. Your own prayer stays private and separate.", style = MaterialTheme.typography.bodySmall)
+                    shareTargets.forEach { c ->
+                        TextButton(onClick = { sharing = false; viewModel.shareToCircle(c) }) { Text(c.name) }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { sharing = false }) { Text("Cancel") } },
+        )
     }
 
     if (confirmDelete) {

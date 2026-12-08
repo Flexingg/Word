@@ -1,0 +1,141 @@
+package app.word.core.circles
+
+/** Circle kinds (docs/circles-schema.md). */
+enum class CircleKind(val wire: String) {
+    COUPLE("couple"), GROUP("group");
+
+    companion object {
+        fun of(wire: String?): CircleKind = entries.firstOrNull { it.wire == wire } ?: GROUP
+    }
+}
+
+/** `circles/{cid}`. Times are epoch ms (the backend converts Firestore timestamps). */
+data class Circle(
+    val id: String,
+    val name: String,
+    val kind: CircleKind,
+    val owners: List<String>,
+    val members: List<String>,
+    val created: Long?,
+    val updated: Long?,
+) {
+    fun isOwner(uid: String?) = uid != null && uid in owners
+}
+
+/** What a member shares with one circle. Defaults: progress on, the rest off. */
+data class Shares(val progress: Boolean = true, val highlights: Boolean = false, val memory: Boolean = false) {
+    companion object {
+        /** The "Share everything" preset offered for couples. */
+        val EVERYTHING = Shares(progress = true, highlights = true, memory = true)
+    }
+}
+
+/** `circles/{cid}/members/{uid}`. */
+data class Member(
+    val uid: String,
+    val displayName: String,
+    val photoUrl: String?,
+    val shares: Shares,
+    val joined: Long?,
+    val token: String? = null,
+)
+
+/** `circles/{cid}/invites/{token}`; [circleName] and [inviterName] are shown before joining. */
+data class Invite(
+    val token: String,
+    val createdBy: String,
+    val expires: Long?,
+    val created: Long?,
+    val circleName: String,
+    val inviterName: String,
+) {
+    fun isExpired(nowMs: Long) = expires != null && expires <= nowMs
+}
+
+/** `circles/{cid}/progress/{uid}`. */
+data class MemberProgress(
+    val uid: String,
+    val streak: Int,
+    val todayDone: Boolean,
+    val todayLabel: String,
+    val planName: String?,
+    val planDay: Int?,
+    val updated: Long?,
+)
+
+/** `circles/{cid}/prayers/{pid}`. */
+data class CirclePrayer(
+    val id: String,
+    val text: String,
+    val forWhom: String?,
+    val author: String,
+    val authorName: String,
+    val isPrivate: Boolean,
+    val answered: Long?,
+    val praise: String?,
+    /** uid to the local date ("YYYY-MM-DD") of that member's last "I prayed". */
+    val prayedBy: Map<String, String>,
+    val prayedCount: Int,
+    val sourceId: String?,
+    val created: Long?,
+    val updated: Long?,
+) {
+    val isAnswered: Boolean get() = answered != null
+}
+
+/** `circles/{cid}/prayers/{pid}/updates/{id}`. */
+data class PrayerUpdate(
+    val id: String,
+    val text: String,
+    val author: String,
+    val authorName: String,
+    val created: Long?,
+)
+
+enum class ActivityType(val wire: String) {
+    JOINED("joined"), PRAYER("prayer"), PRAYER_UPDATE("prayerUpdate"), ANSWERED("answered"),
+    NOTE("note"), STUDY("study"), FOLLOW("follow"), VERSE("verse"), PLAN("plan"), READING("reading"), VERSE_OF_WEEK("verseOfWeek"),
+    ;
+
+    companion object {
+        fun of(wire: String?): ActivityType? = entries.firstOrNull { it.wire == wire }
+    }
+}
+
+/** `circles/{cid}/activity/{id}`. [type] is null for a type this app version does not know (shown as plain text). */
+data class Activity(
+    val id: String,
+    val circleId: String,
+    val type: ActivityType?,
+    val uid: String,
+    val name: String,
+    val ref: String?,
+    val summary: String,
+    /** uid to emoji. */
+    val reactions: Map<String, String>,
+    val at: Long?,
+)
+
+/** Reactions allowed by the contract. */
+val REACTIONS = listOf("🙏", "❤️", "🙌", "amen")
+
+/** What the join screen shows before the user commits. */
+data class InvitePreview(val circleId: String, val token: String, val circleName: String, val inviterName: String, val expired: Boolean)
+
+/** Caps from the contract; the client trims to these before writing. */
+object Caps {
+    const val CIRCLE_NAME = 60
+    const val DISPLAY_NAME = 60
+    const val PRAYER_TEXT = 2000
+    const val FOR_WHOM = 80
+    const val PRAISE = 1000
+    const val UPDATE_TEXT = 1000
+    const val SUMMARY = 200
+    const val TODAY_LABEL = 80
+    const val PLAN_NAME = 80
+    const val MAX_INVITE_DAYS = 30
+    const val DEFAULT_INVITE_DAYS = 7
+    const val ACTIVITY_LIMIT = 50
+    const val ACTIVITY_KEEP_DAYS = 60
+    const val ACTIVITY_CLEAN_BATCH = 50
+}
