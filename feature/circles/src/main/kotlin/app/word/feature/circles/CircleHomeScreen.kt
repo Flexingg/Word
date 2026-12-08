@@ -220,7 +220,7 @@ fun CircleHomeScreen(
                     FluidGroup {
                         state.activity.forEachIndexed { i, a ->
                             if (i > 0) FluidGroupDivider()
-                            ActivityRow(a, state.myUid, onReact = { viewModel.react(a, it) })
+                            ActivityRow(a, state.myUid, names.keys, onReact = { viewModel.react(a, it) })
                         }
                     }
                 }
@@ -255,7 +255,8 @@ private fun MemberRow(m: Member, p: app.word.core.circles.MemberProgress?, isMe:
 
 /** Who prayed today, and how many times in all. */
 internal fun prayedSummary(p: CirclePrayer, names: Map<String, String>, today: String): String {
-    val todayNames = p.prayedBy.filter { it.value == today }.keys.map { names[it] ?: "Former member" }.sorted()
+    // Keys of people who are no longer members are ignored (their uid is not in `names`).
+    val todayNames = p.prayedBy.filter { it.value == today && it.key in names }.keys.map { names.getValue(it) }.sorted()
     return buildList {
         if (todayNames.isNotEmpty()) add("Prayed today by " + todayNames.joinToString(", "))
         if (p.prayedCount > 0) add(if (p.prayedCount == 1) "1 prayer" else "${p.prayedCount} prayers")
@@ -283,23 +284,23 @@ private fun PrayerRow(p: CirclePrayer, names: Map<String, String>, today: String
 }
 
 @Composable
-private fun ActivityRow(a: Activity, myUid: String?, onReact: (String) -> Unit) {
+private fun ActivityRow(a: Activity, myUid: String?, members: Set<String>, onReact: (String) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (a.verse != null) VerseCard(a, onOpen = null)
         else {
             Text(a.summary, style = MaterialTheme.typography.bodyMedium)
             Text(relativeTime(a.at), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        ReactionRow(a, myUid, onReact)
+        ReactionRow(a, myUid, members, onReact)
     }
 }
 
 /** The four contract reactions with how many people chose each; the user's own is filled. */
 @Composable
-internal fun ReactionRow(a: Activity, myUid: String?, onReact: (String) -> Unit) {
+internal fun ReactionRow(a: Activity, myUid: String?, members: Set<String>, onReact: (String) -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         for (emoji in REACTIONS) {
-            val n = a.reactions.values.count { it == emoji }
+            val n = a.reactions.filter { it.key in members }.values.count { it == emoji }
             FilterChip(
                 selected = myUid != null && a.reactions[myUid] == emoji,
                 onClick = { onReact(emoji) },

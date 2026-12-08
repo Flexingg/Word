@@ -120,7 +120,6 @@ class CirclesRepository @Inject constructor(
     suspend fun removeMember(circle: Circle, uid: String): Result<Unit> = op {
         if (!circle.isOwner(requireMe().uid)) throw CirclesException("Only an owner can remove members")
         backend.removeMember(circle.id, uid, wasOwner = circle.isOwner(uid))
-        runCatching { backend.scrubMember(circle.id, uid) }
     }
 
     suspend fun setOwner(cid: String, uid: String, owner: Boolean): Result<Unit> = op {

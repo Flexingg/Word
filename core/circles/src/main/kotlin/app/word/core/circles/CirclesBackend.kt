@@ -117,12 +117,6 @@ interface CirclesBackend {
 
     /** One-shot read of the activity docs written since [sinceMs] (the background notification check). */
     suspend fun fetchChanges(cid: String, sinceMs: Long): CircleChanges { unsupported() }
-
-    /**
-     * Best effort after an owner removed [uid]: delete that member's `prayedBy` keys (up to 500 prayers, each write
-     * sets `updated`) and `reactions` keys (up to 500 activity docs). Rules may refuse; failures are ignored.
-     */
-    suspend fun scrubMember(cid: String, uid: String) {}
 }
 
 /** The activity docs written since a point in time; notifications are built from these. */

@@ -84,16 +84,16 @@ object NoticeBuilder {
 @EntryPoint
 @InstallIn(SingletonComponent::class)
 interface CirclesEntryPoint {
-    fun repository(): CirclesRepository
-    fun backend(): CirclesBackend
-    fun prefs(): CirclesPrefs
+    fun circlesRepository(): CirclesRepository
+    fun circlesBackend(): CirclesBackend
+    fun circlesPrefs(): CirclesPrefs
 }
 
 /** Plan A notifications: every ~30 minutes, checks each circle for news since the last check and posts local notices. */
 class CirclesCheckWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val ep = EntryPointAccessors.fromApplication(applicationContext, CirclesEntryPoint::class.java)
-        val repo = ep.repository(); val backend = ep.backend(); val prefs = ep.prefs()
+        val repo = ep.circlesRepository(); val backend = ep.circlesBackend(); val prefs = ep.circlesPrefs()
         val me = repo.me?.uid ?: return Result.success()
         if (!backend.isAvailable) return Result.success()
         val circles = withTimeoutOrNull(20_000) { repo.circles.first() } ?: return Result.retry()

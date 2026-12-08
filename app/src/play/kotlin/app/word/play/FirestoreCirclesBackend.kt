@@ -379,27 +379,6 @@ internal class FirestoreCirclesBackend @Inject constructor(
         CircleChanges(activity)
     }
 
-    /** Best effort (rules may refuse a write to someone else's key): up to 500 prayers and 500 activity docs. */
-    override suspend fun scrubMember(cid: String, uid: String) = withContext(Dispatchers.IO) {
-        runCatching {
-            val prayers = sub(cid, "prayers").limit(500).get().await().documents.filter { ((it.get("prayedBy") as? Map<*, *>)?.containsKey(uid)) == true }
-            for (chunk in prayers.chunked(400)) {
-                val batch = fs.batch()
-                chunk.forEach { batch.update(it.reference, mapOf<String, Any>("prayedBy.$uid" to FieldValue.delete(), "updated" to FieldValue.serverTimestamp())) }
-                runCatching { batch.commit().await() }
-            }
-        }
-        runCatching {
-            val acts = sub(cid, "activity").limit(500).get().await().documents.filter { ((it.get("reactions") as? Map<*, *>)?.containsKey(uid)) == true }
-            for (chunk in acts.chunked(400)) {
-                val batch = fs.batch()
-                chunk.forEach { batch.update(it.reference, "reactions.$uid", FieldValue.delete()) }
-                runCatching { batch.commit().await() }
-            }
-        }
-        Unit
-    }
-
     // ----- helpers ----------------------------------------------------------------------------------------------
 
     /**
