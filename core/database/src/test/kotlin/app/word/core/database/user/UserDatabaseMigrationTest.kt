@@ -195,6 +195,46 @@ class UserDatabaseMigrationTest {
         }
     }
 
+    @Test fun migration8To9AddsCatechismsAndKeepsVerseCards() {
+        helper.createDatabase("migration-test-10", 8).use { db ->
+            db.execSQL(
+                "INSERT INTO memory_cards (id, verse_start, verse_end, created, updated, deleted, due, stability, difficulty, reps, lapses, state, step, last_review, cloze_stage) " +
+                    "VALUES ('c', 43003016, 43003016, 1, 7, 0, 5, 4.5, 5.0, 3, 0, 2, 0, 3, 2)",
+            )
+            db.execSQL("INSERT INTO sync_meta (key, value) VALUES ('uid', 'u')")
+        }
+        helper.runMigrationsAndValidate("migration-test-10", 9, true, UserDatabase.MIGRATION_8_9).use { db ->
+            // The existing card is untouched and is a verse card.
+            db.query("SELECT kind, catechism_id, item_id, verse_start, stability, cloze_stage FROM memory_cards WHERE id = 'c'").use {
+                assertEquals(true, it.moveToFirst())
+                assertEquals("verse", it.getString(0)); assertEquals(true, it.isNull(1)); assertEquals(true, it.isNull(2))
+                assertEquals(43003016, it.getInt(3)); assertEquals(4.5, it.getDouble(4), 0.0); assertEquals(2, it.getInt(5))
+            }
+            fun outbox(collection: String) =
+                db.query("SELECT doc_id FROM sync_outbox WHERE collection = '$collection'").use { c -> generateSequence { if (c.moveToNext()) c.getString(0) else null }.toList() }
+            assertEquals(emptyList<String>(), outbox("catechisms"))
+            // Catechism tables and the sync triggers work: the items queue under the parent catechism's doc.
+            db.execSQL("INSERT INTO catechisms (id, title, description, created, updated, deleted) VALUES ('k', 'WSC', '', 1, 1, 0)")
+            assertEquals(listOf("k"), outbox("catechisms"))
+            db.execSQL("DELETE FROM sync_outbox")
+            db.execSQL("INSERT INTO catechism_items (catechism_id, item_id, number, question, answer_md, position) VALUES ('k', 'i1', 1, 'Q?', 'A', 0)")
+            assertEquals(listOf("k"), outbox("catechisms"))
+            db.execSQL("DELETE FROM sync_outbox")
+            db.execSQL("UPDATE catechism_items SET answer_md = 'B' WHERE item_id = 'i1'")
+            assertEquals(listOf("k"), outbox("catechisms"))
+            // A catechism card.
+            db.execSQL(
+                "INSERT INTO memory_cards (id, verse_start, verse_end, created, updated, deleted, due, stability, difficulty, reps, lapses, state, step, last_review, cloze_stage, kind, catechism_id, item_id) " +
+                    "VALUES ('cc', 0, 0, 1, 1, 0, 5, 0.0, 0.0, 0, 0, 0, 0, NULL, 0, 'catechism', 'k', 'i1')",
+            )
+            // The cloud's own writes are not recorded.
+            db.execSQL("DELETE FROM sync_outbox")
+            db.execSQL("INSERT INTO sync_meta (key, value) VALUES ('applying', '1')")
+            db.execSQL("INSERT INTO catechisms (id, title, description, created, updated, deleted) VALUES ('k2', 'x', '', 1, 1, 0)")
+            assertEquals(emptyList<String>(), outbox("catechisms"))
+        }
+    }
+
     @Test fun migrateAll() {
         helper.createDatabase("migration-test-2", 1).close()
         helper.runMigrationsAndValidate("migration-test-2", UserDatabase.VERSION, true, *UserDatabase.MIGRATIONS).close()

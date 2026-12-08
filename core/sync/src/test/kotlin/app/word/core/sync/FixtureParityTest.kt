@@ -50,7 +50,7 @@ class FixtureParityTest {
     }
 
     /** Collections whose tombstones stay as a soft-deleted local row. */
-    private val SOFT_DELETED = setOf(SyncCollections.NOTES, SyncCollections.MEMORY_CARDS)
+    private val SOFT_DELETED = setOf(SyncCollections.NOTES, SyncCollections.MEMORY_CARDS, SyncCollections.CATECHISMS)
 
     @Test fun applyingFromTheCloudDoesNotFillTheOutbox() {
         for (c in SyncCollections.ALL) for (d in loadFixture(c)) {

@@ -43,6 +43,9 @@ enum class RestoreMode { REPLACE, MERGE }
 /** First backup format version that carries memory verses. */
 private const val MEMORY_BACKUP_VERSION = 6
 
+/** First backup format version that carries catechisms. */
+private const val CATECHISM_BACKUP_VERSION = 7
+
 /** What a chosen backup file contains, shown in the confirmation dialog. */
 data class RestorePreview(
     val uri: Uri,
@@ -122,6 +125,7 @@ class BackupService @Inject constructor(
                 prayers = db.prayerDao().prayers().map { it.toDto() },
                 memoryCards = db.memoryDao().all().map { it.toDto() },
                 memoryReviews = db.memoryDao().reviews().map { it.toDto() },
+                catechisms = db.catechismDao().allIncludingDeleted().map { it.toDto() },
                 settings = settings,
             ),
         )
@@ -184,6 +188,7 @@ class BackupService @Inject constructor(
                 db.prayerDao().clearPrayers(); db.prayerDao().clearPeople(); db.prayerDao().clearGroups()
                 // Older backups know nothing of memory verses; replacing from one must not wipe the deck.
                 if (file.version >= MEMORY_BACKUP_VERSION) { db.memoryDao().clearReviews(); db.memoryDao().clearCards() }
+                if (file.version >= CATECHISM_BACKUP_VERSION) db.catechismDao().clear()
             }
             for (n in d.notes) {
                 val old = existing[n.id]?.note
@@ -218,6 +223,7 @@ class BackupService @Inject constructor(
             db.verseFlagDao().insertAll(d.verseFlags.map { it.toEntity() })
             db.partnerDao().putAll(d.partners.map { it.toEntity() })
             restorePrayers(d)
+            restoreCatechisms(d)
             restoreMemory(d)
         }
         for ((name, values) in d.settings) {
@@ -230,7 +236,17 @@ class BackupService @Inject constructor(
         val verb = if (mode == RestoreMode.REPLACE) "Replaced with" else "Merged"
         return RestoreResult("$verb backup: ${d.notes.size} notes, ${d.highlights.size} highlights, ${d.bookmarks.size} bookmarks" +
             (if (d.prayers.isNotEmpty()) ", ${d.prayers.size} prayers" else "") +
-            (if (d.memoryCards.isNotEmpty()) ", ${d.memoryCards.count { !it.deleted }} memory verses" else ""))
+            (if (d.memoryCards.isNotEmpty()) ", ${d.memoryCards.count { !it.deleted }} memory cards" else "") +
+            (if (d.catechisms.any { !it.deleted }) ", ${d.catechisms.count { !it.deleted }} catechisms" else ""))
+    }
+
+    /** A catechism merges by id like a card: the later `updated` wins and brings its items with it. */
+    private suspend fun restoreCatechisms(d: BackupData) {
+        val dao = db.catechismDao()
+        for (c in d.catechisms) {
+            val old = dao.get(c.id)?.catechism
+            if (old == null || old.updated < c.updated) dao.save(c.toEntity(), c.itemEntities())
+        }
     }
 
     /** Cards merge by id and the later `updated` wins (a deletion is just a newer copy); reviews already logged are skipped. */

@@ -67,5 +67,31 @@
       },
       "deleted": true
     }
+  },
+  {
+    "id": "ca7ec415-0001-4cde-9abc-000000000001",
+    "fields": {
+      "verseStart": 0,
+      "verseEnd": 0,
+      "due": 1700300000000,
+      "stability": 3.25,
+      "difficulty": 6.0,
+      "reps": 2,
+      "lapses": 1,
+      "state": 2,
+      "step": 0,
+      "lastReview": 1700200000000,
+      "clozeStage": 1,
+      "kind": "catechism",
+      "catechismId": "b1a2c3d4-0001-4aaa-8bbb-000000000001",
+      "itemId": "5d2c1b0a-1111-4111-8111-aaaaaaaaaaa1",
+      "created": {
+        "__ts": 1699200000000
+      },
+      "updated": {
+        "__ts": 1700200000500
+      },
+      "deleted": false
+    }
   }
 ]

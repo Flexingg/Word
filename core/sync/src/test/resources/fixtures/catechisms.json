@@ -1,0 +1,72 @@
+[
+  {
+    "id": "b1a2c3d4-0001-4aaa-8bbb-000000000001",
+    "fields": {
+      "title": "Westminster Shorter Catechism",
+      "description": "Questions for the family table.",
+      "items": [
+        {
+          "id": "5d2c1b0a-1111-4111-8111-aaaaaaaaaaa1",
+          "n": 1,
+          "q": "What is the chief end of man?",
+          "a": "Man's chief end is to glorify God (1 Cor 10:31), and to enjoy him forever (Ps 73:25–26)."
+        },
+        {
+          "id": "5d2c1b0a-2222-4222-8222-aaaaaaaaaaa2",
+          "n": 2,
+          "q": "What rule hath God given to direct us?",
+          "a": "The Word of God (2 Tim 3:16; Eph 2:20),\nis the **only rule**."
+        }
+      ],
+      "source": {
+        "circle": "circleAbc123",
+        "id": "catXyz789",
+        "rev": 3
+      },
+      "created": {
+        "__ts": 1699000000000
+      },
+      "updated": {
+        "__ts": 1700000000300
+      },
+      "deleted": false
+    }
+  },
+  {
+    "id": "b1a2c3d4-0002-4aaa-8bbb-000000000002",
+    "fields": {
+      "title": "Kids' questions",
+      "description": "",
+      "items": [],
+      "created": {
+        "__ts": 1699100000000
+      },
+      "updated": {
+        "__ts": 1699100000000
+      },
+      "deleted": false
+    }
+  },
+  {
+    "id": "b1a2c3d4-0003-4aaa-8bbb-000000000003",
+    "fields": {
+      "title": "Old draft",
+      "description": "Deleted on the web.",
+      "items": [
+        {
+          "id": "5d2c1b0a-3333-4333-8333-aaaaaaaaaaa3",
+          "n": 12,
+          "q": "Who made you?",
+          "a": "God."
+        }
+      ],
+      "created": {
+        "__ts": 1698000000000
+      },
+      "updated": {
+        "__ts": 1700100000400
+      },
+      "deleted": true
+    }
+  }
+]

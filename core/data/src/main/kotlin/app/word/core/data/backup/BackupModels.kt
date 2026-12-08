@@ -3,6 +3,9 @@ package app.word.core.data.backup
 import app.word.core.database.user.BookmarkEntity
 import app.word.core.database.user.ChapterProgressEntity
 import app.word.core.database.user.CustomPlanEntity
+import app.word.core.database.user.CatechismEntity
+import app.word.core.database.user.CatechismItemEntity
+import app.word.core.database.user.CatechismWithItems
 import app.word.core.database.user.MemoryCardEntity
 import app.word.core.database.user.MemoryReviewEntity
 import app.word.core.database.user.MilestoneEntity
@@ -37,7 +40,7 @@ data class BackupFile(
 ) {
     companion object {
         const val FORMAT = "word-backup"
-        const val CURRENT_VERSION = 6
+        const val CURRENT_VERSION = 7
     }
 }
 
@@ -65,6 +68,8 @@ data class BackupData(
     /** Added in version 6: memory verses (cards with their schedule, deleted ones included, and the review log). */
     val memoryCards: List<MemoryCardDto> = emptyList(),
     val memoryReviews: List<MemoryReviewDto> = emptyList(),
+    /** Added in version 7: catechisms with their items (deleted ones included). Their cards are in [memoryCards]. */
+    val catechisms: List<CatechismDto> = emptyList(),
     /** DataStore name to key to value. */
     val settings: Map<String, Map<String, PrefDto>> = emptyMap(),
 )
@@ -153,6 +158,27 @@ data class MemoryCardDto(
     val step: Int = 0,
     val lastReview: Long? = null,
     val clozeStage: Int = 0,
+    /** Added in version 7: "verse" (the default) or "catechism", with the catechism and item the card is for. */
+    val kind: String = "verse",
+    val catechismId: String? = null,
+    val itemId: String? = null,
+)
+
+@Serializable
+data class CatechismItemDto(val id: String, val number: Int, val question: String, val answerMd: String)
+
+@Serializable
+data class CatechismDto(
+    val id: String,
+    val title: String,
+    val description: String = "",
+    val sourceCircle: String? = null,
+    val sourceId: String? = null,
+    val sourceRev: Int? = null,
+    val created: Long,
+    val updated: Long,
+    val deleted: Boolean = false,
+    val items: List<CatechismItemDto> = emptyList(),
 )
 
 @Serializable
@@ -211,10 +237,18 @@ fun PrayerDto.toEntity() = PrayerEntity(id, title, details, personId, groupId, s
 fun PrayerDto.verseEntities() = passages.map { PrayerVerseEntity(id, it.start, it.end) }
 fun PrayerDto.reminderEntities() = reminders.map { PrayerReminderEntity(0, id, it.minuteOfDay, it.days, it.date, it.enabled) }
 
-fun MemoryCardEntity.toDto() = MemoryCardDto(id, verseStart, verseEnd, created, updated, deleted, due, stability, difficulty, reps, lapses, state, step, lastReview, clozeStage)
+fun MemoryCardEntity.toDto() = MemoryCardDto(id, verseStart, verseEnd, created, updated, deleted, due, stability, difficulty, reps, lapses, state, step, lastReview, clozeStage, kind, catechismId, itemId)
 fun MemoryCardDto.toEntity() = MemoryCardEntity(
     id, verseStart, verseEnd, created, updated, deleted, due, stability, difficulty, reps, lapses, state, step, lastReview,
-    clozeStage.coerceIn(0, 4),
+    clozeStage.coerceIn(0, 4), if (kind == MemoryCardEntity.KIND_CATECHISM && catechismId != null && itemId != null) kind else MemoryCardEntity.KIND_VERSE,
+    catechismId.takeIf { kind == MemoryCardEntity.KIND_CATECHISM }, itemId.takeIf { kind == MemoryCardEntity.KIND_CATECHISM },
 )
+fun CatechismWithItems.toDto() = CatechismDto(
+    catechism.id, catechism.title, catechism.description, catechism.sourceCircle, catechism.sourceId, catechism.sourceRev,
+    catechism.created, catechism.updated, catechism.deleted,
+    sortedItems.map { CatechismItemDto(it.itemId, it.number, it.question, it.answerMd) },
+)
+fun CatechismDto.toEntity() = CatechismEntity(id, title, description, sourceCircle, sourceId, sourceRev, created, updated, deleted)
+fun CatechismDto.itemEntities() = items.mapIndexed { i, it -> CatechismItemEntity(id, it.id, it.number, it.question, it.answerMd, i) }
 fun MemoryReviewEntity.toDto() = MemoryReviewDto(cardId, reviewedAt, rating, state, elapsedDays, scheduledDays)
 fun MemoryReviewDto.toEntity() = MemoryReviewEntity(0, cardId, reviewedAt, rating, state, elapsedDays, scheduledDays)
