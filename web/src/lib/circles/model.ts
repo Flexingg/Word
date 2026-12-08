@@ -1,4 +1,5 @@
 /** Pure mapping and formatting for Circles. Field names follow docs/circles-schema.md exactly. */
+import { readCatechismOfWeek, type CatechismOfWeek } from '../catechism/model';
 
 export type CircleKind = 'couple' | 'group';
 export interface Shares {
@@ -53,6 +54,8 @@ export interface Circle {
   owners: string[];
   members: string[];
   verseOfWeek: { start: number; end: number; setBy: string; atMs: number | null } | null;
+  /** docs/catechism.md: a snapshot of the question of the week. */
+  catechismOfWeek: CatechismOfWeek | null;
 }
 
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
@@ -65,6 +68,7 @@ export function readCircle(id: string, d: Record<string, unknown>): Circle {
     owners: strings(d.owners),
     members: strings(d.members),
     verseOfWeek: readVow(d.verseOfWeek),
+    catechismOfWeek: readCatechismOfWeek(d.catechismOfWeek),
   };
 }
 
@@ -104,7 +108,15 @@ export interface MemberProgress {
   todayLabel: string;
   planName: string | null;
   planDay: number | null;
+  /** Circle catechism id -> memorized count (only while the member shares memory). */
+  catechisms?: Record<string, number>;
   updatedMs: number | null;
+}
+
+function readCounts(v: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (v && typeof v === 'object' && !Array.isArray(v)) for (const [k, n] of Object.entries(v)) if (typeof n === 'number' && Number.isFinite(n)) out[k] = Math.max(0, Math.trunc(n));
+  return out;
 }
 
 export function readProgress(d: Record<string, unknown>): MemberProgress {
@@ -114,6 +126,7 @@ export function readProgress(d: Record<string, unknown>): MemberProgress {
     todayLabel: typeof d.todayLabel === 'string' ? d.todayLabel : '',
     planName: typeof d.planName === 'string' ? d.planName : null,
     planDay: typeof d.planDay === 'number' ? d.planDay : null,
+    catechisms: readCounts(d.catechisms),
     updatedMs: toMs(d.updated),
   };
 }
@@ -134,6 +147,8 @@ export interface ProgressPayload {
   todayLabel: string;
   planName: string | null;
   planDay: number | null;
+  /** Only present while the member shares memory: circle catechism id -> memorized count. */
+  catechisms?: Record<string, number>;
 }
 
 /** The contract's `circles/{cid}/progress/{uid}` fields (everything but `updated`). */
@@ -154,8 +169,19 @@ export function buildProgress(i: ProgressInput): ProgressPayload {
   };
 }
 
+export const sameCounts = (a: Record<string, number> | undefined, b: Record<string, number> | undefined): boolean => {
+  if (!a || !b) return !a && !b;
+  const ka = Object.keys(a);
+  return ka.length === Object.keys(b).length && ka.every((k) => a[k] === b[k]);
+};
+
 export const sameProgress = (a: ProgressPayload, b: ProgressPayload): boolean =>
-  a.streak === b.streak && a.todayDone === b.todayDone && a.todayLabel === b.todayLabel && a.planName === b.planName && a.planDay === b.planDay;
+  a.streak === b.streak &&
+  a.todayDone === b.todayDone &&
+  a.todayLabel === b.todayLabel &&
+  a.planName === b.planName &&
+  a.planDay === b.planDay &&
+  sameCounts(a.catechisms, b.catechisms);
 
 /** One-line status for a member row. */
 export function progressLine(p: MemberProgress | undefined, shared: boolean): string {
@@ -255,7 +281,7 @@ export function sharedPrayerText(title: string, details: string): string {
 
 export const REACTIONS = ['🙏', '❤️', '🙌', 'amen'] as const;
 export type Reaction = (typeof REACTIONS)[number];
-export const ACTIVITY_TYPES = ['joined', 'prayer', 'prayerUpdate', 'answered', 'note', 'study', 'follow', 'verse', 'plan', 'reading', 'verseOfWeek'] as const;
+export const ACTIVITY_TYPES = ['joined', 'prayer', 'prayerUpdate', 'answered', 'note', 'study', 'follow', 'verse', 'plan', 'reading', 'verseOfWeek', 'catechism', 'catechismOfWeek'] as const;
 export type ActivityType = (typeof ACTIVITY_TYPES)[number];
 
 export interface Activity {

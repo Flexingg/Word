@@ -19,6 +19,7 @@ import {
   type MemberProgress,
   type PrayerUpdate,
 } from '../../lib/circles/model';
+import { readCircleCatechism, type CircleCatechism } from '../../lib/catechism/model';
 
 export interface Live<T> {
   data: T;
@@ -125,9 +126,24 @@ export function useInvites(cid: string | undefined, enabled: boolean): Live<Invi
   );
 }
 
-/** My own member doc in each circle (for the progress writer). Returns cid -> progress switch. */
-export function useMyProgressSwitches(circles: readonly Circle[], uid: string | undefined): Map<string, boolean> {
-  const [state, setState] = useState<Map<string, boolean>>(new Map());
+/** Catechisms published in a circle, by title. */
+export function useCircleCatechisms(cid: string | undefined): Live<CircleCatechism[]> {
+  return useLive<CircleCatechism[]>(
+    cid ? `catechisms/${cid}` : null,
+    () => live(query(sub(cid!, 'catechisms'))),
+    (s) => s.docs.map((d) => readCircleCatechism(d.id, d.data({ serverTimestamps: 'estimate' }))).sort((a, b) => a.title.localeCompare(b.title)),
+    EMPTY,
+  );
+}
+
+export interface MySwitches {
+  progress: boolean;
+  memory: boolean;
+}
+
+/** My own member doc in each circle (for the progress writer). Returns cid -> which of my shares are on. */
+export function useMyProgressSwitches(circles: readonly Circle[], uid: string | undefined): Map<string, MySwitches> {
+  const [state, setState] = useState<Map<string, MySwitches>>(new Map());
   const ids = circles.map((c) => c.id).join(',');
   useEffect(() => {
     if (!uid || !ids) {
@@ -137,8 +153,8 @@ export function useMyProgressSwitches(circles: readonly Circle[], uid: string | 
     const unsubs = ids.split(',').map((cid) =>
       onSnapshot(
         doc(db, 'circles', cid, 'members', uid),
-        (s) => setState((prev) => new Map(prev).set(cid, s.exists() && s.data().shares?.progress === true)),
-        () => setState((prev) => new Map(prev).set(cid, false)),
+        (s) => setState((prev) => new Map(prev).set(cid, { progress: s.exists() && s.data().shares?.progress === true, memory: s.exists() && s.data().shares?.memory === true })),
+        () => setState((prev) => new Map(prev).set(cid, { progress: false, memory: false })),
       ),
     );
     return () => unsubs.forEach((u) => u());

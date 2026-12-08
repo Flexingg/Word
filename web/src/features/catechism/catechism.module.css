@@ -1,0 +1,302 @@
+.page {
+  display: grid;
+  gap: 14px;
+}
+.section {
+  display: grid;
+  gap: 8px;
+}
+.sectionHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.sectionTitle {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+.list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+.title {
+  font-size: 16px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.muted {
+  color: var(--text-muted);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.small {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.badge {
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+  background: var(--secondary-container);
+  color: var(--on-secondary-container);
+}
+.center {
+  display: grid;
+  place-items: center;
+  padding: 32px 0;
+}
+.form {
+  display: grid;
+  gap: 14px;
+  padding-bottom: 8px;
+}
+.field {
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.input {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 14px;
+  border: 1px solid var(--outline-soft);
+  border-radius: var(--radius-sm);
+  background: var(--surface-1);
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 400;
+}
+.field textarea {
+  min-height: 140px;
+  resize: vertical;
+  line-height: 1.5;
+}
+.input:focus {
+  outline: 2px solid var(--primary);
+  outline-offset: 0;
+}
+.hint {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.warn {
+  margin: 0;
+  font-size: 14px;
+  color: var(--danger);
+}
+.numberInput {
+  width: 96px;
+}
+.hidden {
+  display: none;
+}
+
+/* ---- items ----------------------------------------------------------------------------------------------------- */
+.item {
+  display: grid;
+  gap: 8px;
+}
+.itemHead {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.qNum {
+  flex: none;
+  min-width: 2.2em;
+  font-weight: 700;
+  color: var(--primary);
+}
+.q {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.itemTools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  margin-inline-start: auto;
+}
+
+/* ---- answers (Markdown with tappable verse links) ------------------------------------------------------------------ */
+.answer {
+  font-size: 16px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.answer p,
+.answer ul,
+.answer ol,
+.answer pre,
+.answer blockquote {
+  margin: 0 0 8px;
+}
+.answer p:last-child,
+.answer ul:last-child,
+.answer ol:last-child {
+  margin-bottom: 0;
+}
+.answer code {
+  padding: 1px 5px;
+  border-radius: 6px;
+  background: var(--surface-3);
+  font-size: 0.92em;
+}
+.answer pre {
+  padding: 12px;
+  overflow-x: auto;
+  border-radius: var(--radius-sm);
+  background: var(--surface-3);
+}
+.answer blockquote {
+  padding-inline-start: 12px;
+  border-inline-start: 3px solid var(--outline-soft);
+  color: var(--text-muted);
+}
+.answerHeading {
+  margin: 10px 0 4px;
+  font-size: 16px;
+}
+.refLink {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--primary);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+  /* a comfortable touch target without changing the line height */
+  min-height: 0;
+}
+.refLink:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* ---- verse sheet ---------------------------------------------------------------------------------------------------- */
+.verseText {
+  margin: 0;
+  font-family: var(--font-scripture);
+  line-height: 1.6;
+}
+.verseText sup {
+  color: var(--text-muted);
+  font-size: 0.7em;
+  margin-inline-end: 2px;
+}
+
+/* ---- recite and review ---------------------------------------------------------------------------------------------- */
+.stage {
+  display: grid;
+  gap: 14px;
+}
+.big {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.4;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.progressBar {
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.progressFill {
+  height: 100%;
+  background: var(--primary);
+  transition: width var(--dur) var(--ease-out);
+}
+.cloze {
+  font-size: 18px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.blank {
+  padding: 0 3px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--surface-3);
+  color: var(--text-muted);
+  font: inherit;
+  letter-spacing: 1px;
+  cursor: pointer;
+}
+.blank:focus-visible {
+  outline: 2px solid var(--primary);
+}
+.revealed {
+  color: var(--primary);
+}
+.grades {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+.grade {
+  display: grid;
+  gap: 2px;
+  justify-items: center;
+  min-height: 56px;
+  padding: 8px 4px;
+  border: 1px solid var(--outline-soft);
+  border-radius: var(--radius-sm);
+  background: var(--surface-1);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.grade small {
+  font-weight: 400;
+  color: var(--text-muted);
+}
+.grade:focus-visible {
+  outline: 2px solid var(--primary);
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.summary {
+  display: grid;
+  gap: 8px;
+  text-align: center;
+  justify-items: center;
+}
+.weekRow {
+  display: grid;
+  gap: 6px;
+}
