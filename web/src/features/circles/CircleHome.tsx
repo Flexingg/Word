@@ -9,6 +9,7 @@ import { ActivityList } from './Activity';
 import { useMembers, useMyCircles, useProgressDocs } from './hooks';
 import { InviteSheet } from './InviteSheet';
 import { PrayerForm, PrayerListBody } from './Prayers';
+import { VerseOfWeekCard } from './VerseOfWeek';
 import { Avatar, Switch } from './ui';
 import s from './circles.module.css';
 
@@ -167,6 +168,28 @@ export default function CircleHome() {
             ))}
           </ul>
         )}
+      </section>
+
+      <VerseOfWeekCard circle={circle} />
+
+      <section className={s.section} aria-label="Together">
+        <h2 className={s.sectionTitle}>Together</h2>
+        <div className={s.actions}>
+          {circle.kind === 'couple' && (
+            <Button size="sm" icon="notes" to={`/circles/${circle.id}/journal`}>
+              Today&apos;s journal
+            </Button>
+          )}
+          <Button size="sm" variant="tonal" icon="notes" to={`/circles/${circle.id}/notes`}>
+            Shared notes
+          </Button>
+          <Button size="sm" variant="tonal" icon="read" to={`/circles/${circle.id}/studies`}>
+            Studies
+          </Button>
+          <Button size="sm" variant="tonal" icon="plans" to={`/circles/${circle.id}/plans`}>
+            Plans together
+          </Button>
+        </div>
       </section>
 
       <section className={s.section} aria-label="Prayer list">

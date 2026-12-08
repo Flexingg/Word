@@ -1,4 +1,5 @@
 import { useHabit, useMilestoneEngine } from '../lib/habit/hooks';
+import { useCircleHighlightsWriter } from '../features/circles/layerWriter';
 import { useCircleProgressWriter } from '../features/circles/progressWriter';
 import { usePlanAutoComplete, usePlans } from '../lib/plans/hooks';
 
@@ -12,5 +13,6 @@ export default function HabitEngines() {
   usePlanAutoComplete(plans);
   useMilestoneEngine(habit);
   useCircleProgressWriter(plans, habit);
+  useCircleHighlightsWriter();
   return null;
 }

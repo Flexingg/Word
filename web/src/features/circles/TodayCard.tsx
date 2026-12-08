@@ -4,6 +4,8 @@ import { db } from '../../firebase';
 import { readActivity, timeAgo, type Activity } from '../../lib/circles/model';
 import { Button, Card, Icon } from '../../ui';
 import { useMyCircles } from './hooks';
+import { Passage } from './Passage';
+import { rangeLabel } from '../../lib/circles/extras';
 import s from './circles.module.css';
 
 type Item = Activity & { circleId: string; circleName: string };
@@ -70,6 +72,21 @@ export default function CirclesTodayCard() {
             </li>
           ))}
         </ul>
+      )}
+      {circles.data.some((c) => c.verseOfWeek) && (
+        <div className={s.section} style={{ marginTop: 8 }} data-testid="today-vow">
+          {circles.data
+            .filter((c) => c.verseOfWeek)
+            .slice(0, 1)
+            .map((c) => (
+              <div key={c.id} className={s.section}>
+                <span className={s.small}>
+                  Verse of the week in {c.name}: {rangeLabel(c.verseOfWeek!)}
+                </span>
+                <Passage range={c.verseOfWeek!} max={3} />
+              </div>
+            ))}
+        </div>
       )}
       <div className={s.actions} style={{ marginTop: 8 }}>
         {circles.data.map((c) => (

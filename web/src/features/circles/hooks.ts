@@ -28,7 +28,7 @@ export interface Live<T> {
 }
 
 /** One snapshot listener mapped through `map`. `key` null disables it. */
-function useLive<T>(key: string | null, build: () => { subscribe: (next: (s: QuerySnapshot<DocumentData>) => void, err: (e: FirestoreError) => void) => () => void }, map: (s: QuerySnapshot<DocumentData>) => T, empty: T): Live<T> {
+export function useLive<T>(key: string | null, build: () => { subscribe: (next: (s: QuerySnapshot<DocumentData>) => void, err: (e: FirestoreError) => void) => () => void }, map: (s: QuerySnapshot<DocumentData>) => T, empty: T): Live<T> {
   const [state, setState] = useState<{ key: string | null; data: T; error: FirestoreError | null; fromCache: boolean }>({ key: null, data: empty, error: null, fromCache: false });
   useEffect(() => {
     if (!key) return;
@@ -43,9 +43,9 @@ function useLive<T>(key: string | null, build: () => { subscribe: (next: (s: Que
   return { data: ready ? state.data : empty, loading: key !== null && !ready, error: ready ? state.error : null, fromCache: ready && state.fromCache };
 }
 
-const EMPTY: never[] = [];
-const sub = (cid: string, name: string) => collection(db, 'circles', cid, name);
-const live = (q: Query<DocumentData>) => ({ subscribe: (next: (s: QuerySnapshot<DocumentData>) => void, err: (e: FirestoreError) => void) => onSnapshot(q, { includeMetadataChanges: true }, next, err) });
+export const EMPTY: never[] = [];
+export const sub = (cid: string, name: string) => collection(db, 'circles', cid, name);
+export const live = (q: Query<DocumentData>) => ({ subscribe: (next: (s: QuerySnapshot<DocumentData>) => void, err: (e: FirestoreError) => void) => onSnapshot(q, { includeMetadataChanges: true }, next, err) });
 
 /** My circles: `where('members','array-contains', uid)`, sorted by name. */
 export function useMyCircles(): Live<Circle[]> {

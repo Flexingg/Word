@@ -52,6 +52,7 @@ export interface Circle {
   kind: CircleKind;
   owners: string[];
   members: string[];
+  verseOfWeek: { start: number; end: number; setBy: string; atMs: number | null } | null;
 }
 
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
@@ -63,7 +64,14 @@ export function readCircle(id: string, d: Record<string, unknown>): Circle {
     kind: d.kind === 'couple' ? 'couple' : 'group',
     owners: strings(d.owners),
     members: strings(d.members),
+    verseOfWeek: readVow(d.verseOfWeek),
   };
+}
+
+function readVow(v: unknown): Circle['verseOfWeek'] {
+  const r = v as { start?: unknown; end?: unknown; setBy?: unknown; at?: unknown } | null | undefined;
+  if (!r || typeof r.start !== 'number' || typeof r.end !== 'number') return null;
+  return { start: r.start, end: r.end, setBy: typeof r.setBy === 'string' ? r.setBy : '', atMs: toMs(r.at) };
 }
 
 export interface Member {
@@ -257,6 +265,7 @@ export interface Activity {
   ref: string | null;
   summary: string;
   reactions: Record<string, string>;
+  verse: { start: number; end: number; comment: string } | null;
   atMs: number | null;
 }
 
@@ -273,8 +282,15 @@ export function readActivity(id: string, d: Record<string, unknown>): Activity {
     ref: typeof d.ref === 'string' ? d.ref : null,
     summary: typeof d.summary === 'string' ? d.summary : '',
     reactions,
+    verse: readVerseShare(d.verse),
     atMs: toMs(d.at),
   };
+}
+
+function readVerseShare(v: unknown): Activity['verse'] {
+  const r = v as { start?: unknown; end?: unknown; comment?: unknown } | null | undefined;
+  if (!r || typeof r.start !== 'number' || typeof r.end !== 'number') return null;
+  return { start: r.start, end: r.end, comment: typeof r.comment === 'string' ? r.comment : '' };
 }
 
 /** Counts per emoji, in the order of REACTIONS, omitting zeros. */

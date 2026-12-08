@@ -5,6 +5,7 @@ import { toast } from '../../lib/stores';
 import { Card, EmptyState, Spinner } from '../../ui';
 import { cleanupActivity, react } from './api';
 import { useActivity } from './hooks';
+import { VerseActivityCard } from './VerseActivityCard';
 import s from './circles.module.css';
 
 /** The circle's last 50 activity items with reactions (C1, C2). Also runs the opportunistic >60-day clean-up once. */
@@ -27,8 +28,8 @@ export function ActivityList({ cid }: { cid: string }) {
     <ul className={s.list} aria-label="Recent activity">
       {activity.data.map((a) => (
         <li key={a.id}>
-          <Card variant="surface" className={s.activity}>
-            <span>{a.summary}</span>
+          <Card variant="surface" className={s.activity} data-testid="activity-item">
+            {a.type === 'verse' && a.verse ? <VerseActivityCard a={a} /> : <span>{a.summary}</span>}
             <span className={s.small}>{timeAgo(a.atMs)}</span>
             <div className={s.react}>
               {REACTIONS.map((e) => {

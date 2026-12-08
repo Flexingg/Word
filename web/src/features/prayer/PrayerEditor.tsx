@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { Button, IconButton, Spinner, SyncBadge } from '../../ui';
 import { toast } from '../../lib/stores';
@@ -10,6 +10,7 @@ import { blankPrayer, usePrayerActions, usePrayerData } from './data';
 import s from './prayer.module.css';
 
 const SAVE_DELAY = 600;
+const SharePrayerToCircle = lazy(() => import('../circles/SharePrayer'));
 
 interface Form {
   title: string;
@@ -258,6 +259,9 @@ function Editor({ routeId, existing }: { routeId: string | null; existing: Praye
           ) : (
             <Button variant="tonal" icon="sparkle" onClick={() => ensureSaved() && setSheet('answer')}>Mark answered</Button>
           )}
+          <Suspense fallback={null}>
+            <SharePrayerToCircle prayerId={id} title={form.title} details={form.details} forWhom={form.personId ? index.people.find((p) => p.id === form.personId)?.name : undefined} />
+          </Suspense>
         </div>
         {answered && (
           <div className={s.answerBox} data-testid="answer">
