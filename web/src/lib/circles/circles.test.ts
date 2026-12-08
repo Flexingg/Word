@@ -79,6 +79,7 @@ describe('shares and circle mapping', () => {
       owners: ['a'],
       members: ['a', 'b'],
       verseOfWeek: null,
+      catechismOfWeek: null,
     });
     expect(readCircle('c2', {}).kind).toBe('group');
   });

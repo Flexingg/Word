@@ -26,5 +26,30 @@ export const samples: { [N in CollectionName]: CollectionMap[N] } = {
   },
   prayerPeople: { name: 'Sam', note: 'n', groupIds: ['g1', 'g2'] },
   prayerGroups: { name: 'Family', sort: 2 },
+  catechisms: {
+    title: 'Westminster Shorter Catechism',
+    description: 'd',
+    items: [
+      { id: 'i1', n: 1, q: 'What is the chief end of man?', a: "Man's chief end is to glorify God (1 Cor 10:31)." },
+      { id: 'i2', n: 2, q: 'Q2?', a: 'A2' },
+    ],
+    source: { circle: 'c1', id: 'k1', rev: 2 },
+  },
+  memoryCards: {
+    kind: 'catechism',
+    catechismId: 'cat1',
+    itemId: 'i1',
+    verseStart: 0,
+    verseEnd: 0,
+    due: 1_700_086_400_000,
+    stability: 4.5,
+    difficulty: 5.25,
+    reps: 3,
+    lapses: 1,
+    state: 2,
+    step: 0,
+    lastReview: 1_700_000_000_000,
+    clozeStage: 2,
+  },
+  memoryReviews: { cardId: 'c1', reviewedAt: 1_700_000_000_000, rating: 3, state: 1, elapsedDays: 1.5, scheduledDays: 4 },
 };
-

@@ -6,7 +6,9 @@ import { toast } from '../../lib/stores';
 import { Button, Card, EmptyState, Icon, IconButton, PageHeader, Sheet, Spinner, SyncBadge } from '../../ui';
 import * as api from './api';
 import { ActivityList } from './Activity';
-import { useMembers, useMyCircles, useProgressDocs } from './hooks';
+import { useCircleCatechisms, useMembers, useMyCircles, useProgressDocs } from './hooks';
+import { CatechismSection, QuestionOfWeekCard, catechismProgressLines } from './CatechismSection';
+import type { CircleCatechism } from '../../lib/catechism/model';
 import { InviteSheet } from './InviteSheet';
 import { PrayerForm, PrayerListBody } from './Prayers';
 import { VerseOfWeekCard } from './VerseOfWeek';
@@ -64,7 +66,7 @@ function SettingsSheet({ open, onClose, circle, mine }: { open: boolean; onClose
         )}
         <Switch label="Reading progress" hint="Streak, today's reading and plan day." checked={shares.progress} onChange={(v) => change({ progress: v })} />
         <Switch label="Highlights" hint="Your highlights in the circle's reader layer." checked={shares.highlights} onChange={(v) => change({ highlights: v })} />
-        <Switch label="Memory verses" checked={shares.memory} onChange={(v) => change({ memory: v })} />
+        <Switch label="Memory verses and catechisms" hint="How many catechism questions you have memorized." checked={shares.memory} onChange={(v) => change({ memory: v })} />
         <p className={s.hint}>Notes and prayers are never shared automatically.</p>
         {lastOwner && <p className={s.hint}>You are the only owner. Make someone else an owner before you leave.</p>}
         <Button variant="danger" icon="sign-out" onClick={leave} disabled={lastOwner}>
@@ -75,8 +77,9 @@ function SettingsSheet({ open, onClose, circle, mine }: { open: boolean; onClose
   );
 }
 
-function MemberRow({ circle, m, myUid, owner, progress }: { circle: Circle; m: Member; myUid: string; owner: boolean; progress: ReturnType<typeof useProgressDocs>['data'] }) {
+function MemberRow({ circle, m, myUid, owner, progress, catechisms }: { circle: Circle; m: Member; myUid: string; owner: boolean; progress: ReturnType<typeof useProgressDocs>['data']; catechisms: readonly CircleCatechism[] }) {
   const p = progress.get(m.uid);
+  const memoryLines = catechismProgressLines(m, p, catechisms);
   const isOwner = circle.owners.includes(m.uid);
   const remove = () => {
     if (window.confirm(`Remove ${m.displayName} from "${circle.name}"?`)) api.removeMember(circle.id, m.uid).catch(fail('Could not remove'));
@@ -93,6 +96,11 @@ function MemberRow({ circle, m, myUid, owner, progress }: { circle: Circle; m: M
           <span className={`${s.muted} ${p?.todayDone && m.shares.progress ? s.done : ''}`} style={{ display: 'block' }}>
             {progressLine(p, m.shares.progress)}
           </span>
+          {memoryLines.map((line) => (
+            <span key={line} className={s.muted} style={{ display: 'block' }} data-testid="catechism-progress">
+              {line}
+            </span>
+          ))}
         </span>
         {m.shares.progress && p && p.streak > 0 && (
           <span className={s.streak} title="Day streak">
@@ -118,6 +126,7 @@ export default function CircleHome() {
   const circles = useMyCircles();
   const members = useMembers(cid);
   const progress = useProgressDocs(cid);
+  const catechisms = useCircleCatechisms(cid);
   const [inviting, setInviting] = useState(false);
   const [settings, setSettings] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -164,13 +173,15 @@ export default function CircleHome() {
         ) : (
           <ul className={s.list}>
             {members.data.map((m) => (
-              <MemberRow key={m.uid} circle={circle} m={m} myUid={user.uid} owner={owner} progress={progress.data} />
+              <MemberRow key={m.uid} circle={circle} m={m} myUid={user.uid} owner={owner} progress={progress.data} catechisms={catechisms.data} />
             ))}
           </ul>
         )}
       </section>
 
       <VerseOfWeekCard circle={circle} />
+      <QuestionOfWeekCard circle={circle} catechisms={catechisms.data} />
+      <CatechismSection circle={circle} catechisms={catechisms.data} loading={catechisms.loading} />
 
       <section className={s.section} aria-label="Together">
         <h2 className={s.sectionTitle}>Together</h2>
