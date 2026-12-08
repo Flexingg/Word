@@ -20,6 +20,7 @@
   "dependencies": {
     "@sqlite.org/sqlite-wasm": "3.53.4-build2",
     "firebase": "^13.4.0",
+    "qrcode-generator": "^2.0.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router": "^7.18.4"
