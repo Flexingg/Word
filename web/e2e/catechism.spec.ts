@@ -35,8 +35,10 @@ test('import, verse links, memorize, review, recite and export', async ({ page }
   await expect(page.getByTestId('review-front')).toContainText(/^Q\d\. /);
   // New cards start with the whole answer shown; Good moves them into the learning steps, which come back in the same sitting.
   for (let i = 0; i < 12 && !(await page.getByTestId('review-summary').isVisible()); i++) {
-    if (await page.getByTestId('grade-good').isVisible()) await page.getByTestId('grade-good').click();
-    else if (await page.getByTestId('review-reveal').isVisible()) await page.getByTestId('review-reveal').click();
+    // The card re-renders after a grade, so a click can race it: retry on the next turn.
+    if (await page.getByTestId('grade-good').isVisible()) await page.getByTestId('grade-good').click({ timeout: 2000 }).catch(() => undefined);
+    else if (await page.getByTestId('review-reveal').isVisible()) await page.getByTestId('review-reveal').click({ timeout: 2000 }).catch(() => undefined);
+    await page.waitForTimeout(150);
   }
   await expect(page.getByTestId('review-summary')).toContainText(/Reviewed \d+ cards/);
 

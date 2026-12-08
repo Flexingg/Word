@@ -83,8 +83,8 @@ describe('catechisms against the real rules', () => {
     const cid = await api.createCircle(owner, 'Study group', 'group', false);
     // my own catechism; its id doubles as the circle doc id
     const mineId = put(owner.uid, 'catechisms', { title: 'Westminster Shorter Catechism', description: 'Short.', items: items() }).id;
-    const rev1 = await publishCatechism(cid, owner, { id: mineId, title: 'Westminster Shorter Catechism', description: 'Short.', items: items() }, undefined);
-    expect(rev1).toBe(1);
+    const first = await publishCatechism(cid, owner, { id: mineId, title: 'Westminster Shorter Catechism', description: 'Short.', items: items() });
+    expect(first).toEqual({ rev: 1, changed: true });
 
     const readPub = async () => readCircleCatechism(mineId, (await getDoc(doc(db, 'circles', cid, 'catechisms', mineId))).data()!);
     const pub = await readPub();
@@ -110,17 +110,17 @@ describe('catechisms against the real rules', () => {
     const q1 = asCard(cards.find((c) => c.itemId === 'item-1')!);
     saveReview(guest.uid, q1.id, gradeCard(q1, 3, Date.now()));
     await eventually(async () => (await live<{ reps: number }>(guest.uid, 'memoryCards')).find((c) => c.id === q1.id && c.reps === 1), 'the review to sync');
-    await expect(publishCatechism(cid, guest, { id: mineId, title: 'Hijacked', description: '', items: items() }, await readPub())).rejects.toThrow(/permission/i);
+    await expect(publishCatechism(cid, guest, { id: mineId, title: 'Hijacked', description: '', items: items() })).rejects.toThrow(/permission/i);
     await expect(deleteCircleCatechism(cid, mineId)).rejects.toThrow(/permission/i);
 
     // the owner edits Q1, drops Q3 and adds Q4, and publishes again: rev 2 and an "updated" activity
     await signInAs(owner);
     const edited = [{ ...items()[0]!, a: 'To glorify God and enjoy him forever (1 Cor 10:31; Ps 73:25–26).' }, items()[1]!, { id: 'item-4', n: 4, q: 'What is God?', a: 'A Spirit (John 4:24).' }];
-    const rev2 = await publishCatechism(cid, owner, { id: mineId, title: 'Westminster Shorter Catechism', description: 'Short.', items: edited }, await readPub());
-    expect(rev2).toBe(2);
+    const second = await publishCatechism(cid, owner, { id: mineId, title: 'Westminster Shorter Catechism', description: 'Short.', items: edited });
+    expect(second).toEqual({ rev: 2, changed: true });
     expect((await activity()).filter((a) => a.type === 'catechism').map((a) => a.summary).sort()).toEqual(['Owner Olive shared the Westminster Shorter Catechism', 'Owner Olive updated the Westminster Shorter Catechism']);
     // publishing the same thing again changes nothing (no rev bump, no new activity)
-    expect(await publishCatechism(cid, owner, { id: mineId, title: 'Westminster Shorter Catechism', description: 'Short.', items: edited }, await readPub())).toBe(2);
+    expect(await publishCatechism(cid, owner, { id: mineId, title: 'Westminster Shorter Catechism', description: 'Short.', items: edited })).toEqual({ rev: 2, changed: false });
     expect((await activity()).filter((a) => a.type === 'catechism')).toHaveLength(2);
 
     // question of the week

@@ -11,7 +11,7 @@ import { whoOf } from '../circles/api';
 import { publishCatechism, setCatechismOfWeek } from '../circles/catechismApi';
 import { useMyCircles } from '../circles/hooks';
 import { useCards } from './hooks';
-import { applyUpdate, type CatechismDoc } from './ops';
+import { applyUpdate, saveCatechism, type CatechismDoc } from './ops';
 import s from './catechism.module.css';
 
 export const failToast = (what: string) => (e: unknown) => toast(`${what}: ${e instanceof Error ? e.message : String(e)}`, { kind: 'error' });
@@ -144,8 +144,12 @@ export function PublishSheet({ open, onClose, cat }: { open: boolean; onClose: (
     if (!user) return;
     setBusy(p.circle.id);
     try {
-      await publishCatechism(p.circle.id, whoOf(user), { id: p.docId, title: cat.title, description: cat.description, items: cat.items }, p.cc ?? undefined);
-      toast(p.cc ? `Updated in ${p.circle.name}` : `Published to ${p.circle.name}`, { kind: 'success' });
+      const r = await publishCatechism(p.circle.id, whoOf(user), { id: p.docId, title: cat.title, description: cat.description, items: cat.items });
+      // The publisher's own copy records where it was published (source), like a learned one; the first circle wins.
+      if (!cat.source || (cat.source.circle === p.circle.id && cat.source.id === p.docId)) {
+        saveCatechism(user.uid, cat.id, { title: cat.title, description: cat.description, items: cat.items, source: { circle: p.circle.id, id: p.docId, rev: r.rev } });
+      }
+      toast(r.changed ? (p.cc ? `Updated in ${p.circle.name}` : `Published to ${p.circle.name}`) : `${p.circle.name} is already up to date`, { kind: 'success' });
     } catch (e) {
       failToast(`Could not publish to ${p.circle.name}`)(e);
     } finally {
@@ -159,12 +163,10 @@ export function PublishSheet({ open, onClose, cat }: { open: boolean; onClose: (
         {pubs.length === 0 && <p className={s.muted}>You are not in a circle yet.</p>}
         <ul className={s.list}>
           {pubs.map((p) => {
-            const learnedHere = cat.source?.circle === p.circle.id;
             const mineToUpdate = p.cc ? p.cc.publishedBy === user?.uid || p.circle.owners.includes(user?.uid ?? '') : true;
             const changed = !p.cc || circleChanged(p.cc, toCircleFields(cat));
             let action: ReactNode;
             if (p.loading) action = <Spinner size={18} />;
-            else if (learnedHere) action = <span className={s.small}>Learned from this circle</span>;
             else if (!mineToUpdate) action = <span className={s.small}>Published by someone else</span>;
             else if (!changed) action = <span className={s.small}>Up to date</span>;
             else

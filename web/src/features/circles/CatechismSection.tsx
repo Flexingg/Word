@@ -117,7 +117,7 @@ function CatechismRow({ circle, cc, myUid, owner }: { circle: Circle; cc: Circle
           </span>
           {copy ? (
             <Button size="sm" variant="tonal" to={`/catechism/${copy.id}`}>
-              {copy.source ? 'Open' : 'Yours'}
+              {cc.publishedBy === myUid ? 'Yours' : 'Open'}
             </Button>
           ) : (
             <Button size="sm" loading={busy} onClick={learn} data-testid="learn-this">

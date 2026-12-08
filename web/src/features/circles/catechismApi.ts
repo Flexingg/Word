@@ -1,7 +1,7 @@
 /** Firestore operations for circle catechisms (docs/catechism.md, "Cloud: circles"). No React in this file. */
-import { collection, deleteDoc, doc, getDocs, serverTimestamp, writeBatch } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDocs, runTransaction, serverTimestamp, writeBatch } from 'firebase/firestore';
 import { db } from '../../firebase';
-import { catechismSummaries, circleChanged, clipCatechism, toCircleFields, type CatechismItem, type CircleCatechism } from '../../lib/catechism/model';
+import { catechismSummaries, circleChanged, clipCatechism, readCircleCatechism, toCircleFields, type CatechismItem, type CircleCatechism } from '../../lib/catechism/model';
 import { ellipsize, LIMITS } from '../../lib/circles/model';
 import { circleRef, type Who } from './api';
 
@@ -17,26 +17,22 @@ export interface PublishInput {
 }
 
 /**
- * Publishes a catechism to a circle. The first publish creates the doc (rev 1) and writes a `catechism` activity; publishing
- * again updates it (rev + 1) and writes an activity only when something changed. Returns the rev now in the circle.
+ * Publishes a catechism to a circle in one transaction. The first publish creates the doc (rev 1) and writes a `catechism`
+ * activity; publishing again reads the doc, writes nothing when nothing changed, and otherwise updates it (rev + 1) with an
+ * `updated` activity. Returns the rev now in the circle and whether anything was written.
  */
-export async function publishCatechism(cid: string, me: Who, input: PublishInput, existing: CircleCatechism | undefined): Promise<number> {
+export async function publishCatechism(cid: string, me: Who, input: PublishInput): Promise<{ rev: number; changed: boolean }> {
   const fields = toCircleFields(input);
-  const batch = writeBatch(db);
-  let rev: number;
-  let activity = true;
-  if (!existing) {
-    rev = 1;
-    batch.set(catRef(cid, input.id), { ...fields, rev, publishedBy: me.uid, publishedByName: me.name, created: serverTimestamp(), updated: serverTimestamp() });
-  } else {
-    activity = circleChanged(existing, fields);
-    rev = activity ? existing.rev + 1 : existing.rev;
-    if (!activity) return rev;
-    batch.update(catRef(cid, input.id), { ...fields, rev, updated: serverTimestamp() });
-  }
-  if (activity) {
+  const ref = catRef(cid, input.id);
+  return runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    const existing: CircleCatechism | undefined = snap.exists() ? readCircleCatechism(snap.id, snap.data()) : undefined;
+    if (existing && !circleChanged(existing, fields)) return { rev: existing.rev, changed: false };
+    const rev = existing ? existing.rev + 1 : 1;
+    if (existing) tx.update(ref, { ...fields, rev, updated: serverTimestamp() });
+    else tx.set(ref, { ...fields, rev, publishedBy: me.uid, publishedByName: me.name, created: serverTimestamp(), updated: serverTimestamp() });
     const summary = existing ? catechismSummaries.updated(me.name, fields.title) : catechismSummaries.shared(me.name, fields.title);
-    batch.set(activityRef(cid), {
+    tx.set(activityRef(cid), {
       type: 'catechism',
       uid: me.uid,
       name: me.name,
@@ -45,9 +41,8 @@ export async function publishCatechism(cid: string, me: Who, input: PublishInput
       reactions: {},
       at: serverTimestamp(),
     });
-  }
-  await batch.commit();
-  return rev;
+    return { rev, changed: true };
+  });
 }
 
 /** The publisher or an owner removes a catechism from the circle (members keep their own copies). */
