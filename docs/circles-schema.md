@@ -217,6 +217,13 @@ one, only with `uid == me`, and it is never edited except for `reactions`.
 | `reactions` | map `{uid: "🙏" \| "❤️" \| "🙌" \| "amen"}`; each member writes only their own key |
 | `at` | timestamp |
 
+- **When to write each type** (both clients must do this, because notifications and the future push are driven by activity):
+  - `joined`, `prayer`, `prayerUpdate`, `answered`, `verse` and `verseOfWeek`: on the action.
+  - `note`: when a shared note is created (meeting and journal notes included), and on a member's first save to a note
+    after 60 minutes without saving it. `ref` is the note path.
+  - `study`: when a study is created. `follow`: when a member starts leading (not on each move). `plan`: when a circle
+    plan starts.
+  - `reading`: not written yet, because progress already shows it.
 - Clients show the last 50 activity docs. Activity docs older than 60 days are deleted opportunistically by any
   member's client: on opening a circle, at most 50 per run.
 - Future Blaze: a Cloud Function `onCreate(activity)` sends pushes. No client change is needed.
