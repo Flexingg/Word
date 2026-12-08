@@ -35,6 +35,7 @@ class CirclesRepository @Inject constructor(
     private val personalPrayers: PersonalPrayerSource,
     private val clock: HabitClock,
     private val prefs: CirclesPrefs? = null,
+    private val drafts: NoteDraftStore? = null,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -277,6 +278,23 @@ class CirclesRepository @Inject constructor(
         }
         prefs?.setLastNoteSave(cid, nid, now)
         resolved
+    }
+
+    /**
+     * Retries the saved draft of a note through the same transaction (3-way merge onto the server's body). On success
+     * the draft is deleted unless the editor changed it meanwhile (then it is rebased on what was written). A note
+     * deleted on the server drops its draft. Returns null when there is nothing to save.
+     */
+    suspend fun flushDraft(cid: String, nid: String): Result<TextMerge.Resolved?> {
+        val d = drafts?.load(cid, nid) ?: return Result.success(null)
+        if (!d.dirty) { drafts.delete(cid, nid); return Result.success(null) }
+        val r = saveNote(cid, nid, d.baseRev, d.base, d.text, if (d.titleChanged) d.title else null, d.title)
+        r.onSuccess { resolved ->
+            val now = drafts.load(cid, nid)
+            if (now == null || (now.text == d.text && now.title == d.title)) drafts.delete(cid, nid)
+            else drafts.save(now.copy(base = resolved.body, baseRev = resolved.rev, savedTitle = if (d.titleChanged) d.title.trim() else now.savedTitle))
+        }.onFailure { if (it.message?.contains("deleted") == true) drafts.delete(cid, nid) }
+        return r.map { it }
     }
 
     /** `follow` activity when a member starts leading a study (not on each move). */

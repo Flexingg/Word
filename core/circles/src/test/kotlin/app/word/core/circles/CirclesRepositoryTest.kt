@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -62,6 +63,14 @@ private class Recorder : CirclesBackend {
     override suspend fun addPrayerUpdate(cid: String, pid: String, fields: Map<String, Any?>) { calls += "addPrayerUpdate" }
     override suspend fun addActivity(cid: String, fields: Map<String, Any?>) { calls += "activity"; activity += fields }
     override suspend fun react(cid: String, activityId: String, uid: String, emoji: String?) { calls += "react:$emoji" }
+    var serverRev = 0
+    var serverBody = ""
+    var failSave: Throwable? = null
+    override suspend fun saveNote(cid: String, nid: String, uid: String, title: String?, resolve: (Int, String) -> TextMerge.Resolved): TextMerge.Resolved {
+        failSave?.let { throw it }
+        calls += "saveNote"
+        return resolve(serverRev, serverBody).also { serverRev = it.rev; serverBody = it.body }
+    }
     var noteExists = false
     override suspend fun ensureNote(cid: String, nid: String, fields: Map<String, Any?>): Boolean { calls += "ensureNote:$nid"; return !noteExists }
     override suspend fun deleteActivityBefore(cid: String, beforeMs: Long, limit: Int): Int { calls += "cleanup:$beforeMs:$limit"; return 0 }
@@ -199,5 +208,37 @@ class CirclesRepositoryTest {
         val b = Recorder()
         repo(b).announceLeading("c1", "s1", "Romans")
         assertEquals("follow", b.activity[0]["type"]); assertEquals("circles/c1/studies/s1", b.activity[0]["ref"])
+    }
+
+    private fun withDrafts(b: Recorder, store: NoteDraftStore) = CirclesRepository(FakeAccounts(me), b, FakePrayers(null), FixedClock(100 * day), null, store)
+
+    private fun tmpStore() = NoteDraftStore(java.nio.file.Files.createTempDirectory("drafts").toFile())
+
+    @Test fun aDraftIsSavedThroughTheMergeAndThenCleared() = runBlocking {
+        val store = tmpStore(); val b = Recorder(); b.serverRev = 7; b.serverBody = "ONE two"
+        store.save(NoteDraft("c1", "n1", base = "one two", baseRev = 4, text = "one TWO", title = "T", savedTitle = "T"))
+        val r = withDrafts(b, store).flushDraft("c1", "n1").getOrThrow()!!
+        assertEquals("ONE TWO", r.body); assertEquals(8, r.rev)
+        assertNull(store.load("c1", "n1"))
+    }
+
+    @Test fun aFailedSaveKeepsTheDraft() = runBlocking {
+        val store = tmpStore(); val b = Recorder(); b.failSave = java.io.IOException("offline")
+        store.save(NoteDraft("c1", "n1", "a", 1, "a b", "T", "T"))
+        assertTrue(withDrafts(b, store).flushDraft("c1", "n1").isFailure)
+        assertEquals("a b", store.load("c1", "n1")!!.text)
+    }
+
+    @Test fun aNoteDeletedOnTheServerDropsItsDraft() = runBlocking {
+        val store = tmpStore(); val b = Recorder(); b.failSave = IllegalStateException("This note was deleted")
+        store.save(NoteDraft("c1", "n1", "a", 1, "a b", "T", "T"))
+        withDrafts(b, store).flushDraft("c1", "n1")
+        assertNull(store.load("c1", "n1"))
+    }
+
+    @Test fun noDraftMeansNothingToSave() = runBlocking {
+        val b = Recorder()
+        assertNull(withDrafts(b, tmpStore()).flushDraft("c1", "none").getOrThrow())
+        assertTrue(b.calls.isEmpty())
     }
 }
