@@ -2,13 +2,9 @@
 import {
   collection,
   deleteDoc,
-  deleteField,
   doc,
   getDoc,
   getDocs,
-  limit,
-  orderBy,
-  query,
   runTransaction,
   serverTimestamp,
   setDoc,
@@ -332,32 +328,3 @@ export async function setVerseOfWeek(cid: string, me: Who, start: number, end: n
   await batch.commit();
 }
 
-/**
- * Best-effort, after an owner removed a member: drop that member's `prayedBy` key (up to 500 prayers) and `reactions`
- * key (up to 500 activity docs). Every write keeps the rules' shape (`updated` on prayers); failures are ignored.
- */
-export async function scrubMemberKeys(cid: string, uid: string): Promise<{ prayers: number; reactions: number }> {
-  let prayers = 0;
-  let reactions = 0;
-  try {
-    const snap = await getDocs(query(sub(cid, 'prayers'), orderBy('created', 'desc'), limit(500)));
-    for (const d of snap.docs) {
-      const pb = d.data().prayedBy as Record<string, unknown> | undefined;
-      if (!pb || !(uid in pb)) continue;
-      await updateDoc(d.ref, { [`prayedBy.${uid}`]: deleteField(), updated: serverTimestamp() }).then(() => prayers++, () => undefined);
-    }
-  } catch {
-    /* best effort */
-  }
-  try {
-    const snap = await getDocs(query(sub(cid, 'activity'), orderBy('at', 'desc'), limit(500)));
-    for (const d of snap.docs) {
-      const r = d.data().reactions as Record<string, unknown> | undefined;
-      if (!r || !(uid in r)) continue;
-      await updateDoc(d.ref, { [`reactions.${uid}`]: deleteField() }).then(() => reactions++, () => undefined);
-    }
-  } catch {
-    /* best effort */
-  }
-  return { prayers, reactions };
-}

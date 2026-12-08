@@ -214,9 +214,10 @@ export const prayedToday = (p: Pick<CirclePrayer, 'prayedBy'>, uid: string, toda
 
 /** "Prayed by Sarah, Mom · 12 total", or "" when nobody prayed today. `names` maps uid to a display name. */
 export function prayedSummary(p: Pick<CirclePrayer, 'prayedBy' | 'prayedCount'>, names: ReadonlyMap<string, string>, today = localDay()): string {
+  // Keys of people who are no longer members are ignored (`names` holds the current members only).
   const who = Object.entries(p.prayedBy)
-    .filter(([, day]) => day === today)
-    .map(([uid]) => names.get(uid) ?? 'Former member')
+    .filter(([uid, day]) => day === today && names.has(uid))
+    .map(([uid]) => names.get(uid)!)
     .sort((a, b) => a.localeCompare(b));
   if (who.length === 0) return p.prayedCount > 0 ? `Prayed ${p.prayedCount} ${p.prayedCount === 1 ? 'time' : 'times'}` : '';
   return `Prayed today by ${who.join(', ')} · ${p.prayedCount} total`;
@@ -294,9 +295,9 @@ function readVerseShare(v: unknown): Activity['verse'] {
 }
 
 /** Counts per emoji, in the order of REACTIONS, omitting zeros. */
-export function reactionCounts(reactions: Readonly<Record<string, string>>): { emoji: string; count: number }[] {
+export function reactionCounts(reactions: Readonly<Record<string, string>>, members?: ReadonlySet<string>): { emoji: string; count: number }[] {
   const counts = new Map<string, number>();
-  for (const e of Object.values(reactions)) counts.set(e, (counts.get(e) ?? 0) + 1);
+  for (const [uid, e] of Object.entries(reactions)) if (!members || members.has(uid)) counts.set(e, (counts.get(e) ?? 0) + 1);
   const known: string[] = [...REACTIONS];
   return [...counts.entries()]
     .map(([emoji, count]) => ({ emoji, count }))

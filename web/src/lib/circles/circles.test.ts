@@ -171,6 +171,11 @@ describe('activity helpers', () => {
   it('cuts off at 60 days', () => {
     expect(activityCutoff(61 * 86_400_000)).toBe(86_400_000);
   });
+  it('ignores reactions and prayed keys of people who left', () => {
+    expect(reactionCounts({ a: '🙏', gone: '🙏' }, new Set(['a']))).toEqual([{ emoji: '🙏', count: 1 }]);
+    const names = new Map([['u1', 'Sarah']]);
+    expect(prayedSummary({ prayedBy: { u1: '2026-12-08', gone: '2026-12-08' }, prayedCount: 2 }, names, '2026-12-08')).toBe('Prayed today by Sarah · 2 total');
+  });
   it('words relative times', () => {
     const now = 10_000_000_000;
     expect(timeAgo(null, now)).toBe('just now');

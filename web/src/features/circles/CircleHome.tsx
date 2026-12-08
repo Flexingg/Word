@@ -5,7 +5,6 @@ import { LIMITS, allShared, defaultShares, progressLine, type Circle, type Membe
 import { toast } from '../../lib/stores';
 import { Button, Card, EmptyState, Icon, IconButton, PageHeader, Sheet, Spinner, SyncBadge } from '../../ui';
 import * as api from './api';
-import { scrubMemberKeys } from './api2';
 import { ActivityList } from './Activity';
 import { useMembers, useMyCircles, useProgressDocs } from './hooks';
 import { InviteSheet } from './InviteSheet';
@@ -80,7 +79,7 @@ function MemberRow({ circle, m, myUid, owner, progress }: { circle: Circle; m: M
   const p = progress.get(m.uid);
   const isOwner = circle.owners.includes(m.uid);
   const remove = () => {
-    if (window.confirm(`Remove ${m.displayName} from "${circle.name}"?`)) api.removeMember(circle.id, m.uid).then(() => void scrubMemberKeys(circle.id, m.uid), fail('Could not remove'));
+    if (window.confirm(`Remove ${m.displayName} from "${circle.name}"?`)) api.removeMember(circle.id, m.uid).catch(fail('Could not remove'));
   };
   return (
     <li>

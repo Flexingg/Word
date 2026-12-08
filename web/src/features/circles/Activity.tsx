@@ -1,10 +1,10 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useAuth } from '../../auth/AuthContext';
 import { REACTIONS, reactionCounts, timeAgo, type Activity } from '../../lib/circles/model';
 import { toast } from '../../lib/stores';
 import { Card, EmptyState, Spinner } from '../../ui';
 import { cleanupActivity, react } from './api';
-import { useActivity } from './hooks';
+import { useActivity, useMembers } from './hooks';
 import { VerseActivityCard } from './VerseActivityCard';
 import s from './circles.module.css';
 
@@ -13,6 +13,8 @@ export function ActivityList({ cid }: { cid: string }) {
   const { user } = useAuth();
   const uid = user?.uid ?? '';
   const activity = useActivity(cid);
+  const members = useMembers(cid);
+  const current = useMemo(() => new Set(members.data.map((m) => m.uid)), [members.data]);
   useEffect(() => {
     void cleanupActivity(cid);
   }, [cid]);
@@ -33,7 +35,7 @@ export function ActivityList({ cid }: { cid: string }) {
             <span className={s.small}>{timeAgo(a.atMs)}</span>
             <div className={s.react}>
               {REACTIONS.map((e) => {
-                const count = reactionCounts(a.reactions).find((r) => r.emoji === e)?.count ?? 0;
+                const count = reactionCounts(a.reactions, current).find((r) => r.emoji === e)?.count ?? 0;
                 return (
                   <button key={e} type="button" className={s.reactBtn} aria-pressed={a.reactions[uid] === e} aria-label={`React ${e}`} onClick={() => toggle(a, e)}>
                     {e}
