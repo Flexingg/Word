@@ -20,6 +20,8 @@ data class Circle(
     val updated: Long?,
     /** C4: the circle's verse of the week, if one is set. */
     val verseOfWeek: VerseOfWeek? = null,
+    /** The circle's question of the week (a catechism question), if one is set. */
+    val catechismOfWeek: CatechismOfWeek? = null,
 ) {
     fun isOwner(uid: String?) = uid != null && uid in owners
 }
@@ -63,6 +65,8 @@ data class MemberProgress(
     val planName: String?,
     val planDay: Int?,
     val updated: Long?,
+    /** Circle catechism id to how many of its items the member has memorized (empty unless they share their memory work). */
+    val catechisms: Map<String, Int> = emptyMap(),
 )
 
 /** `circles/{cid}/prayers/{pid}`. */
@@ -97,6 +101,7 @@ data class PrayerUpdate(
 enum class ActivityType(val wire: String) {
     JOINED("joined"), PRAYER("prayer"), PRAYER_UPDATE("prayerUpdate"), ANSWERED("answered"),
     NOTE("note"), STUDY("study"), FOLLOW("follow"), VERSE("verse"), PLAN("plan"), READING("reading"), VERSE_OF_WEEK("verseOfWeek"),
+    CATECHISM("catechism"), CATECHISM_OF_WEEK("catechismOfWeek"),
     ;
 
     companion object {
@@ -218,3 +223,23 @@ data class Reflection(val id: String, val day: Int, val text: String, val author
 
 /** `circles/{cid}/highlights/{uid}`: `items` are `"<start>-<end>"` to a colour name, `margin` is verse id to short text. */
 data class MemberLayer(val uid: String, val items: Map<String, String>, val margin: Map<String, String>, val updated: Long?)
+
+// ----- catechisms --------------------------------------------------------------------------------------------------
+
+/** `circles/{cid}/catechisms/{catId}` (docs/catechism.md). [rev] goes up by one per published update. */
+data class CircleCatechism(
+    val id: String,
+    val title: String,
+    val description: String,
+    val items: List<app.word.core.data.CatechismItem>,
+    val rev: Int,
+    val publishedBy: String,
+    val publishedByName: String,
+    val created: Long?,
+    val updated: Long?,
+) {
+    fun content() = app.word.core.data.CatechismContent(title, description, items)
+}
+
+/** The circle doc's `catechismOfWeek`: a snapshot of the question, so the home screen needs no further read. */
+data class CatechismOfWeek(val catechismId: String, val itemId: String, val number: Int, val question: String, val setBy: String, val at: Long?)
