@@ -143,6 +143,7 @@ object CirclesNotifications {
 class CirclesNotifier @Inject constructor(
     @ApplicationContext private val context: Context,
     private val repo: CirclesRepository,
+    private val drafts: NoteDraftStore,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     @Volatile private var started = false
@@ -150,6 +151,8 @@ class CirclesNotifier @Inject constructor(
     fun start() {
         if (started || !repo.available) return
         started = true
+        // Drafts left behind by a killed app: sync them as soon as there is a connection.
+        scope.launch { runCatching { drafts.list().filter { it.dirty }.forEach { NoteDraftSync.schedule(context, it.cid, it.nid) } } }
         scope.launch {
             repo.circles.map { repo.me != null && it.isNotEmpty() }.distinctUntilChanged().collect { wanted ->
                 val wm = WorkManager.getInstance(context)

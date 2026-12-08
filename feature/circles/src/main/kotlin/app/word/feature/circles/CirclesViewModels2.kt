@@ -1,5 +1,8 @@
 package app.word.feature.circles
 
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.SavedStateHandle
@@ -16,6 +19,9 @@ import app.word.core.circles.Extras
 import app.word.core.circles.FollowSession
 import app.word.core.circles.Member
 import app.word.core.circles.MemberLayer
+import app.word.core.circles.NoteDraft
+import app.word.core.circles.NoteDraftStore
+import app.word.core.circles.NoteDraftSync
 import app.word.core.circles.NoteKinds
 import app.word.core.circles.PresenceRules
 import app.word.core.circles.Question
@@ -32,6 +38,8 @@ import app.word.core.model.ReferenceParser
 import app.word.core.model.VerseId
 import app.word.core.model.plans.Plan
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -91,6 +99,8 @@ class CircleNoteEditorViewModel @Inject constructor(
     handle: SavedStateHandle,
     private val repo: CirclesRepository,
     private val bible: BibleRepository,
+    private val drafts: NoteDraftStore,
+    @ApplicationContext private val context: Context,
 ) : ViewModel() {
     val cid: String = checkNotNull(handle["cid"])
     val nid: String = checkNotNull(handle["nid"])
@@ -101,12 +111,26 @@ class CircleNoteEditorViewModel @Inject constructor(
     private var baseRev = 0
     private var savedTitle = ""
     private var synced = false
+    /** The editor was restored from a draft; a missing server doc then only means "not in the cache yet". */
+    private var restored = false
+    private val draftWrites = MutableSharedFlow<NoteDraft>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    private val network = object : ConnectivityManager.NetworkCallback() { override fun onAvailable(network: Network) { saveSignal.tryEmit(Unit) } }
     private val saveSignal = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     private val saveLock = Mutex()
 
     init {
         viewModelScope.launch { parser.value = runCatching { bible.referenceParser() }.getOrNull() }
-        viewModelScope.launch { repo.note(cid, nid).catch { }.collect { onRemote(it) } }
+        // Unsaved edits survive the app being killed: written to disk on every change, restored here, retried below.
+        viewModelScope.launch(Dispatchers.IO) { draftWrites.collect { d -> runCatching { if (d.dirty) drafts.save(d) else drafts.delete(cid, nid) } } }
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { drafts.load(cid, nid)?.takeIf { it.dirty } }?.let { d ->
+                synced = true; restored = true; base = d.base; baseRev = d.baseRev; savedTitle = d.savedTitle
+                ui.value = NoteEditorUi(loaded = true, title = d.title, value = TextFieldValue(d.text, TextRange(d.text.length)))
+                saveSignal.tryEmit(Unit) // retry the save as soon as the editor opens
+            }
+            repo.note(cid, nid).catch { }.collect { onRemote(it) }
+        }
+        runCatching { context.getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(network) }
         viewModelScope.launch { saveSignal.debounce(SAVE_DEBOUNCE_MS).collect { save() } }
         viewModelScope.launch { while (true) { repo.setPresence(cid, nid, true); delay(PresenceRules.BEAT_MS) } }
         viewModelScope.launch {
@@ -118,7 +142,8 @@ class CircleNoteEditorViewModel @Inject constructor(
     }
 
     private fun onRemote(n: CircleNote?) {
-        if (n == null) { if (synced) ui.update { it.copy(missing = true) }; return }
+        if (n == null) { if (synced && !restored) ui.update { it.copy(missing = true) }; return }
+        restored = false
         val cur = ui.value
         if (!synced) {
             synced = true; base = n.body; baseRev = n.rev; savedTitle = n.title
@@ -136,10 +161,13 @@ class CircleNoteEditorViewModel @Inject constructor(
     fun onText(v: TextFieldValue) {
         val changed = v.text != ui.value.value.text
         ui.update { it.copy(value = v) }
-        if (changed) saveSignal.tryEmit(Unit)
+        if (changed) { persistDraft(); saveSignal.tryEmit(Unit) }
     }
 
-    fun onTitle(t: String) { ui.update { it.copy(title = t.take(200)) }; saveSignal.tryEmit(Unit) }
+    fun onTitle(t: String) { ui.update { it.copy(title = t.take(200)) }; persistDraft(); saveSignal.tryEmit(Unit) }
+
+    private fun snapshot(): NoteDraft { val c = ui.value; return NoteDraft(cid, nid, base, baseRev, c.value.text, c.title, savedTitle) }
+    private fun persistDraft() { if (synced) draftWrites.tryEmit(snapshot()) }
 
     private suspend fun save() {
         saveLock.withLock {
@@ -158,10 +186,12 @@ class CircleNoteEditorViewModel @Inject constructor(
                     ui.update {
                         it.copy(offline = false, value = TextFieldValue(merged, TextRange(TextMerge.mapCursor(now.text, merged, now.selection.start), TextMerge.mapCursor(now.text, merged, now.selection.end))))
                     }
+                    persistDraft() // clears the draft file once nothing is left unsaved
                     if (merged != base) saveSignal.tryEmit(Unit)
                 }
                 .onFailure {
                     ui.update { s -> s.copy(offline = true) }
+                    NoteDraftSync.schedule(context, cid, nid) // sync even if the note is not reopened
                     viewModelScope.launch { delay(RETRY_MS); saveSignal.tryEmit(Unit) }
                 }
         }
@@ -170,11 +200,15 @@ class CircleNoteEditorViewModel @Inject constructor(
     fun delete(onDone: () -> Unit) { viewModelScope.launch { repo.deleteNote(cid, nid).onSuccess { onDone() } } }
 
     override fun onCleared() {
-        val cur = ui.value
-        val dirty = synced && (cur.value.text != base || cur.title.trim() != savedTitle)
-        // The screen is gone: write the last edits and drop the presence doc outside the view model's scope.
+        runCatching { context.getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(network) }
+        val draft = snapshot()
+        val dirty = synced && draft.dirty
+        // The screen is gone: keep the edits on disk, try to save them, and drop the presence doc, all outside this scope.
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-            if (dirty) repo.saveNote(cid, nid, baseRev, base, cur.value.text, if (cur.title.trim() != savedTitle) cur.title else null)
+            if (dirty) {
+                drafts.save(draft)
+                if (repo.flushDraft(cid, nid).isFailure) NoteDraftSync.schedule(context, cid, nid)
+            }
             repo.clearPresence(cid, nid)
         }
         super.onCleared()
