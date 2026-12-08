@@ -21,5 +21,8 @@ object ActivityText {
     fun joined(name: String) = "$name joined the circle"
     fun prayer(name: String, text: String) = "$name added a prayer request: ${snippet(text)}"
     fun prayerUpdate(name: String, prayerText: String) = "$name posted an update on \"${snippet(prayerText, 50)}\""
+    fun catechismShared(name: String, title: String) = "$name shared the ${snippet(title, 100)}"
+    fun catechismUpdated(name: String, title: String) = "$name updated the ${snippet(title, 100)}"
+    fun catechismOfWeek(name: String, number: Int, question: String) = "$name set the question of the week: Q$number. ${snippet(question, 100)}"
     fun answered(name: String, prayerText: String) = "Answered prayer: \"${snippet(prayerText, 60)}\" (marked by $name)"
 }

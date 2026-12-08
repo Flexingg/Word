@@ -338,7 +338,7 @@ data class SyncMetaEntity(
  * [clozeStage] (0..4) is how much of the verse is hidden. [deleted] is a soft delete so a restore from a backup can
  * tell a deletion from a card it has never seen. Synced as the `memoryCards` collection.
  */
-@Entity(tableName = "memory_cards", indices = [Index("due"), Index("verse_start", "verse_end")])
+@Entity(tableName = "memory_cards", indices = [Index("due"), Index("verse_start", "verse_end"), Index("catechism_id", "item_id")])
 data class MemoryCardEntity(
     @PrimaryKey val id: String,
     @ColumnInfo(name = "verse_start") val verseStart: Int,
@@ -355,7 +355,18 @@ data class MemoryCardEntity(
     val step: Int = 0,
     @ColumnInfo(name = "last_review") val lastReview: Long? = null,
     @ColumnInfo(name = "cloze_stage") val clozeStage: Int = 0,
-)
+    /** [KIND_VERSE] or [KIND_CATECHISM] (schema v9). A catechism card has [verseStart] = [verseEnd] = 0 and points at [catechismId]/[itemId]. */
+    @ColumnInfo(defaultValue = "'verse'") val kind: String = KIND_VERSE,
+    @ColumnInfo(name = "catechism_id") val catechismId: String? = null,
+    @ColumnInfo(name = "item_id") val itemId: String? = null,
+) {
+    val isCatechism: Boolean get() = kind == KIND_CATECHISM
+
+    companion object {
+        const val KIND_VERSE = "verse"
+        const val KIND_CATECHISM = "catechism"
+    }
+}
 
 /**
  * One graded review of a memory card. [rating] is 1..4 (again..easy), [state] the card's CardState id before the review,
@@ -375,3 +386,47 @@ data class MemoryReviewEntity(
     @ColumnInfo(name = "elapsed_days") val elapsedDays: Double,
     @ColumnInfo(name = "scheduled_days") val scheduledDays: Double,
 )
+
+// ----- schema v9 (catechisms) -------------------------------------------------------------------------------------
+
+/**
+ * A catechism: a titled list of numbered questions and answers ([CatechismItemEntity]), memorized through
+ * [MemoryCardEntity] cards of kind `catechism`. [sourceCircle], [sourceId] and [sourceRev] say which circle catechism
+ * (and which revision of it) this is a copy of, so an update can be offered. [deleted] is a soft delete. Synced as the
+ * `catechisms` collection with the items folded into the document (docs/catechism.md).
+ */
+@Entity(tableName = "catechisms", indices = [Index("updated")])
+data class CatechismEntity(
+    @PrimaryKey val id: String,
+    val title: String,
+    val description: String = "",
+    @ColumnInfo(name = "source_circle") val sourceCircle: String? = null,
+    @ColumnInfo(name = "source_id") val sourceId: String? = null,
+    @ColumnInfo(name = "source_rev") val sourceRev: Int? = null,
+    val created: Long,
+    val updated: Long,
+    val deleted: Boolean = false,
+)
+
+/** One question of a catechism. [itemId] is stable across edits (the card and the cloud doc refer to it); [number] is the shown number. */
+@Entity(
+    tableName = "catechism_items",
+    primaryKeys = ["catechism_id", "item_id"],
+    foreignKeys = [ForeignKey(CatechismEntity::class, parentColumns = ["id"], childColumns = ["catechism_id"], onDelete = ForeignKey.CASCADE)],
+)
+data class CatechismItemEntity(
+    @ColumnInfo(name = "catechism_id") val catechismId: String,
+    @ColumnInfo(name = "item_id") val itemId: String,
+    val number: Int,
+    val question: String,
+    @ColumnInfo(name = "answer_md") val answerMd: String,
+    val position: Int,
+)
+
+/** A catechism with its items in order. */
+data class CatechismWithItems(
+    @Embedded val catechism: CatechismEntity,
+    @Relation(parentColumn = "id", entityColumn = "catechism_id") val items: List<CatechismItemEntity>,
+) {
+    val sortedItems: List<CatechismItemEntity> get() = items.sortedWith(compareBy({ it.position }, { it.number }))
+}

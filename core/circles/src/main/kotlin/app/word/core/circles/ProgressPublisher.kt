@@ -25,7 +25,7 @@ import javax.inject.Singleton
  * Keeps `circles/{cid}/progress/{uid}` current while the user shares progress with a circle. It is event driven, not
  * a poll: the habit stats flow emits when a reading is logged (or at midnight), the summary is compared with the last
  * one written and a write happens only when it changed (debounced, so a reading session is one write, not many).
- * Nothing at all is collected while no circle has progress sharing on. Started from Application.onCreate.
+ * Nothing at all is collected while no circle has progress sharing on. While `shares.memory` is on for a circle, its progress doc also carries the memorized count of each circle catechism the member learned. Started from Application.onCreate.
  */
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 @Singleton
@@ -44,10 +44,12 @@ class ProgressPublisher @Inject constructor(
         if (started || !repo.available) return
         started = true
         scope.launch {
-            repo.progressSharingCircles.flatMapLatest { set ->
-                if (set.isEmpty()) emptyFlow() else summaries().map { set to it }
-            }.catch { }.collect { (set, summary) ->
-                for (cid in set) repo.writeProgress(cid, summary)
+            repo.progressTargets.flatMapLatest { targets ->
+                if (targets.isEmpty()) emptyFlow()
+                else combine(summaries(), repo.memorizedByCircle) { summary, counts -> Triple(targets, summary, counts) }
+            }.catch { }.collect { (targets, summary, counts) ->
+                // Memorized catechism counts go only to circles where the member shares their memory work.
+                for ((cid, memoryOn) in targets) repo.writeProgress(cid, if (memoryOn) summary.copy(catechisms = counts[cid].orEmpty()) else summary)
             }
         }
     }

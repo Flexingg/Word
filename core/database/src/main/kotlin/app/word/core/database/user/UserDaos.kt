@@ -436,7 +436,7 @@ abstract class MemoryDao {
     /** Every card including soft-deleted ones, for the backup. */
     @Query("SELECT * FROM memory_cards ORDER BY created, id") abstract suspend fun all(): List<MemoryCardEntity>
     @Query("SELECT * FROM memory_cards WHERE id = :id") abstract suspend fun card(id: String): MemoryCardEntity?
-    @Query("SELECT * FROM memory_cards WHERE verse_start = :start AND verse_end = :end LIMIT 1")
+    @Query("SELECT * FROM memory_cards WHERE kind = 'verse' AND verse_start = :start AND verse_end = :end LIMIT 1")
     abstract suspend fun byRange(start: Int, end: Int): MemoryCardEntity?
 
     // Never REPLACE a card: that deletes the row first and the foreign key would cascade away its review log.
@@ -476,4 +476,57 @@ abstract class MemoryDao {
 
     @Query("DELETE FROM memory_reviews") abstract suspend fun clearReviews()
     @Query("DELETE FROM memory_cards") abstract suspend fun clearCards()
+
+    // catechism cards (kind = 'catechism')
+    @Query("SELECT * FROM memory_cards WHERE kind = 'catechism' AND catechism_id = :catechismId ORDER BY created, id")
+    abstract suspend fun catechismCards(catechismId: String): List<MemoryCardEntity>
+    @Query("SELECT * FROM memory_cards WHERE kind = 'catechism' AND catechism_id = :catechismId AND item_id = :itemId LIMIT 1")
+    abstract suspend fun catechismCard(catechismId: String, itemId: String): MemoryCardEntity?
+    @Query("UPDATE memory_cards SET deleted = 1, updated = :now WHERE kind = 'catechism' AND catechism_id = :catechismId AND deleted = 0")
+    abstract suspend fun softDeleteCatechismCards(catechismId: String, now: Long)
+    @Query("UPDATE memory_cards SET deleted = 1, updated = :now WHERE kind = 'catechism' AND catechism_id = :catechismId AND item_id = :itemId AND deleted = 0")
+    abstract suspend fun softDeleteCatechismCard(catechismId: String, itemId: String, now: Long)
+}
+
+/** Catechisms and their items. Items are only ever rewritten together with their catechism. */
+@Dao
+abstract class CatechismDao {
+    @Transaction @Query("SELECT * FROM catechisms WHERE deleted = 0 ORDER BY title COLLATE NOCASE, created")
+    abstract fun observeAll(): Flow<List<CatechismWithItems>>
+    @Transaction @Query("SELECT * FROM catechisms WHERE deleted = 0 ORDER BY title COLLATE NOCASE, created")
+    abstract suspend fun all(): List<CatechismWithItems>
+    @Transaction @Query("SELECT * FROM catechisms WHERE id = :id")
+    abstract fun observe(id: String): Flow<CatechismWithItems?>
+    @Transaction @Query("SELECT * FROM catechisms WHERE id = :id")
+    abstract suspend fun get(id: String): CatechismWithItems?
+
+    /** Every row including soft-deleted ones (backup). */
+    @Transaction @Query("SELECT * FROM catechisms ORDER BY created, id")
+    abstract suspend fun allIncludingDeleted(): List<CatechismWithItems>
+
+    /** The live copy of a circle catechism, if the user already learned it. */
+    @Transaction @Query("SELECT * FROM catechisms WHERE deleted = 0 AND source_circle = :circle AND source_id = :sourceId LIMIT 1")
+    abstract suspend fun bySource(circle: String, sourceId: String): CatechismWithItems?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun upsertCatechism(c: CatechismEntity)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun upsertItems(items: List<CatechismItemEntity>)
+    @Query("DELETE FROM catechism_items WHERE catechism_id = :id") abstract suspend fun deleteItems(id: String)
+
+    /** Saves the catechism with exactly these items (the old ones are replaced) in one transaction. */
+    @Transaction
+    open suspend fun save(c: CatechismEntity, items: List<CatechismItemEntity>) {
+        // Not REPLACE on the parent: that deletes the row first and the foreign key would cascade the items (and fire sync triggers twice).
+        if (get(c.id) == null) insertCatechism(c) else updateCatechism(c)
+        deleteItems(c.id)
+        upsertItems(items)
+    }
+
+    @Insert(onConflict = OnConflictStrategy.ABORT) abstract suspend fun insertCatechism(c: CatechismEntity)
+    @androidx.room.Update abstract suspend fun updateCatechism(c: CatechismEntity)
+
+    @Query("UPDATE catechisms SET deleted = 1, updated = :now WHERE id = :id") abstract suspend fun softDelete(id: String, now: Long)
+    @Query("UPDATE catechisms SET source_circle = :circle, source_id = :sourceId, source_rev = :rev, updated = :now WHERE id = :id")
+    abstract suspend fun setSource(id: String, circle: String?, sourceId: String?, rev: Int?, now: Long)
+
+    @Query("DELETE FROM catechisms") abstract suspend fun clear()
 }

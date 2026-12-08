@@ -4,7 +4,9 @@ import android.content.Context
 import android.util.Log
 import app.word.core.circles.Activity
 import app.word.core.circles.Answer
+import app.word.core.circles.CircleCatechism
 import app.word.core.circles.CircleChanges
+import app.word.core.circles.ContractCatechism
 import app.word.core.circles.CircleNote
 import app.word.core.circles.CirclePlan
 import app.word.core.circles.ContractMore
@@ -415,6 +417,35 @@ internal class FirestoreCirclesBackend @Inject constructor(
         commit(sub(cid, "highlights").document(uid).delete())
     }
 
+    // ----- catechisms (docs/catechism.md) -----------------------------------------------------------------------
+
+    private fun catechisms(cid: String) = sub(cid, "catechisms")
+
+    override fun observeCatechisms(cid: String): Flow<List<CircleCatechism>> =
+        listen(catechisms(cid).orderBy("created", Query.Direction.DESCENDING)) { d -> d.map()?.let { ContractCatechism.catechismFromMap(d.id, it) } }
+
+    override suspend fun publishCatechism(cid: String, fields: Map<String, Any?>): String = withContext(Dispatchers.IO) {
+        val ref = catechisms(cid).document()
+        commit(ref.set(toFirestore(fields)))
+        ref.id
+    }
+
+    override suspend fun updateCatechism(cid: String, id: String, build: (CircleCatechism) -> Map<String, Any?>?): Int? = withContext(Dispatchers.IO) {
+        val ref = catechisms(cid).document(id)
+        fs.runTransaction { tx ->
+            val d = tx.get(ref)
+            if (!d.exists()) throw IllegalStateException("This catechism was removed from the circle")
+            val current = ContractCatechism.catechismFromMap(id, fromFirestore(d.data.orEmpty()))
+            val fields = build(current) ?: return@runTransaction null
+            tx.update(ref, toFirestore(fields))
+            (fields["rev"] as? Number)?.toInt()
+        }.await()
+    }
+
+    override suspend fun deleteCatechism(cid: String, id: String) = withContext(Dispatchers.IO) {
+        commit(catechisms(cid).document(id).delete())
+    }
+
     // ----- round two: background check --------------------------------------------------------------------------
 
     override suspend fun fetchChanges(cid: String, sinceMs: Long): CircleChanges = withContext(Dispatchers.IO) {
@@ -457,6 +488,7 @@ internal class FirestoreCirclesBackend @Inject constructor(
             "notes" to listOf("presence"),
             "studies" to listOf("questions"),
             "plans" to listOf("reflections"),
+            "catechisms" to emptyList(),
             "members" to emptyList(),
         )
     }

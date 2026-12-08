@@ -120,6 +120,20 @@ interface CirclesBackend {
     suspend fun writeLayer(cid: String, uid: String, fields: Map<String, Any?>) { unsupported() }
     suspend fun deleteLayer(cid: String, uid: String) { unsupported() }
 
+    // ----- catechisms (docs/catechism.md) -----------------------------------------------------------------------
+
+    fun observeCatechisms(cid: String): Flow<List<CircleCatechism>> = flowOf(emptyList())
+
+    /** Creates `circles/{cid}/catechisms/{id}` with [fields] (see [ContractCatechism.newCatechism]); returns the new id. */
+    suspend fun publishCatechism(cid: String, fields: Map<String, Any?>): String { unsupported() }
+
+    /**
+     * Updates a published catechism in a transaction: reads the doc, lets [build] make the fields (from the server's
+     * current `rev`; null means nothing changed), and writes them. Returns the new rev, or null if nothing was written.
+     */
+    suspend fun updateCatechism(cid: String, id: String, build: (current: CircleCatechism) -> Map<String, Any?>?): Int? { unsupported() }
+    suspend fun deleteCatechism(cid: String, id: String) { unsupported() }
+
     /** One-shot read of the activity docs written since [sinceMs] (the background notification check). */
     suspend fun fetchChanges(cid: String, sinceMs: Long): CircleChanges { unsupported() }
 }

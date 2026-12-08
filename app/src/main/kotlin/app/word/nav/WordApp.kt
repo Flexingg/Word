@@ -116,6 +116,9 @@ import app.word.feature.notes.NoteEditorScreen
 import app.word.feature.notes.NotesScreen
 import app.word.feature.notes.WikiScreen
 import app.word.feature.prayer.PersonScreen
+import app.word.feature.memory.CatechismDetailScreen
+import app.word.feature.memory.CatechismListScreen
+import app.word.feature.memory.CatechismReciteScreen
 import app.word.feature.memory.MemoryDeckScreen
 import app.word.feature.memory.MemoryReviewScreen
 import app.word.feature.prayer.PrayerEditorScreen
@@ -131,6 +134,7 @@ import app.word.feature.reader.LexiconScreen
 import app.word.feature.reader.ReaderScreen
 import app.word.feature.search.SearchScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.word.feature.circles.CatechismPublishScreen
 import app.word.feature.circles.CircleHomeScreen
 import app.word.feature.circles.CircleNoteScreen
 import app.word.feature.circles.CirclePlanScreen
@@ -213,6 +217,7 @@ fun WordApp(
     val ownsTopBar = topLevel == TopLevelDestination.READ || isRouteOf(Search::class) || isRouteOf(Lexicon::class) ||
         isRouteOf(NoteEditor::class) || isRoute(Progress) || isRoute(YearInReview) || isRouteOf(PlanDetail::class) || isRoute(PlanBuilder) ||
         isRoute(FlagQueue) || isRouteOf(ShareImport::class) || isRoute(MemoryReview) || isRoute(MemoryDeck) ||
+        isRoute(Catechisms) || isRouteOf(CatechismDetail::class) || isRouteOf(CatechismRecite::class) || isRouteOf(CatechismReview::class) || isRouteOf(CatechismPublish::class) ||
         isRouteOf(PrayerEditor::class) || isRouteOf(PrayerLink::class) || isRouteOf(PrayerPerson::class) || isRouteOf(Wiki::class) ||
         isRoute(Library) || isRouteOf(ModuleBook::class) || isRoute(DonkeySettings) ||
         isRoute(Circles) || isRouteOf(CircleHome::class) || isRouteOf(CircleSettings::class) || isRouteOf(CirclePrayerDetail::class) || isRouteOf(CircleJoin::class) ||
@@ -517,6 +522,7 @@ fun WordApp(
                 deepLinks = listOf(navDeepLink<Settings>(basePath = "${DEEP_LINK_BASE}settings")),
             ) { SettingsScreen(
                 onOpenMemory = { navController.navigate(MemoryDeck) },
+                onOpenCatechisms = { navController.navigate(Catechisms) },
                 onOpenLibrary = { navController.navigate(Library) },
                 onOpenDonkey = { navController.navigate(DonkeySettings) },
                 onOpenCircles = if (circlesAvailable) { { navController.navigate(Circles) } } else null,
@@ -539,6 +545,7 @@ fun WordApp(
                     onOpenNote = { cid, nid -> navController.navigate(CircleNoteRoute(cid, nid)) },
                     onOpenStudy = { cid, sid -> navController.navigate(CircleStudyRoute(cid, sid)) },
                     onOpenPlan = { cid, planId -> navController.navigate(CirclePlanRoute(cid, planId)) },
+                    onOpenCatechism = { navController.navigate(CatechismDetail(it)) },
                 )
             }
             fluidComposable<CircleNoteRoute>(
@@ -614,7 +621,46 @@ fun WordApp(
                     onBack = { navController.popBackStack() },
                     onReview = { navController.navigate(MemoryReview) },
                     onOpenReader = { book, chapter, verse -> navController.navigate(Reader(book, chapter, verse)) },
+                    onOpenCatechisms = { navController.navigate(Catechisms) },
+                    onOpenCatechism = { navController.navigate(CatechismDetail(it)) },
+                    onReviewCatechism = { navController.navigate(CatechismReview(it)) },
                 )
+            }
+            fluidComposable<Catechisms>(
+                deepLinks = listOf(navDeepLink<Catechisms>(basePath = "${DEEP_LINK_BASE}catechisms")),
+            ) {
+                CatechismListScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpen = { navController.navigate(CatechismDetail(it)) },
+                )
+            }
+            fluidComposable<CatechismDetail>(
+                deepLinks = listOf(navDeepLink<CatechismDetail>(basePath = "${DEEP_LINK_BASE}catechism")),
+            ) {
+                CatechismDetailScreen(
+                    onBack = { navController.popBackStack() },
+                    onReview = { navController.navigate(CatechismReview(it)) },
+                    onRecite = { navController.navigate(CatechismRecite(it)) },
+                    onOpenReader = { book, chapter, verse -> navController.navigate(Reader(book, chapter, verse)) },
+                    onShareToCircle = if (circlesAvailable) { { navController.navigate(CatechismPublish(it)) } } else null,
+                    onSetQuestionOfWeek = if (circlesAvailable) { { id, item -> navController.navigate(CatechismPublish(id, item)) } } else null,
+                )
+            }
+            fluidComposable<CatechismRecite> {
+                CatechismReciteScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenReader = { book, chapter, verse -> navController.navigate(Reader(book, chapter, verse)) },
+                )
+            }
+            fluidComposable<CatechismReview> {
+                MemoryReviewScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenDeck = { navController.navigate(MemoryDeck) },
+                    onOpenReader = { book, chapter, verse -> navController.navigate(Reader(book, chapter, verse)) },
+                )
+            }
+            fluidComposable<CatechismPublish> {
+                CatechismPublishScreen(onBack = { navController.popBackStack() })
             }
             fluidComposable<Library> {
                 LibraryScreen(

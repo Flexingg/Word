@@ -69,6 +69,8 @@ fun SettingsScreen(
     onOpenDonkey: (() -> Unit)? = null,
     /** Opens Circles; null leaves the entry out (the foss build has none). */
     onOpenCircles: (() -> Unit)? = null,
+    /** Opens the catechisms list; null leaves the entry out. */
+    onOpenCatechisms: (() -> Unit)? = null,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val settings by viewModel.reader.collectAsStateWithLifecycle()
@@ -162,7 +164,7 @@ fun SettingsScreen(
 
         NotesExportSection(viewModel)
 
-        StudyToolsSection(onOpenMemory, onOpenLibrary, onOpenDonkey, onOpenCircles)
+        StudyToolsSection(onOpenMemory, onOpenLibrary, onOpenDonkey, onOpenCircles, onOpenCatechisms)
     }
     SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
     }

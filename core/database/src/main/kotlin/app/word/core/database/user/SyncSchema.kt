@@ -3,7 +3,7 @@ package app.word.core.database.user
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 /**
- * Schema-level support for cloud sync (version 6, memory verses added in 8): a uuid per highlight and session, three bookkeeping tables, and
+ * Schema-level support for cloud sync (version 6, memory verses added in 8, catechisms in 9): a uuid per highlight and session, three bookkeeping tables, and
  * SQLite triggers that record every local change of a synced table in `sync_outbox`.
  *
  * Why triggers: highlights, bookmarks, sessions and friends are hard-deleted by many DAO queries and replaced with
@@ -43,7 +43,7 @@ object SyncSchema {
                 "`updated` INTEGER NOT NULL, `deleted` INTEGER NOT NULL, PRIMARY KEY(`collection`, `doc_id`))",
         )
         db.execSQL("CREATE TABLE IF NOT EXISTS `sync_meta` (`key` TEXT NOT NULL, `value` TEXT NOT NULL, PRIMARY KEY(`key`))")
-        createTriggers(db, sources.filter { it !in memorySources })
+        createTriggers(db, sources.filter { it !in memorySources && it !in catechismSources })
     }
 
     /**
@@ -60,6 +60,29 @@ object SyncSchema {
         )
     }
 
+    /**
+     * Migration 8 -> 9: catechisms. Creates the tables, adds the card columns and installs the triggers (the tables
+     * are new, so there is nothing to queue; memory_cards' own triggers already fire for the new columns).
+     */
+    fun migrate8To9(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `catechisms` (`id` TEXT NOT NULL, `title` TEXT NOT NULL, `description` TEXT NOT NULL, " +
+                "`source_circle` TEXT, `source_id` TEXT, `source_rev` INTEGER, `created` INTEGER NOT NULL, `updated` INTEGER NOT NULL, " +
+                "`deleted` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_catechisms_updated` ON `catechisms` (`updated`)")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `catechism_items` (`catechism_id` TEXT NOT NULL, `item_id` TEXT NOT NULL, `number` INTEGER NOT NULL, " +
+                "`question` TEXT NOT NULL, `answer_md` TEXT NOT NULL, `position` INTEGER NOT NULL, PRIMARY KEY(`catechism_id`, `item_id`), " +
+                "FOREIGN KEY(`catechism_id`) REFERENCES `catechisms`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        )
+        db.execSQL("ALTER TABLE `memory_cards` ADD COLUMN `kind` TEXT NOT NULL DEFAULT 'verse'")
+        db.execSQL("ALTER TABLE `memory_cards` ADD COLUMN `catechism_id` TEXT")
+        db.execSQL("ALTER TABLE `memory_cards` ADD COLUMN `item_id` TEXT")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_memory_cards_catechism_id_item_id` ON `memory_cards` (`catechism_id`, `item_id`)")
+        createTriggers(db, catechismSources)
+    }
+
     private class Source(val table: String, val collection: String, val idExpr: String, val updateOf: String? = null)
 
     // idExpr is applied to NEW. (insert/update) or OLD. (delete); it uses the `ROW.` placeholder.
@@ -68,6 +91,12 @@ object SyncSchema {
         Source("memory_cards", "memoryCards", "ROW.id"),
         // The review log is append-only; its natural key (the table has a unique (card_id, reviewed_at) index) is the doc id.
         Source("memory_reviews", "memoryReviews", "(ROW.card_id || '_' || ROW.reviewed_at)"),
+    )
+
+    // Tables added in version 9 (triggers arrive in migration 8 -> 9). The items are folded into the catechism doc, like note_tags into notes.
+    private val catechismSources = listOf(
+        Source("catechisms", "catechisms", "ROW.id"),
+        Source("catechism_items", "catechisms", "ROW.catechism_id"),
     )
 
     private val sources = listOf(
@@ -89,7 +118,7 @@ object SyncSchema {
         Source("prayers", "prayers", "ROW.id"),
         Source("prayer_verses", "prayers", "ROW.prayer_id"),
         Source("prayer_reminders", "prayers", "ROW.prayer_id"),
-    ) + memorySources
+    ) + memorySources + catechismSources
 
     /** (Re)creates the change-recording triggers. Idempotent. */
     fun createTriggers(db: SupportSQLiteDatabase) = createTriggers(db, sources)
@@ -129,9 +158,10 @@ object SyncCollections {
     const val PRAYERS = "prayers"
     const val MEMORY_CARDS = "memoryCards"
     const val MEMORY_REVIEWS = "memoryReviews"
+    const val CATECHISMS = "catechisms"
 
     val ALL = listOf(
         NOTES, HIGHLIGHTS, BOOKMARKS, SESSIONS, CHAPTER_PROGRESS, CUSTOM_PLANS, PLANS, MILESTONES, VERSE_FLAGS,
-        PRAYER_GROUPS, PRAYER_PEOPLE, PRAYERS, MEMORY_CARDS, MEMORY_REVIEWS,
+        PRAYER_GROUPS, PRAYER_PEOPLE, PRAYERS, CATECHISMS, MEMORY_CARDS, MEMORY_REVIEWS,
     )
 }

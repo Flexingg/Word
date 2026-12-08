@@ -52,10 +52,13 @@ fun CirclesTodayCard(
             when {
                 !state.signedIn -> Text("Read and pray together with family and friends. Sign in to start.", style = MaterialTheme.typography.bodyMedium)
                 state.circleCount == 0 -> Text("Start a circle for your spouse, family or study group.", style = MaterialTheme.typography.bodyMedium)
-                state.items.isEmpty() && state.verses.isEmpty() -> Text("No activity yet.", style = MaterialTheme.typography.bodyMedium)
+                state.items.isEmpty() && state.verses.isEmpty() && state.questions.isEmpty() -> Text("No activity yet.", style = MaterialTheme.typography.bodyMedium)
                 else -> {
                     state.verses.forEach { (name, label) ->
                         Text("Verse of the week" + (if (state.circleCount > 1) " ($name)" else "") + ": $label", style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    state.questions.forEach { (name, question) ->
+                        Text("Question of the week" + (if (state.circleCount > 1) " ($name)" else "") + ": $question", style = MaterialTheme.typography.titleSmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     }
                     state.items.forEach { (circle, a) ->
                         Text(

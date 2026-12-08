@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -36,6 +37,7 @@ import app.word.core.designsystem.FluidScaffold
 import app.word.core.designsystem.FluidTopBar
 import app.word.core.designsystem.fluid.Button
 import app.word.core.designsystem.fluid.Card
+import app.word.core.designsystem.fluid.FilterChip
 import app.word.core.designsystem.fluid.FilledTonalButton
 import app.word.core.designsystem.fluid.IconButton
 import app.word.core.designsystem.fluid.OutlinedButton
@@ -77,8 +79,18 @@ fun MemoryReviewScreen(
             }
         },
     ) { inner ->
-        val content = Modifier.fillMaxSize().padding(top = inner.calculateTopPadding()).padding(horizontal = 16.dp)
         val card = state.card
+        // With catechism cards in the deck, a row of chips picks the whole queue or one catechism.
+        Column(Modifier.fillMaxSize().padding(top = inner.calculateTopPadding())) {
+        val content = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp)
+        if (state.filters.isNotEmpty()) {
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = state.filterId == null, onClick = { viewModel.setFilter(null) }, label = { Text("All") })
+                state.filters.forEach { (id, title) ->
+                    FilterChip(selected = state.filterId == id, onClick = { viewModel.setFilter(id) }, label = { Text(title, maxLines = 1) })
+                }
+            }
+        }
         when {
             state.loading -> Box(content, contentAlignment = Alignment.Center) { LoadingIndicator(Modifier.size(56.dp)) }
             card != null -> CardPage(
@@ -88,6 +100,7 @@ fun MemoryReviewScreen(
             )
             state.summary != null -> SummaryPage(state.summary!!, content, onDone = onBack, onOpenDeck = onOpenDeck, onAgain = viewModel::start)
             else -> NothingDuePage(state, content, onOpenDeck)
+        }
         }
     }
 }
@@ -110,12 +123,18 @@ private fun CardPage(
             Card(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge) {
                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text(card.reference, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                        Text(
+                            card.reference, Modifier.weight(1f, fill = false),
+                            style = if (card.isCatechism) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.primary, maxLines = 1,
+                        )
                         Text(
                             if (card.card.isNew) "New" else ProgressiveCloze.stageLabel(card.card.clozeStage),
                             style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    // A catechism card: the question is the front, the answer below is what you recite.
+                    card.front?.let { Text(it, style = MaterialTheme.typography.titleLarge) }
                     ClozeText(card, onReveal)
                 }
             }
@@ -123,7 +142,7 @@ private fun CardPage(
                 if (card.hasBlanks && !card.allRevealed) {
                     OutlinedButton(onClick = onRevealAll) { Text("Show all") }
                     Text("Tap a blank to reveal it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                } else {
+                } else if (!card.isCatechism) {
                     TextButton(onClick = onOpenReader) { Text("Read in context") }
                 }
             }
@@ -190,7 +209,7 @@ private fun SummaryPage(summary: SessionSummary, modifier: Modifier, onDone: () 
                 }
                 if (summary.newCards > 0) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("New verses started", style = MaterialTheme.typography.bodyLarge)
+                        Text("New cards started", style = MaterialTheme.typography.bodyLarge)
                         Text(summary.newCards.toString(), style = MaterialTheme.typography.bodyLarge)
                     }
                 }
@@ -212,10 +231,11 @@ private fun SummaryPage(summary: SessionSummary, modifier: Modifier, onDone: () 
 private fun NothingDuePage(state: ReviewUiState, modifier: Modifier, onOpenDeck: () -> Unit) {
     Column(modifier, verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         val empty = state.deckSize == 0
-        Text(if (empty) "No memory verses yet" else "All caught up", style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+        Text(if (empty) "Nothing to memorize yet" else "All caught up", style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
         Text(
             when {
-                empty -> "Select a verse in the reader, open the ⋮ menu and choose Memorize."
+                empty && state.filterId != null -> "This catechism has no cards yet. Open it and choose Memorize all."
+                empty -> "Select a verse in the reader, open the ⋮ menu and choose Memorize, or memorize a catechism."
                 state.nextDueIn != null -> "The next review is in ${state.nextDueIn}."
                 else -> "Today's new verses are done."
             },
@@ -224,6 +244,6 @@ private fun NothingDuePage(state: ReviewUiState, modifier: Modifier, onOpenDeck:
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(vertical = 12.dp),
         )
-        OutlinedButton(onClick = onOpenDeck) { Text(if (empty) "Open deck" else "See all verses") }
+        OutlinedButton(onClick = onOpenDeck) { Text(if (empty) "Open deck" else "See all cards") }
     }
 }

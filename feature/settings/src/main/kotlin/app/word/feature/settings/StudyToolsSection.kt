@@ -20,7 +20,7 @@ import app.word.core.designsystem.FluidGroupDivider
 import app.word.core.designsystem.FluidSectionHeader
 
 /**
- * Study tools: [onOpenMemory] opens the memory verses deck, [onOpenLibrary] the module library, and
+ * Study tools: [onOpenMemory] opens the memory verses deck, [onOpenCatechisms] the catechisms, [onOpenLibrary] the module library, and
  * [onOpenDonkey] Balaam's Donkey assistant settings. A null callback leaves its entry out.
  */
 @Composable
@@ -29,13 +29,19 @@ internal fun StudyToolsSection(
     onOpenLibrary: (() -> Unit)?,
     onOpenDonkey: (() -> Unit)? = null,
     onOpenCircles: (() -> Unit)? = null,
+    onOpenCatechisms: (() -> Unit)? = null,
 ) {
-    if (onOpenMemory == null && onOpenLibrary == null && onOpenDonkey == null && onOpenCircles == null) return
+    if (onOpenMemory == null && onOpenLibrary == null && onOpenDonkey == null && onOpenCircles == null && onOpenCatechisms == null) return
     FluidSectionHeader("Study tools")
     FluidGroup {
         var shown = false
         if (onOpenMemory != null) {
             StudyToolRow("Memory verses", "Learn verses by heart with spaced repetition", onOpenMemory)
+            shown = true
+        }
+        if (onOpenCatechisms != null) {
+            if (shown) FluidGroupDivider()
+            StudyToolRow("Catechisms", "Write or import catechisms, memorize them and recite them in order", onOpenCatechisms)
             shown = true
         }
         if (onOpenLibrary != null) {

@@ -18,6 +18,8 @@ android {
 dependencies {
     implementation(project(":core:designsystem"))
     implementation(project(":core:data"))
+    // Markdown rendering with tappable verse references (answers use the notes dialect).
+    implementation(project(":feature:notes"))
     val bom = platform(libs.androidx.compose.bom)
     implementation(bom)
     implementation(libs.androidx.compose.ui)

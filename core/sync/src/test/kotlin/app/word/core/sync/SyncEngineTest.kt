@@ -1,6 +1,8 @@
 package app.word.core.sync
 
 import app.word.core.database.user.BookmarkEntity
+import app.word.core.database.user.CatechismEntity
+import app.word.core.database.user.CatechismItemEntity
 import app.word.core.database.user.MemoryCardEntity
 import app.word.core.database.user.MemoryReviewEntity
 import app.word.core.database.user.NoteEntity
@@ -286,6 +288,116 @@ class SyncEngineTest {
         db.memoryDao().insert(card(cardId))
         engine.sync(uid)
         assertNotNull(remote.get(C.MEMORY_CARDS, cardId))
+    }
+
+    // ----- catechisms ----------------------------------------------------------------------------------------------
+
+    private val catId = "11111111-aaaa-4aaa-8aaa-111111111111"
+    private fun catechism(title: String = "WSC", updated: Long = 100) = CatechismEntity(catId, title, "desc", created = 50, updated = updated)
+    private fun items() = listOf(
+        CatechismItemEntity(catId, "i2", 2, "Second?", "Two (Rom 3:23)", 1),
+        CatechismItemEntity(catId, "i1", 1, "First?", "One", 0),
+    )
+
+    @Test fun aCatechismReachesFirestoreWithItsItemsFoldedIntoOneDoc() = runBlocking {
+        firstSync()
+        db.catechismDao().save(catechism().copy(sourceCircle = "circ", sourceId = "cc1", sourceRev = 4), items())
+        // The items are queued under the parent catechism, like note_tags under notes.
+        assertEquals(listOf(C.CATECHISMS to catId), store.outbox().map { it.collection to it.docId })
+        engine.push()
+        val doc = remote.get(C.CATECHISMS, catId)!!
+        assertEquals(
+            mapOf(
+                "title" to "WSC", "description" to "desc",
+                "items" to listOf(
+                    mapOf("id" to "i1", "n" to 1L, "q" to "First?", "a" to "One"),
+                    mapOf("id" to "i2", "n" to 2L, "q" to "Second?", "a" to "Two (Rom 3:23)"),
+                ),
+                "source" to mapOf("circle" to "circ", "id" to "cc1", "rev" to 4L),
+            ),
+            normalize(doc.fields),
+        )
+        assertEquals(50L, doc.created); assertEquals(false, doc.deleted)
+        assertEquals(0, store.outboxCount())
+    }
+
+    @Test fun editingOneItemRequeuesTheWholeCatechismAndClearingTheSourceRemovesIt() = runBlocking {
+        db.catechismDao().save(catechism().copy(sourceCircle = "circ", sourceId = "cc1", sourceRev = 4), items())
+        firstSync()
+        db.openHelper.writableDatabase.execSQL("UPDATE catechism_items SET answer_md = 'changed' WHERE item_id = 'i1'")
+        assertEquals(1, store.outboxCount())
+        engine.push()
+        assertEquals("changed", ((remote.get(C.CATECHISMS, catId)!!.fields["items"] as List<*>)[0] as Map<*, *>)["a"])
+        db.catechismDao().setSource(catId, null, null, null, now = 500)
+        engine.push()
+        assertNull(remote.get(C.CATECHISMS, catId)!!.fields["source"])
+    }
+
+    @Test fun aCatechismFromTheWebArrivesWithItsItemsAndIsNotEchoed() = runBlocking {
+        remote.putWeb(
+            C.CATECHISMS, "web-cat",
+            mapOf(
+                "title" to "From web", "description" to "",
+                "items" to listOf(mapOf("id" to "w1", "n" to 3L, "q" to "Q3?", "a" to "A3"), mapOf("id" to "w2", "n" to 4L, "q" to "Q4?", "a" to "A4")),
+                "source" to mapOf("circle" to "c", "id" to "s", "rev" to 2L),
+            ),
+            created = 42,
+        )
+        firstSync()
+        val got = db.catechismDao().get("web-cat")!!
+        assertEquals("From web", got.catechism.title); assertEquals(42L, got.catechism.created)
+        assertEquals(listOf(3, 4), got.sortedItems.map { it.number }); assertEquals(listOf("w1", "w2"), got.sortedItems.map { it.itemId })
+        assertEquals(Triple("c", "s", 2), Triple(got.catechism.sourceCircle, got.catechism.sourceId, got.catechism.sourceRev))
+        assertEquals(0, store.outboxCount())
+        val before = remote.writes.size
+        engine.sync(uid)
+        assertEquals("nothing to push back", before, remote.writes.size)
+    }
+
+    @Test fun catechismTombstonesSoftDeleteBothWays() = runBlocking {
+        db.catechismDao().save(catechism(), items())
+        firstSync()
+        db.catechismDao().softDelete(catId, now = System.currentTimeMillis() + 10)
+        engine.push()
+        assertEquals(true, remote.get(C.CATECHISMS, catId)!!.deleted)
+        remote.putWeb(C.CATECHISMS, "web-del", mapOf("title" to "x", "description" to "", "items" to emptyList<Any>()))
+        engine.sync(uid)
+        remote.putWeb(C.CATECHISMS, "web-del", mapOf("title" to "x", "description" to "", "items" to emptyList<Any>()), deleted = true)
+        engine.sync(uid)
+        assertEquals(true, db.catechismDao().get("web-del")!!.catechism.deleted)
+        assertEquals(0, store.outboxCount())
+    }
+
+    @Test fun catechismCardsCarryKindCatechismIdAndItemIdAndVerseCardsStayInTheOldShape() = runBlocking {
+        firstSync()
+        val cc = "dddddddd-2222-4222-8222-dddddddddddd"
+        db.memoryDao().insert(card(cc, start = 0).copy(kind = "catechism", catechismId = catId, itemId = "i1"))
+        db.memoryDao().insert(card("eeeeeeee-2222-4222-8222-eeeeeeeeeeee"))
+        engine.push()
+        val doc = normalize(remote.get(C.MEMORY_CARDS, cc)!!.fields) as Map<*, *>
+        assertEquals("catechism", doc["kind"]); assertEquals(catId, doc["catechismId"]); assertEquals("i1", doc["itemId"])
+        val verse = normalize(remote.get(C.MEMORY_CARDS, "eeeeeeee-2222-4222-8222-eeeeeeeeeeee")!!.fields) as Map<*, *>
+        assertEquals(false, verse.containsKey("kind")); assertEquals(false, verse.containsKey("catechismId"))
+    }
+
+    @Test fun catechismCardsFromTheWebBecomeCatechismCardsAndOldDocsAreVerseCards() = runBlocking {
+        firstSync()
+        val base = mapOf("due" to 5L, "stability" to 1.0, "difficulty" to 5.0, "reps" to 1L, "lapses" to 0L, "state" to 2L, "step" to 0L, "clozeStage" to 2L)
+        remote.putWeb(C.MEMORY_CARDS, "web-cc", base + mapOf("verseStart" to 0L, "verseEnd" to 0L, "kind" to "catechism", "catechismId" to catId, "itemId" to "i2"))
+        remote.putWeb(C.MEMORY_CARDS, "web-verse", base + mapOf("verseStart" to 19023001L, "verseEnd" to 19023001L))
+        engine.sync(uid)
+        val cc = db.memoryDao().card("web-cc")!!
+        assertEquals(Triple("catechism", catId, "i2"), Triple(cc.kind, cc.catechismId, cc.itemId))
+        assertEquals(0, cc.verseStart)
+        val v = db.memoryDao().card("web-verse")!!
+        assertEquals(Triple("verse", null, null), Triple(v.kind, v.catechismId, v.itemId))
+        assertEquals(0, store.outboxCount())
+    }
+
+    @Test fun catechismsThatExistBeforeTheFirstSyncAreUploaded() = runBlocking {
+        db.catechismDao().save(catechism(), items())
+        engine.sync(uid)
+        assertNotNull(remote.get(C.CATECHISMS, catId))
     }
 
     // ----- Markdown vault coexistence ------------------------------------------------------------------------------

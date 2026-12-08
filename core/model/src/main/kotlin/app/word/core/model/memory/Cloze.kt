@@ -52,17 +52,20 @@ object ProgressiveCloze {
     }
 
     /** Splits [text] into words and the punctuation and spaces between them, hiding words for [stage]. */
-    fun render(text: String, stage: Int, seed: String): List<ClozePart> {
+    fun render(text: String, stage: Int, seed: String): List<ClozePart> = render(text, stage, seed, emptyList())
+
+    /**
+     * Like [render], but a word that overlaps one of the [keep] ranges (character offsets into [text]) is never hidden
+     * and does not count towards the share of hidden words: the stages apply to the remaining words. A catechism
+     * answer keeps its Bible references visible this way.
+     */
+    fun render(text: String, stage: Int, seed: String, keep: List<IntRange>): List<ClozePart> {
         val pieces = split(text)
-        val words = pieces.filter { it.isWord }
+        val words = pieces.filter { it.isWord && keep.none { k -> it.start <= k.last && k.first < it.start + it.text.length } }
         val hide = hiddenWords(words.map { it.text }, stage.coerceIn(MIN_STAGE, MAX_STAGE), seed)
-        var wordIndex = 0
+        val hidden = hide.map { words[it] }.toSet()
         return pieces.map { p ->
-            if (!p.isWord) ClozePart(p.text)
-            else {
-                val i = wordIndex++
-                if (i in hide) ClozePart(p.text, hidden = true, hint = hint(p.text, stage)) else ClozePart(p.text)
-            }
+            if (p in hidden) ClozePart(p.text, hidden = true, hint = hint(p.text, stage)) else ClozePart(p.text)
         }
     }
 
@@ -90,7 +93,7 @@ object ProgressiveCloze {
 
     // ----- tokenizing ----------------------------------------------------------------------------------------------
 
-    private class Piece(val text: String, val isWord: Boolean)
+    private class Piece(val text: String, val isWord: Boolean, val start: Int)
 
     /** Words are runs of letters and digits that may contain an inner apostrophe or hyphen (God's, well-known). */
     private fun split(text: String): List<Piece> {
@@ -100,10 +103,10 @@ object ProgressiveCloze {
             val start = i
             if (text[i].isLetterOrDigit()) {
                 while (i < text.length && (text[i].isLetterOrDigit() || (isInnerMark(text[i]) && i + 1 < text.length && text[i + 1].isLetterOrDigit() && i > start))) i++
-                out += Piece(text.substring(start, i), true)
+                out += Piece(text.substring(start, i), true, start)
             } else {
                 while (i < text.length && !text[i].isLetterOrDigit()) i++
-                out += Piece(text.substring(start, i), false)
+                out += Piece(text.substring(start, i), false, start)
             }
         }
         return out
