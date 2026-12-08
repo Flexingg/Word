@@ -262,6 +262,8 @@ data class TodayCirclesState(
     val items: List<Pair<Circle, Activity>> = emptyList(),
     /** Circle name to the label of its verse of the week. */
     val verses: List<Pair<String, String>> = emptyList(),
+    /** Circle name to its question of the week ("Q12. What is...?"). */
+    val questions: List<Pair<String, String>> = emptyList(),
 )
 
 @HiltViewModel
@@ -272,6 +274,7 @@ class CirclesTodayViewModel @Inject constructor(repo: CirclesRepository, labels:
             TodayCirclesState(
                 true, a != null, c.size, if (a == null) emptyList() else items,
                 if (a == null) emptyList() else c.mapNotNull { circle -> circle.verseOfWeek?.let { circle.name to labels.label(it.range) } },
+                if (a == null) emptyList() else c.mapNotNull { circle -> circle.catechismOfWeek?.let { circle.name to "Q${it.number}. ${it.question}" } },
             )
         }
         ).hot(viewModelScope, TodayCirclesState(available = repo.available))

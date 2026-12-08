@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.word.core.data.CatechismRepository
 import app.word.core.data.MemoryCard
 import app.word.core.data.MemoryRepository
 import app.word.core.data.MemoryVerse
@@ -35,6 +36,7 @@ data class DeckUiState(
 @HiltViewModel
 class MemoryDeckViewModel @Inject constructor(
     private val repo: MemoryRepository,
+    catechismRepo: CatechismRepository,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
     val query = MutableStateFlow("")
@@ -47,7 +49,10 @@ class MemoryDeckViewModel @Inject constructor(
     /** Fires every minute so "due in 5m" and the Due filter keep up with the clock. */
     private val ticks = flow { while (true) { emit(System.currentTimeMillis()); delay(60_000) } }
 
-    private val items = repo.cards.map { cards -> cards.map { DeckItem(it, verse(it)) } }
+    private val items = repo.verseCards.map { cards -> cards.map { DeckItem(it, verse(it)) } }
+
+    /** The catechisms, for the section above the verses. */
+    val catechisms: StateFlow<List<CatechismRow>> = catechismRepo.rowsFlow().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val state: StateFlow<DeckUiState> = combine(items, query, filter, ticks) { all, q, f, now ->
         DeckUiState(true, all, Deck.visible(all, f, q, now), Deck.counts(all.map { it.card }, now), now)

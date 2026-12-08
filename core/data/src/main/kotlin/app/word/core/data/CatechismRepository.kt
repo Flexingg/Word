@@ -169,6 +169,9 @@ class CatechismRepository @Inject constructor(
 
     // ----- memorizing -------------------------------------------------------------------------------------------
 
+    /** Every live catechism card (any catechism). */
+    fun allCards(): Flow<List<MemoryCard>> = memory.cards.map { l -> l.filter { it.isCatechism } }
+
     /** Live cards of one catechism, by item id. */
     fun cardsOf(catechismId: String): Flow<Map<String, MemoryCard>> =
         memory.cards.map { l -> l.filter { it.catechismId == catechismId }.associateBy { it.itemId.orEmpty() } }
