@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ArrowDownward
+import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.Icon
@@ -151,7 +153,7 @@ fun CircleStudyScreen(
             }
 
             item { FluidSectionHeader("Discussion questions") }
-            ui.questions.forEach { q -> item(key = q.id) { QuestionCard(q, viewModel, ui.myUid) } }
+            ui.questions.forEachIndexed { i, q -> item(key = q.id) { QuestionCard(q, viewModel, ui.myUid, canUp = i > 0, canDown = i < ui.questions.lastIndex) } }
             item { TextButton(onClick = { asking = true }) { Text("Add a question") } }
         }
     }
@@ -174,7 +176,7 @@ fun CircleStudyScreen(
 }
 
 @Composable
-private fun QuestionCard(q: Question, viewModel: CircleStudyViewModel, myUid: String?) {
+private fun QuestionCard(q: Question, viewModel: CircleStudyViewModel, myUid: String?, canUp: Boolean, canDown: Boolean) {
     val answers by remember(q.id) { viewModel.answers(q) }.collectAsStateWithLifecycle(emptyList())
     var answering by rememberSaveable(q.id) { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Answer?>(null) }
@@ -182,6 +184,8 @@ private fun QuestionCard(q: Question, viewModel: CircleStudyViewModel, myUid: St
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.Top) {
                 Text(q.text, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                IconButton(onClick = { viewModel.moveQuestion(q, up = true) }, enabled = canUp) { Icon(Icons.Outlined.ArrowUpward, "Move question up") }
+                IconButton(onClick = { viewModel.moveQuestion(q, up = false) }, enabled = canDown) { Icon(Icons.Outlined.ArrowDownward, "Move question down") }
                 if (q.author == myUid) TextButton(onClick = { viewModel.deleteQuestion(q) }) { Text("Delete") }
             }
             answers.forEach { a ->

@@ -338,6 +338,11 @@ class CircleStudyViewModel @Inject constructor(
 
     fun setWeek(i: Int) { viewModelScope.launch { repo.setCurrentWeek(cid, sid, i).report() } }
     fun addQuestion(text: String) { viewModelScope.launch { repo.addQuestion(cid, sid, text, ui.value.study?.current ?: 0).report() } }
+    fun moveQuestion(q: Question, up: Boolean) {
+        val list = ui.value.questions
+        val i = list.indexOfFirst { it.id == q.id }
+        viewModelScope.launch { repo.moveQuestion(cid, sid, list, i, up).report() }
+    }
     fun deleteQuestion(q: Question) { viewModelScope.launch { repo.deleteQuestion(cid, sid, q.id).report() } }
     fun answers(q: Question): Flow<List<Answer>> = repo.answers(cid, sid, q.id)
     fun addAnswer(q: Question, text: String) { viewModelScope.launch { repo.addAnswer(cid, sid, q.id, text).report() } }

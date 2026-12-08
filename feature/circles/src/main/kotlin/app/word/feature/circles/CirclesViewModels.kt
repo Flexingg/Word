@@ -86,6 +86,8 @@ data class CircleHomeState(
 @HiltViewModel
 class CircleHomeViewModel @Inject constructor(handle: SavedStateHandle, private val repo: CirclesRepository) : ViewModel() {
     val cid: String = checkNotNull(handle["cid"])
+    /** "prayer" when opened from a prayer reminder: the screen scrolls to the prayer list. */
+    val section: String? = handle["section"]
     val state: StateFlow<CircleHomeState> = combine(
         repo.circle(cid), repo.members(cid), repo.progress(cid), repo.prayers(cid), repo.activity(cid),
     ) { c, m, p, pr, a ->
@@ -116,8 +118,21 @@ data class CircleSettingsState(
 }
 
 @HiltViewModel
-class CircleSettingsViewModel @Inject constructor(handle: SavedStateHandle, private val repo: CirclesRepository, private val prefs: app.word.core.circles.CirclesPrefs) : ViewModel() {
+class CircleSettingsViewModel @Inject constructor(
+    handle: SavedStateHandle,
+    private val repo: CirclesRepository,
+    private val prefs: app.word.core.circles.CirclesPrefs,
+    private val reminderStore: app.word.core.circles.CircleReminderStore,
+    private val reminderScheduler: app.word.core.circles.CircleReminderScheduler,
+) : ViewModel() {
     val cid: String = checkNotNull(handle["cid"])
+
+    /** "Pray for the Family list at 9pm" reminders for this circle (kept on this device). */
+    val reminders = MutableStateFlow(reminderStore.forCircle(cid))
+    private fun refreshReminders() { reminders.value = reminderStore.forCircle(cid).sortedBy { it.minuteOfDay } }
+    fun addReminder(minuteOfDay: Int, days: Int) { reminderScheduler.add(cid, state.value.circle?.name ?: "circle", minuteOfDay, days); refreshReminders() }
+    fun setReminder(r: app.word.core.circles.CircleReminder, on: Boolean) { reminderScheduler.setEnabled(r, on); refreshReminders() }
+    fun removeReminder(r: app.word.core.circles.CircleReminder) { reminderScheduler.remove(r); refreshReminders() }
 
     /** Background notifications for this circle (on by default). */
     val notify = MutableStateFlow(prefs.notificationsOn(cid))

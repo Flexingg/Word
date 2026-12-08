@@ -71,6 +71,9 @@ private class Recorder : CirclesBackend {
         calls += "saveNote"
         return resolve(serverRev, serverBody).also { serverRev = it.rev; serverBody = it.body }
     }
+    var leftAll = false
+    override suspend fun leaveAllCircles(uid: String) { calls += "leaveAll:$uid"; leftAll = true }
+    override suspend fun updateQuestion(cid: String, sid: String, qid: String, fields: Map<String, Any?>) { calls += "question:$qid"; lastUpdate = fields }
     var noteExists = false
     override suspend fun ensureNote(cid: String, nid: String, fields: Map<String, Any?>): Boolean { calls += "ensureNote:$nid"; return !noteExists }
     override suspend fun deleteActivityBefore(cid: String, beforeMs: Long, limit: Int): Int { calls += "cleanup:$beforeMs:$limit"; return 0 }
@@ -240,5 +243,22 @@ class CirclesRepositoryTest {
         val b = Recorder()
         assertNull(withDrafts(b, tmpStore()).flushDraft("c1", "none").getOrThrow())
         assertTrue(b.calls.isEmpty())
+    }
+
+    @Test fun movingAQuestionWritesOnlyItsOrder() = runBlocking {
+        val b = Recorder()
+        val qs = listOf(10.0, 20.0, 30.0).mapIndexed { i, o -> Question("q$i", "t", 0, "u", "U", o, null) }
+        repo(b).moveQuestion("c1", "s1", qs, 2, up = true)
+        assertEquals(listOf("question:q2"), b.calls)
+        assertEquals(mapOf("order" to 15.0), b.lastUpdate)
+        b.calls.clear(); repo(b).moveQuestion("c1", "s1", qs, 0, up = true)
+        assertTrue(b.calls.isEmpty())
+    }
+
+    @Test fun accountDeletionLeavesCirclesAndNeedsSignIn() = runBlocking {
+        val b = Recorder()
+        assertTrue(repo(b).leaveAllCircles().isSuccess)
+        assertEquals(listOf("leaveAll:me"), b.calls)
+        assertTrue(repo(Recorder(), acc = null).leaveAllCircles().isFailure)
     }
 }

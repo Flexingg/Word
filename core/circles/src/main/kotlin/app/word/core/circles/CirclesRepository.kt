@@ -339,6 +339,18 @@ class CirclesRepository @Inject constructor(
         backend.addQuestion(cid, sid, ContractMore.newQuestion(text, index, acc.uid, acc.name(), clock.nowMs().toDouble()))
     }
 
+    /** Moves a question one place up or down in [questions] (display order) by rewriting only its `order`. */
+    suspend fun moveQuestion(cid: String, sid: String, questions: List<Question>, index: Int, up: Boolean): Result<Unit> = op {
+        val order = Extras.moveOrder(questions.map { it.order }, index, up) ?: return@op
+        backend.updateQuestion(cid, sid, questions[index].id, ContractMore.questionOrder(order))
+    }
+
+    /**
+     * Account deletion, step one (before the cloud data is deleted): leaves every circle the user is in, as the
+     * web's delete-account page does. Only the part of [CirclesBackend.leaveAllCircles] that the rules allow.
+     */
+    suspend fun leaveAllCircles(): Result<Unit> = op { backend.leaveAllCircles(requireMe().uid) }
+
     suspend fun deleteQuestion(cid: String, sid: String, qid: String): Result<Unit> = op { backend.deleteQuestion(cid, sid, qid) }
 
     suspend fun addAnswer(cid: String, sid: String, qid: String, text: String): Result<Unit> = op {

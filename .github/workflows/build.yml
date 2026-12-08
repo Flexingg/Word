@@ -1,6 +1,8 @@
 # Builds Word, runs the unit tests, and publishes the APK to GitHub Releases.
 #   push to main  -> rolling "nightly" pre-release (replaced on every push)
-#   Assets: word-play-<ver>.apk (Firebase sync), word-foss-<ver>.apk (local-only, no Google libraries), word-play-<ver>.aab (Play bundle, only when the signing key is set)
+#   One build: only the play flavor (Firebase sync) is built, tested and released. Assets: word-play-<ver>.apk and
+#   word-play-<ver>.aab (Play bundle, only when the signing key is set). The foss flavor still compiles locally but is
+#   not built, tested or shipped here.
 #   tag v*        -> versioned release (e.g. v0.2.0)
 #   pull request  -> build + test only
 name: Build
@@ -92,10 +94,9 @@ jobs:
             echo "WORD_VERSION_NAME=0.0.0-nightly.${GITHUB_RUN_NUMBER}+${GITHUB_SHA::7}" >> "$GITHUB_ENV"
           fi
 
-      # Library modules once, then the app per flavor (play = Firebase sync, foss = local-only); the cold-start
-      # smoke test (LaunchTest) runs in both.
+      # Library modules once, then the play app (its cold-start smoke test, LaunchTest, included).
       - name: Unit tests
-        run: ./gradlew testDebugUnitTest :app:testFossDebugUnitTest :app:testPlayDebugUnitTest --stacktrace
+        run: ./gradlew testDebugUnitTest :app:testPlayDebugUnitTest --stacktrace
 
       - name: Decode signing key
         if: env.HAS_SIGNING_KEY == 'true'
@@ -103,7 +104,7 @@ jobs:
           echo "${{ secrets.WORD_KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/word-release.jks"
           echo "WORD_KEYSTORE_FILE=$RUNNER_TEMP/word-release.jks" >> "$GITHUB_ENV"
 
-      - name: Build APKs and the Play bundle
+      - name: Build the APK and the Play bundle
         env:
           WORD_KEYSTORE_PASSWORD: ${{ secrets.WORD_KEYSTORE_PASSWORD }}
           WORD_KEY_ALIAS: ${{ secrets.WORD_KEY_ALIAS }}
@@ -114,29 +115,15 @@ jobs:
           v="${WORD_VERSION_NAME%%+*}"
           mkdir -p dist
           if [[ "$HAS_SIGNING_KEY" == "true" ]]; then
-            ./gradlew :app:assemblePlayRelease :app:assembleFossRelease :app:bundlePlayRelease --stacktrace
+            ./gradlew :app:assemblePlayRelease :app:bundlePlayRelease --stacktrace
             cp app/build/outputs/apk/play/release/app-play-release.apk "dist/word-play-$v.apk"
-            cp app/build/outputs/apk/foss/release/app-foss-release.apk "dist/word-foss-$v.apk"
             cp app/build/outputs/bundle/playRelease/app-play-release.aab "dist/word-play-$v.aab"
-            foss=app/build/outputs/apk/foss/release/app-foss-release.apk
           else
-            echo "::warning::WORD_KEYSTORE_BASE64 secret not set; publishing debug-signed APKs and no Play bundle."
-            ./gradlew :app:assemblePlayDebug :app:assembleFossDebug --stacktrace
+            echo "::warning::WORD_KEYSTORE_BASE64 secret not set; publishing a debug-signed APK and no Play bundle."
+            ./gradlew :app:assemblePlayDebug --stacktrace
             cp app/build/outputs/apk/play/debug/app-play-debug.apk "dist/word-play-$v.apk"
-            cp app/build/outputs/apk/foss/debug/app-foss-debug.apk "dist/word-foss-$v.apk"
-            foss=app/build/outputs/apk/foss/debug/app-foss-debug.apk
           fi
-          echo "FOSS_APK=$foss" >> "$GITHUB_ENV"
           (cd dist && sha256sum * > SHA256SUMS)
-
-      # The foss build must contain no Firebase / Google Play Services / ML Kit classes at all.
-      - name: Check the foss APK is free of Google libraries
-        run: |
-          export ANDROID_HOME="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
-          if [ ! -x "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" ]; then
-            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "cmdline-tools;latest" > /dev/null || true
-          fi
-          tools/check-foss-clean.sh "$FOSS_APK"
 
       # Releases hold the APK for main/tags; artifacts are just for PR builds. Non-fatal (account artifact quota).
       - uses: actions/upload-artifact@v4

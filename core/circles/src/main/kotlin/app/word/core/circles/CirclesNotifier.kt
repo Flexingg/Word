@@ -87,6 +87,8 @@ interface CirclesEntryPoint {
     fun circlesRepository(): CirclesRepository
     fun circlesBackend(): CirclesBackend
     fun circlesPrefs(): CirclesPrefs
+    fun circleReminderStore(): CircleReminderStore
+    fun circleReminderScheduler(): CircleReminderScheduler
 }
 
 /** Plan A notifications: every ~30 minutes, checks each circle for news since the last check and posts local notices. */

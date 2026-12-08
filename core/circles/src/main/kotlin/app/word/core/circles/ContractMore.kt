@@ -113,6 +113,9 @@ object ContractMore {
         (m["order"] as? Number)?.toDouble() ?: 0.0, long(m["created"]),
     )
 
+    /** Moving a question changes only `order`, the one field the rules let any member change. */
+    fun questionOrder(order: Double): Map<String, Any?> = mapOf("order" to order)
+
     fun newAnswer(text: String, uid: String, name: String): Map<String, Any?> = mapOf(
         "text" to trim(text, 4000), "author" to uid, "authorName" to trim(name, 60), "created" to ServerTime, "updated" to ServerTime,
     )
