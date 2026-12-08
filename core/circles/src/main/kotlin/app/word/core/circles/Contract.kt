@@ -33,6 +33,10 @@ object Contract {
         members = strings(m["members"]),
         created = long(m["created"]),
         updated = long(m["updated"]),
+        verseOfWeek = (m["verseOfWeek"] as? Map<*, *>)?.let { v ->
+            val a = long(v["start"]); val b = long(v["end"])
+            if (a == null || b == null) null else VerseOfWeek(VerseRange(a.toInt(), b.toInt()), v["setBy"] as? String ?: "", long(v["at"]))
+        },
     )
 
     // ----- members ----------------------------------------------------------------------------------------------
@@ -212,10 +216,17 @@ object Contract {
             summary = m["summary"] as? String ?: "",
             reactions = reactions,
             at = long(m["at"]),
+            verse = (m["verse"] as? Map<*, *>)?.let { v ->
+                val a = long(v["start"]); val b = long(v["end"])
+                if (a == null || b == null) null else SharedVerse(VerseRange(a.toInt(), b.toInt()), v["comment"] as? String ?: "")
+            },
         )
     }
 
     // ----- helpers ----------------------------------------------------------------------------------------------
+
+    internal fun longOf(v: Any?): Long? = long(v)
+    internal fun stringsOf(v: Any?): List<String> = strings(v)
 
     private fun strings(v: Any?): List<String> = (v as? List<*>)?.filterIsInstance<String>().orEmpty()
 

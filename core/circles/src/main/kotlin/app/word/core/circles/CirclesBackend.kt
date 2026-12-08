@@ -67,7 +67,60 @@ interface CirclesBackend {
 
     /** Deletes up to [limit] activity docs older than [beforeMs]; returns how many. */
     suspend fun deleteActivityBefore(cid: String, beforeMs: Long, limit: Int): Int
+
+    // ----- round two (defaults keep the foss no-op and test fakes small; the play backend overrides all) -----------
+
+    private fun unsupported(): Nothing = throw UnsupportedOperationException("Circles is not part of this build")
+
+    fun observeNotes(cid: String): Flow<List<CircleNote>> = flowOf(emptyList())
+    fun observeNote(cid: String, nid: String): Flow<CircleNote?> = flowOf(null)
+
+    /** Creates the note at rev 0 only if it does not exist yet (a transaction, safe for two people at once); true if it was created. */
+    suspend fun ensureNote(cid: String, nid: String, fields: Map<String, Any?>): Boolean { unsupported() }
+
+    /**
+     * The contract's save transaction: read the doc, let [resolve] decide the body and rev from the server's current
+     * values (3-way merge when someone else saved meanwhile), write them with `updatedBy` and `updated`.
+     */
+    suspend fun saveNote(cid: String, nid: String, uid: String, title: String?, resolve: (serverRev: Int, serverBody: String) -> TextMerge.Resolved): TextMerge.Resolved { unsupported() }
+    suspend fun deleteNote(cid: String, nid: String) { unsupported() }
+    fun observePresence(cid: String, nid: String): Flow<List<Presence>> = flowOf(emptyList())
+    suspend fun setPresence(cid: String, nid: String, uid: String, fields: Map<String, Any?>) { unsupported() }
+    suspend fun clearPresence(cid: String, nid: String, uid: String) { unsupported() }
+
+    fun observeStudies(cid: String): Flow<List<Study>> = flowOf(emptyList())
+    fun observeStudy(cid: String, sid: String): Flow<Study?> = flowOf(null)
+    suspend fun createStudy(cid: String, fields: Map<String, Any?>): String { unsupported() }
+    suspend fun updateStudy(cid: String, sid: String, fields: Map<String, Any?>) { unsupported() }
+    suspend fun deleteStudy(cid: String, sid: String) { unsupported() }
+    fun observeQuestions(cid: String, sid: String): Flow<List<Question>> = flowOf(emptyList())
+    suspend fun addQuestion(cid: String, sid: String, fields: Map<String, Any?>) { unsupported() }
+    suspend fun deleteQuestion(cid: String, sid: String, qid: String) { unsupported() }
+    fun observeAnswers(cid: String, sid: String, qid: String): Flow<List<Answer>> = flowOf(emptyList())
+    suspend fun addAnswer(cid: String, sid: String, qid: String, fields: Map<String, Any?>) { unsupported() }
+    suspend fun updateAnswer(cid: String, sid: String, qid: String, aid: String, fields: Map<String, Any?>) { unsupported() }
+    suspend fun deleteAnswer(cid: String, sid: String, qid: String, aid: String) { unsupported() }
+
+    fun observePlans(cid: String): Flow<List<CirclePlan>> = flowOf(emptyList())
+    suspend fun createPlan(cid: String, fields: Map<String, Any?>): String { unsupported() }
+    suspend fun updatePlan(cid: String, planId: String, fields: Map<String, Any?>) { unsupported() }
+    suspend fun deletePlan(cid: String, planId: String) { unsupported() }
+    fun observeReflections(cid: String, planId: String): Flow<List<Reflection>> = flowOf(emptyList())
+
+    /** Creates the reflection `{uid}_{day}`, or when it exists only updates its text (the rules allow just that). */
+    suspend fun saveReflection(cid: String, planId: String, rid: String, create: Map<String, Any?>, edit: Map<String, Any?>) { unsupported() }
+    suspend fun deleteReflection(cid: String, planId: String, rid: String) { unsupported() }
+
+    fun observeLayers(cid: String): Flow<List<MemberLayer>> = flowOf(emptyList())
+    suspend fun writeLayer(cid: String, uid: String, fields: Map<String, Any?>) { unsupported() }
+    suspend fun deleteLayer(cid: String, uid: String) { unsupported() }
+
+    /** One-shot read of the activity docs written since [sinceMs] (the background notification check). */
+    suspend fun fetchChanges(cid: String, sinceMs: Long): CircleChanges { unsupported() }
 }
+
+/** The activity docs written since a point in time; notifications are built from these. */
+data class CircleChanges(val activity: List<Activity>)
 
 object NoopCirclesBackend : CirclesBackend {
     override val isAvailable = false

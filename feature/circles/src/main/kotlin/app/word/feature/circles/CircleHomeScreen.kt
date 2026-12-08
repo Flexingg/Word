@@ -56,9 +56,26 @@ fun CircleHomeScreen(
     onBack: () -> Unit,
     onOpenSettings: (String) -> Unit,
     onOpenPrayer: (cid: String, pid: String) -> Unit,
+    onOpenNote: (cid: String, nid: String) -> Unit,
+    onOpenStudy: (cid: String, sid: String) -> Unit,
+    onOpenPlan: (cid: String, planId: String) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: CircleHomeViewModel = hiltViewModel(),
+    extras: CircleExtrasViewModel = hiltViewModel(),
 ) {
+    val notes by extras.notes.collectAsStateWithLifecycle()
+    val studies by extras.studies.collectAsStateWithLifecycle()
+    val circlePlans by extras.plansList.collectAsStateWithLifecycle()
+    val verseLabel by extras.verseLabel.collectAsStateWithLifecycle()
+    var newNote by rememberSaveable { mutableStateOf(false) }
+    var newStudy by rememberSaveable { mutableStateOf(false) }
+    var newPlan by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(extras) { extras.messages.collect { /* shown through the home snackbar below */ } }
+    LaunchedEffect(extras) {
+        extras.open.collect { (kind, id) ->
+            when (kind) { "note" -> onOpenNote(extras.cid, id); "study" -> onOpenStudy(extras.cid, id); "plan" -> onOpenPlan(extras.cid, id) }
+        }
+    }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     var answeredTab by rememberSaveable { mutableStateOf(false) }
@@ -93,6 +110,23 @@ fun CircleHomeScreen(
                         if (i > 0) FluidGroupDivider()
                         MemberRow(m, state.progress[m.uid], isMe = m.uid == state.myUid, isOwner = circle.isOwner(m.uid))
                     }
+                }
+            }
+
+            circle.verseOfWeek?.let { vow ->
+                item { FluidSectionHeader("Verse of the week") }
+                item {
+                    FluidGroup {
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(verseLabel ?: "\u2026", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Text("Set by ${names[vow.setBy] ?: "a member"} \u00B7 ${relativeTime(vow.at)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+            if (circle.kind == app.word.core.circles.CircleKind.COUPLE) {
+                item {
+                    FilledTonalButton(onClick = extras::openJournal, modifier = Modifier.fillMaxWidth()) { Text("Today's journal") }
                 }
             }
 
@@ -131,6 +165,53 @@ fun CircleHomeScreen(
                 }
             }
 
+            item { FluidSectionHeader("Shared notes") }
+            item {
+                FluidGroup {
+                    notes.filter { it.kind != app.word.core.circles.NoteKinds.JOURNAL }.forEachIndexed { i, n ->
+                        if (i > 0) FluidGroupDivider()
+                        Column(Modifier.fillMaxWidth().clickable { onOpenNote(viewModel.cid, n.id) }.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                            Text(n.title.ifBlank { "Untitled" }, style = MaterialTheme.typography.bodyLarge)
+                            Text("Edited ${relativeTime(n.updated)} by ${names[n.updatedBy] ?: "a member"}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    TextButton(onClick = { newNote = true }, modifier = Modifier.padding(horizontal = 8.dp)) { Icon(Icons.Outlined.Add, null); Text(" New note") }
+                }
+            }
+
+            item { FluidSectionHeader("Studies") }
+            item {
+                FluidGroup {
+                    studies.forEachIndexed { i, st ->
+                        if (i > 0) FluidGroupDivider()
+                        Column(Modifier.fillMaxWidth().clickable { onOpenStudy(viewModel.cid, st.id) }.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                            Text(st.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                            val cur = st.schedule.getOrNull(st.current)
+                            Text(if (cur != null) "Week ${cur.week ?: (st.current + 1)}: ${cur.label}" else "No passages yet", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            st.follow?.takeIf { it.uid != state.myUid && app.word.core.circles.Extras.followLive(it, System.currentTimeMillis()) }?.let {
+                                Text("${it.name.ifBlank { "Someone" }} is leading now", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                    }
+                    TextButton(onClick = { newStudy = true }, modifier = Modifier.padding(horizontal = 8.dp)) { Icon(Icons.Outlined.Add, null); Text(" New study") }
+                }
+            }
+
+            item { FluidSectionHeader("Plans together") }
+            item {
+                FluidGroup {
+                    circlePlans.forEachIndexed { i, p ->
+                        if (i > 0) FluidGroupDivider()
+                        Column(Modifier.fillMaxWidth().clickable { onOpenPlan(viewModel.cid, p.id) }.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                            Text(p.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                            val today = app.word.core.circles.Extras.planDayNumber(p.startDate, LocalDate.now())
+                            Text(app.word.core.circles.Extras.standingLabel(app.word.core.circles.Extras.standing(p.progress[state.myUid] ?: 0, today, p.days.size)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    TextButton(onClick = { newPlan = true }, modifier = Modifier.padding(horizontal = 8.dp)) { Icon(Icons.Outlined.Add, null); Text(" Start a plan together") }
+                }
+            }
+
             item { FluidSectionHeader("Recent activity") }
             if (state.activity.isEmpty()) {
                 item { Text("Nothing yet.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp)) }
@@ -139,20 +220,23 @@ fun CircleHomeScreen(
                     FluidGroup {
                         state.activity.forEachIndexed { i, a ->
                             if (i > 0) FluidGroupDivider()
-                            ActivityRow(a, state.myUid, onReact = { viewModel.react(a, it) })
+                            ActivityRow(a, state.myUid, names.keys, onReact = { viewModel.react(a, it) })
                         }
                     }
                 }
             }
         }
     }
+    if (newNote) TextPromptDialog("New shared note", "Title", onDismiss = { newNote = false }, onSubmit = { newNote = false; extras.newNote(it) })
+    if (newStudy) StudyEditDialog("", "", "", "Create", onDismiss = { newStudy = false }, onSave = { t, d, sch -> newStudy = false; extras.createStudy(t, d, sch) })
+    if (newPlan) StartPlanDialog(extras, onDismiss = { newPlan = false })
     if (adding) AddPrayerDialog(onDismiss = { adding = false }, onAdd = { t, w -> adding = false; viewModel.addPrayer(t, w) })
 }
 
 @Composable
 private fun MemberRow(m: Member, p: app.word.core.circles.MemberProgress?, isMe: Boolean, isOwner: Boolean) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Initial(m.displayName)
+        Initial(m.displayName, photoUrl = m.photoUrl)
         Column(Modifier.weight(1f)) {
             Text(
                 m.displayName + (if (isMe) " (you)" else "") + (if (isOwner) " · owner" else ""),
@@ -171,7 +255,8 @@ private fun MemberRow(m: Member, p: app.word.core.circles.MemberProgress?, isMe:
 
 /** Who prayed today, and how many times in all. */
 internal fun prayedSummary(p: CirclePrayer, names: Map<String, String>, today: String): String {
-    val todayNames = p.prayedBy.filter { it.value == today }.keys.map { names[it] ?: "Former member" }.sorted()
+    // Keys of people who are no longer members are ignored (their uid is not in `names`).
+    val todayNames = p.prayedBy.filter { it.value == today && it.key in names }.keys.map { names.getValue(it) }.sorted()
     return buildList {
         if (todayNames.isNotEmpty()) add("Prayed today by " + todayNames.joinToString(", "))
         if (p.prayedCount > 0) add(if (p.prayedCount == 1) "1 prayer" else "${p.prayedCount} prayers")
@@ -199,20 +284,23 @@ private fun PrayerRow(p: CirclePrayer, names: Map<String, String>, today: String
 }
 
 @Composable
-private fun ActivityRow(a: Activity, myUid: String?, onReact: (String) -> Unit) {
+private fun ActivityRow(a: Activity, myUid: String?, members: Set<String>, onReact: (String) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(a.summary, style = MaterialTheme.typography.bodyMedium)
-        Text(relativeTime(a.at), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        ReactionRow(a, myUid, onReact)
+        if (a.verse != null) VerseCard(a, onOpen = null)
+        else {
+            Text(a.summary, style = MaterialTheme.typography.bodyMedium)
+            Text(relativeTime(a.at), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        ReactionRow(a, myUid, members, onReact)
     }
 }
 
 /** The four contract reactions with how many people chose each; the user's own is filled. */
 @Composable
-internal fun ReactionRow(a: Activity, myUid: String?, onReact: (String) -> Unit) {
+internal fun ReactionRow(a: Activity, myUid: String?, members: Set<String>, onReact: (String) -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         for (emoji in REACTIONS) {
-            val n = a.reactions.values.count { it == emoji }
+            val n = a.reactions.filter { it.key in members }.values.count { it == emoji }
             FilterChip(
                 selected = myUid != null && a.reactions[myUid] == emoji,
                 onClick = { onReact(emoji) },

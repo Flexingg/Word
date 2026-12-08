@@ -24,6 +24,11 @@ import app.word.core.media.PlaybackController
 import app.word.core.media.VerseLoopState
 import app.word.core.model.Book
 import app.word.core.model.ChapterRef
+import app.word.core.circles.ReaderBridge
+import app.word.core.circles.ReaderLayer
+import app.word.core.circles.CircleReaderPosition
+import app.word.core.circles.VerseAction
+import app.word.core.data.Highlight
 import app.word.core.model.HighlightColor
 import app.word.core.model.ReferenceParser
 import app.word.core.model.NoteKind
@@ -108,10 +113,28 @@ class ReaderViewModel @Inject constructor(
     private val memory: MemoryRepository,
     notePassages: NotePassageIndex,
     private val handle: SavedStateHandle,
-) : ViewModel() {
+    ) : ViewModel(), ReaderBridge {
 
     private val _state = MutableStateFlow(ReaderUiState())
     val state: StateFlow<ReaderUiState> = _state.asStateFlow()
+
+    // ----- Circles bridge (docs/circles-schema.md; the Circles overlay in the app drives these) ------------------
+
+    private val _position = MutableStateFlow(CircleReaderPosition(1, 1, null))
+    override val position: StateFlow<CircleReaderPosition> = _position.asStateFlow()
+    private val circleLayer = MutableStateFlow<List<Highlight>>(emptyList())
+    private val _pending = MutableStateFlow<VerseAction?>(null)
+    override val pendingAction: StateFlow<VerseAction?> = _pending.asStateFlow()
+
+    override fun followTo(book: Int, chapter: Int, verse: Int?) = jumpTo(book, chapter, verse)
+
+    /** Other members' highlights drawn under the user's own, one colour per person. */
+    override fun setCircleLayer(layer: ReaderLayer) {
+        circleLayer.value = layer.ranges.mapIndexed { i, r -> Highlight(-1L - i, r.range.start, r.range.end, r.color) }
+    }
+
+    override fun requestAction(action: VerseAction) { _pending.value = action }
+    override fun clearAction() { _pending.value = null }
 
     /** Which notes reach which chapters (attached to them or mentioning them), for the notes-in-this-book sheet. */
     val passage: StateFlow<PassageIndex> =
@@ -229,9 +252,13 @@ class ReaderViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
-            combine(users.highlights, users.bookmarks, users.anchors) { h, b, a ->
-                Annotations(h, b.map { it.verseId }.toSet(), a)
+            combine(users.highlights, users.bookmarks, users.anchors, circleLayer) { h, b, a, layer ->
+                Annotations(layer + h, b.map { it.verseId }.toSet(), a)
             }.collect { ann -> _state.update { it.copy(annotations = ann) } }
+        }
+        viewModelScope.launch {
+            _state.map { CircleReaderPosition(it.currentBook, it.currentChapter, it.selection.minByOrNull { v -> v.value }?.verse) }
+                .distinctUntilChanged().collect { _position.value = it }
         }
         viewModelScope.launch {
             savePosition.debounce(400).collect { positions.save(it) }

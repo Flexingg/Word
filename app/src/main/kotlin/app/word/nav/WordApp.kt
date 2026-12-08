@@ -132,6 +132,12 @@ import app.word.feature.reader.ReaderScreen
 import app.word.feature.search.SearchScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.word.feature.circles.CircleHomeScreen
+import app.word.feature.circles.CircleNoteScreen
+import app.word.feature.circles.CirclePlanScreen
+import app.word.feature.circles.CircleStudyScreen
+import app.word.feature.circles.CirclesReaderMenu
+import app.word.feature.circles.CirclesReaderOverlay
+import app.word.feature.reader.ReaderCircles
 import app.word.feature.circles.CircleJoinScreen
 import app.word.feature.circles.CirclePrayerScreen
 import app.word.feature.circles.CircleSettingsScreen
@@ -155,6 +161,12 @@ fun WordApp(
     circlesAvailability: CirclesAvailabilityViewModel = hiltViewModel(),
 ) {
     val circlesAvailable = circlesAvailability.available
+    val readerCircles = remember(circlesAvailable) {
+        if (circlesAvailable) ReaderCircles(
+            menu = { bridge, range, dismiss -> CirclesReaderMenu(bridge, range, dismiss) },
+            overlay = { bridge -> CirclesReaderOverlay(bridge) },
+        ) else null
+    }
     val navController = rememberNavController()
     var playerExpanded by rememberSaveable { mutableStateOf(false) }
     var carMode by rememberSaveable { mutableStateOf(false) }
@@ -203,7 +215,8 @@ fun WordApp(
         isRoute(FlagQueue) || isRouteOf(ShareImport::class) || isRoute(MemoryReview) || isRoute(MemoryDeck) ||
         isRouteOf(PrayerEditor::class) || isRouteOf(PrayerLink::class) || isRouteOf(PrayerPerson::class) || isRouteOf(Wiki::class) ||
         isRoute(Library) || isRouteOf(ModuleBook::class) || isRoute(DonkeySettings) ||
-        isRoute(Circles) || isRouteOf(CircleHome::class) || isRouteOf(CircleSettings::class) || isRouteOf(CirclePrayerDetail::class) || isRouteOf(CircleJoin::class)
+        isRoute(Circles) || isRouteOf(CircleHome::class) || isRouteOf(CircleSettings::class) || isRouteOf(CirclePrayerDetail::class) || isRouteOf(CircleJoin::class) ||
+        isRouteOf(CircleNoteRoute::class) || isRouteOf(CircleStudyRoute::class) || isRouteOf(CirclePlanRoute::class)
     val showBottomBar = topLevel != null
     val reduceMotion = WordTheme.fluid.reduceMotion
     val density = LocalDensity.current
@@ -355,6 +368,7 @@ fun WordApp(
                         navController.navigate(NoteEditor(kind = kind.id, anchorStart = start, anchorEnd = end))
                     },
                     onAskDonkey = if (donkeySettings.enabled) { ctx -> openDonkey(contextHint = ctx) } else null,
+                    circles = readerCircles,
                 )
             }
             fluidComposable<Reader>(
@@ -368,6 +382,7 @@ fun WordApp(
                         navController.navigate(NoteEditor(kind = kind.id, anchorStart = start, anchorEnd = end))
                     },
                     onAskDonkey = if (donkeySettings.enabled) { ctx -> openDonkey(contextHint = ctx) } else null,
+                    circles = readerCircles,
                 )
             }
             fluidComposable<Lexicon>(
@@ -514,11 +529,39 @@ fun WordApp(
                     onOpenCircle = { navController.navigate(CircleHome(it)) },
                 )
             }
-            fluidComposable<CircleHome> {
+            fluidComposable<CircleHome>(
+                deepLinks = listOf(navDeepLink<CircleHome>(basePath = "${DEEP_LINK_BASE}circle")),
+            ) {
                 CircleHomeScreen(
-                    onBack = { navController.popBackStack() },
+                    onBack = { if (!navController.popBackStack()) navController.navigate(Circles) },
                     onOpenSettings = { navController.navigate(CircleSettings(it)) },
                     onOpenPrayer = { cid, pid -> navController.navigate(CirclePrayerDetail(cid, pid)) },
+                    onOpenNote = { cid, nid -> navController.navigate(CircleNoteRoute(cid, nid)) },
+                    onOpenStudy = { cid, sid -> navController.navigate(CircleStudyRoute(cid, sid)) },
+                    onOpenPlan = { cid, planId -> navController.navigate(CirclePlanRoute(cid, planId)) },
+                )
+            }
+            fluidComposable<CircleNoteRoute>(
+                deepLinks = listOf(navDeepLink<CircleNoteRoute>(basePath = "${DEEP_LINK_BASE}circle-note")),
+            ) {
+                CircleNoteScreen(
+                    onBack = { if (!navController.popBackStack()) navController.navigate(Circles) },
+                    onOpenReader = { book, chapter, verse -> navController.navigate(Reader(book, chapter, verse)) },
+                )
+            }
+            fluidComposable<CircleStudyRoute>(
+                deepLinks = listOf(navDeepLink<CircleStudyRoute>(basePath = "${DEEP_LINK_BASE}circle-study")),
+            ) {
+                CircleStudyScreen(
+                    onBack = { if (!navController.popBackStack()) navController.navigate(Circles) },
+                    onOpenNote = { cid, nid -> navController.navigate(CircleNoteRoute(cid, nid)) },
+                    onOpenReader = { book, chapter, verse -> navController.navigate(Reader(book, chapter, verse)) },
+                )
+            }
+            fluidComposable<CirclePlanRoute> {
+                CirclePlanScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenReader = { book, chapter, verse -> navController.navigate(Reader(book, chapter, verse)) },
                 )
             }
             fluidComposable<CircleSettings> {
@@ -527,7 +570,9 @@ fun WordApp(
                     onLeft = { if (!navController.popBackStack<Circles>(inclusive = false)) navController.navigate(Circles) { popUpTo<Today>() } },
                 )
             }
-            fluidComposable<CirclePrayerDetail> { CirclePrayerScreen(onBack = { navController.popBackStack() }) }
+            fluidComposable<CirclePrayerDetail>(
+                deepLinks = listOf(navDeepLink<CirclePrayerDetail>(basePath = "${DEEP_LINK_BASE}circle-prayer")),
+            ) { CirclePrayerScreen(onBack = { if (!navController.popBackStack()) navController.navigate(Circles) }) }
             fluidComposable<CircleJoin>(
                 deepLinks = listOf(navDeepLink<CircleJoin>(basePath = INVITE_LINK_BASE)),
             ) {

@@ -2,7 +2,20 @@
 
 package app.word.feature.circles
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.net.HttpURLConnection
+import java.net.URL
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.size
@@ -61,14 +74,32 @@ internal fun CirclesPage(
     )
 }
 
-/** A round badge with the person's initial. (Profile photos are not fetched here: Circles works with names.) */
+/** Profile photos already fetched, so scrolling a list does not download them again. */
+private val photoCache = object : android.util.LruCache<String, Bitmap>(24) {}
+
+/**
+ * A round avatar: the member's profile photo (their Google photo URL from the member doc, fetched once and cached
+ * in memory) or, until it loads or when there is none, their initial.
+ */
 @Composable
-internal fun Initial(name: String, size: Dp = 40.dp) {
+internal fun Initial(name: String, size: Dp = 40.dp, photoUrl: String? = null) {
+    var bitmap by remember(photoUrl) { mutableStateOf(photoUrl?.let { photoCache.get(it) }) }
+    LaunchedEffect(photoUrl) {
+        if (photoUrl == null || bitmap != null || !photoUrl.startsWith("https://")) return@LaunchedEffect
+        bitmap = withContext(Dispatchers.IO) {
+            runCatching {
+                val conn = (URL(photoUrl).openConnection() as HttpURLConnection).apply { connectTimeout = 8_000; readTimeout = 8_000 }
+                conn.inputStream.use { BitmapFactory.decodeStream(it) }
+            }.getOrNull()?.also { photoCache.put(photoUrl, it) }
+        }
+    }
     Box(
         Modifier.size(size).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
+        val b = bitmap
+        if (b != null) Image(b.asImageBitmap(), contentDescription = "$name's photo", Modifier.size(size), contentScale = ContentScale.Crop)
+        else Text(
             name.trim().take(1).uppercase().ifEmpty { "?" },
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,

@@ -125,6 +125,13 @@ import kotlinx.serialization.Serializable
 /** The join screen for an invite: App Link `https://word.cor925.com/j/{cid}/{token}`. */
 @Serializable data class CircleJoin(val cid: String, val token: String)
 
+/** A shared note (live co-edit). */
+@Serializable data class CircleNoteRoute(val cid: String, val nid: String)
+
+@Serializable data class CircleStudyRoute(val cid: String, val sid: String)
+
+@Serializable data class CirclePlanRoute(val cid: String, val planId: String)
+
 const val INVITE_LINK_BASE = "https://word.cor925.com/j"
 
 const val DEEP_LINK_BASE = "word://"

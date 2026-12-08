@@ -38,6 +38,8 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -152,6 +154,15 @@ import androidx.compose.ui.graphics.Color
 import app.word.core.data.Note
 
 /**
+ * Slots through which the app adds Circles to the reader without this module knowing the Circles screens: [menu] adds
+ * items to the selection's "more" menu, [overlay] is drawn over the page (follow banner, circle layer, dialogs).
+ */
+class ReaderCircles(
+    val menu: @Composable ColumnScope.(bridge: app.word.core.circles.ReaderBridge, range: app.word.core.circles.VerseRange, dismiss: () -> Unit) -> Unit,
+    val overlay: @Composable BoxScope.(bridge: app.word.core.circles.ReaderBridge) -> Unit,
+)
+
+/**
  * The reader tab / route. [onOpenSearch] and [onOpenSettings] are top-bar actions wired by navigation.
  */
 @Composable
@@ -161,6 +172,7 @@ fun ReaderScreen(
     onOpenNote: (noteId: String) -> Unit,
     onNewNote: (kind: NoteKind, anchorStart: Int, anchorEnd: Int) -> Unit,
     onAskDonkey: ((passageContext: String) -> Unit)? = null,
+    circles: ReaderCircles? = null,
     modifier: Modifier = Modifier,
     viewModel: ReaderViewModel = hiltViewModel(),
     lexiconViewModel: LexiconViewModel = hiltViewModel(),
@@ -401,6 +413,7 @@ fun ReaderScreen(
             if (state.loading && state.items.isEmpty()) {
                 LoadingIndicator(Modifier.align(Alignment.Center).size(64.dp))
             }
+            circles?.overlay?.invoke(this, viewModel)
             AnimatedVisibility(
                 visible = state.selection.isNotEmpty(),
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = LocalBottomChromePadding.current).padding(16.dp),
@@ -459,6 +472,12 @@ fun ReaderScreen(
                                 } else ""
                                 viewModel.clearSelection()
                                 ask(text)
+                            }
+                        },
+                        circlesMenu = circles?.let { c ->
+                            { dismiss ->
+                                val sel = state.selection.sortedBy { it.value }
+                                if (sel.isNotEmpty()) c.menu(this, viewModel, app.word.core.circles.VerseRange(sel.first().value, sel.last().value), dismiss)
                             }
                         },
                         onClose = viewModel::clearSelection,
@@ -736,6 +755,7 @@ private fun SelectionToolbar(
     onListen: () -> Unit,
     onLoop: (repeats: Int) -> Unit,
     onAskDonkey: (() -> Unit)? = null,
+    circlesMenu: (@Composable ColumnScope.(dismiss: () -> Unit) -> Unit)? = null,
     onClose: () -> Unit,
 ) {
     var more by remember { mutableStateOf(false) }
@@ -814,6 +834,7 @@ private fun SelectionToolbar(
                             text = { Text("Loop these verses") }, leadingIcon = { Icon(Icons.Outlined.Repeat, null) },
                             onClick = { loopChoices = true },
                         )
+                        circlesMenu?.invoke(this, { more = false })
                     }
                 }
             }
