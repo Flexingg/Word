@@ -113,4 +113,15 @@ class ExtrasTest {
         assertEquals("word://circle-study/c1/s1", n.first { it.key == "a-c1-6" }.link)
         assertEquals("word://circle/c1", n.first { it.key == "a-c1-3" }.link)
     }
+
+    @Test fun movingAQuestionPicksAnOrderBetweenItsNewNeighbours() {
+        val orders = listOf(10.0, 20.0, 30.0, 40.0)
+        assertEquals(null, Extras.moveOrder(orders, 0, up = true))
+        assertEquals(9.0, Extras.moveOrder(orders, 1, up = true))       // to the top: before the first
+        assertEquals(15.0, Extras.moveOrder(orders, 2, up = true))      // between 10 and 20
+        assertEquals(35.0, Extras.moveOrder(orders, 1, up = false))     // between 30 and 40
+        assertEquals(41.0, Extras.moveOrder(orders, 2, up = false))     // to the bottom: after the last
+        assertEquals(null, Extras.moveOrder(orders, 3, up = false))
+        assertEquals(null, Extras.moveOrder(orders, 9, up = true))
+    }
 }

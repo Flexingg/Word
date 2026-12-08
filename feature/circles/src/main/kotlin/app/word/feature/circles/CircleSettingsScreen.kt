@@ -129,6 +129,28 @@ fun CircleSettingsScreen(
                 }
             }
 
+            FluidSectionHeader("Prayer reminders")
+            val reminders by viewModel.reminders.collectAsStateWithLifecycle()
+            var addingReminder by rememberSaveable { mutableStateOf(false) }
+            val askNotifications = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
+            FluidGroup {
+                reminders.forEachIndexed { i, r ->
+                    if (i > 0) FluidGroupDivider()
+                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Pray for this list: " + r.label(), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        Switch(checked = r.enabled, onCheckedChange = { viewModel.setReminder(r, it) })
+                        TextButton(onClick = { viewModel.removeReminder(r) }) { Text("Delete") }
+                    }
+                }
+                if (reminders.isNotEmpty()) FluidGroupDivider()
+                TextButton(onClick = { addingReminder = true }, modifier = Modifier.padding(horizontal = 8.dp)) { Text("Add a reminder to pray for this list") }
+            }
+            if (addingReminder) ReminderDialog(circleName = circle.name, onDismiss = { addingReminder = false }) { minute, days ->
+                addingReminder = false
+                viewModel.addReminder(minute, days)
+                if (android.os.Build.VERSION.SDK_INT >= 33) askNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            }
+
             FluidSectionHeader("Members")
             FluidGroup {
                 state.members.sortedBy { it.displayName.lowercase() }.forEachIndexed { i, m ->
@@ -281,4 +303,26 @@ private fun copyText(context: Context, text: String) {
 private fun shareText(context: Context, text: String) {
     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
     runCatching { context.startActivity(Intent.createChooser(send, "Invite").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+}
+
+/** Pick a time and which days; the reminder opens this circle's prayer list. */
+@Composable
+private fun ReminderDialog(circleName: String, onDismiss: () -> Unit, onSave: (minuteOfDay: Int, days: Int) -> Unit) {
+    val time = androidx.compose.material3.rememberTimePickerState(initialHour = 21, initialMinute = 0, is24Hour = false)
+    var weekdays by rememberSaveable { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Pray for the $circleName list") },
+        text = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                androidx.compose.material3.TimePicker(state = time)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    app.word.core.designsystem.fluid.FilterChip(selected = !weekdays, onClick = { weekdays = false }, label = { Text("Every day") })
+                    app.word.core.designsystem.fluid.FilterChip(selected = weekdays, onClick = { weekdays = true }, label = { Text("Weekdays") })
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(time.hour * 60 + time.minute, if (weekdays) app.word.core.model.prayer.ReminderRule.WEEKDAYS else app.word.core.model.prayer.ReminderRule.EVERY_DAY) }) { Text("Add") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }

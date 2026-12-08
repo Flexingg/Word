@@ -1,10 +1,11 @@
 # Word
 
 Native Android Bible reading and listening app (Kotlin, Jetpack Compose, Material 3 Expressive).
-Two builds of the same app (`com.cor925.word`):
+Two flavors of the same app (`com.cor925.word`). Only **play** is built, tested and released by CI (APK on GitHub
+Releases and Nightly, AAB for Google Play internal testing); **foss** still compiles locally but is no longer shipped:
 
-- **foss**: local-only, no Google Play Services, Firebase or other proprietary libraries. Distributed on F-Droid, GitHub
-  releases (Obtainium) and Uptodown.
+- **foss**: local-only, no Google Play Services, Firebase or other proprietary libraries. Not released any more (it was
+  on F-Droid, GitHub releases and Uptodown).
 - **play**: adds optional Google sign-in with Firestore sync (shared with [word.cor925.com](https://word.cor925.com)) and
   on-device slide text recognition (ML Kit). Distributed on Google Play.
 

@@ -63,6 +63,7 @@ import javax.inject.Inject
 class AccountViewModel @Inject constructor(
     private val accounts: AccountManager,
     private val sync: SyncBackend,
+    private val circles: app.word.core.circles.CirclesRepository,
 ) : ViewModel() {
     val available = accounts.isAvailable
     val account = accounts.account
@@ -81,6 +82,21 @@ class AccountViewModel @Inject constructor(
                 is SignInResult.Failed -> _error.value = r.message
                 else -> Unit
             }
+            _busy.value = false
+        }
+    }
+
+    /**
+     * Delete account, step one: leave every circle (promoting an heir, clearing own marks, deleting a circle when the
+     * user is its last member), exactly as the web delete-account page does. [onDone] then opens that page, which
+     * deletes the cloud data and the account.
+     */
+    fun deleteAccount(onDone: () -> Unit) {
+        viewModelScope.launch {
+            _busy.value = true; _error.value = null
+            circles.leaveAllCircles()
+                .onSuccess { onDone() }
+                .onFailure { _error.value = "Couldn't leave your circles: ${it.message ?: "try again when you're online"}" }
             _busy.value = false
         }
     }
@@ -152,9 +168,20 @@ internal fun AccountSection(viewModel: AccountViewModel = hiltViewModel()) {
                     FilledTonalButton(onClick = viewModel::syncNow, enabled = !status.syncing) { Text("Sync now") }
                     TextButton(onClick = viewModel::signOut) { Text("Sign out") }
                 }
-                TextButton(onClick = { openUrl(context, viewModel.deleteUrl) }) { Text("Delete account…") }
+                var confirmDelete by remember { mutableStateOf(false) }
+                TextButton(onClick = { confirmDelete = true }, enabled = !busy) { Text(if (busy) "Leaving circles…" else "Delete account…") }
+                error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+                if (confirmDelete) {
+                    app.word.core.designsystem.fluid.AlertDialog(
+                        onDismissRequest = { confirmDelete = false },
+                        title = { Text("Delete your account?") },
+                        text = { Text("First you leave all your circles (a circle you are the last member of is deleted). Then cor925.com opens to delete your cloud data and the account itself. Everything on this phone stays.") },
+                        confirmButton = { TextButton(onClick = { confirmDelete = false; viewModel.deleteAccount { openUrl(context, viewModel.deleteUrl) } }) { Text("Continue") } },
+                        dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+                    )
+                }
                 Text(
-                    "Deleting your account is done on cor925.com. Signing out keeps everything on this phone.",
+                    "Deleting your account leaves your circles here, then finishes on cor925.com. Signing out keeps everything on this phone.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

@@ -98,8 +98,13 @@ fun CircleHomeScreen(
         }
         val names = state.members.associate { it.uid to it.displayName }
         val today = remember { LocalDate.now().toString() }
+        val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+        // Opened from a prayer reminder: members, [verse of the week], [journal button], then the prayer header.
+        val prayerIndex = 2 + (if (circle.verseOfWeek != null) 2 else 0) + (if (circle.kind == app.word.core.circles.CircleKind.COUPLE) 1 else 0)
+        LaunchedEffect(viewModel.section, circle.id) { if (viewModel.section == "prayer") listState.scrollToItem(prayerIndex) }
         LazyColumn(
             Modifier.fillMaxSize(),
+            state = listState,
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = 24.dp + LocalBottomChromePadding.current),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {

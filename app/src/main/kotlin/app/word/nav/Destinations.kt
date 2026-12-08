@@ -115,7 +115,8 @@ import kotlinx.serialization.Serializable
 @Serializable data object Circles
 
 /** One circle's home: members and progress, prayer list, activity. */
-@Serializable data class CircleHome(val cid: String)
+/** [section] "prayer" scrolls to the prayer list (circle prayer reminders open it that way). */
+@Serializable data class CircleHome(val cid: String, val section: String? = null)
 
 @Serializable data class CircleSettings(val cid: String)
 

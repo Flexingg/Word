@@ -100,6 +100,19 @@ object Extras {
         }
     }
 
+    /**
+     * The new `order` for the question at [i] after moving it one step ([up] or down): halfway between its new
+     * neighbours, or one past the end. Null when it cannot move. [orders] are the current orders in display order.
+     */
+    fun moveOrder(orders: List<Double>, i: Int, up: Boolean): Double? {
+        if (i !in orders.indices) return null
+        return if (up) {
+            if (i == 0) null else if (i == 1) orders[0] - 1.0 else (orders[i - 2] + orders[i - 1]) / 2.0
+        } else {
+            if (i == orders.lastIndex) null else if (i == orders.size - 2) orders[i + 1] + 1.0 else (orders[i + 1] + orders[i + 2]) / 2.0
+        }
+    }
+
     /** A typed passage as a verse range: a whole chapter (or run of chapters) covers verse 1 to the end marker. */
     fun refToRange(r: BibleRef): VerseRange {
         val start = VerseId.of(r.book, r.chapter, r.verseStart ?: 1).value

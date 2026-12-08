@@ -297,6 +297,50 @@ internal class FirestoreCirclesBackend @Inject constructor(
     override fun observeQuestions(cid: String, sid: String): Flow<List<Question>> =
         listen(studies(cid).document(sid).collection("questions").orderBy("order")) { d -> d.map()?.let { ContractMore.questionFromMap(d.id, it) } }
 
+    override suspend fun updateQuestion(cid: String, sid: String, qid: String, fields: Map<String, Any?>) = withContext(Dispatchers.IO) {
+        commit(studies(cid).document(sid).collection("questions").document(qid).update(toFirestore(fields)))
+    }
+
+    /**
+     * Mirrors cor925/site/delete-account/delete.js `leaveCircles`: for every circle the user is in, the last member
+     * clears every subcollection and the circle; otherwise delete own progress, highlights and presence docs, remove
+     * own `prayedBy`/reaction keys (best effort, bounded), promote an heir if the sole owner, delete the member doc and
+     * leave. Each write waits for the server (this runs before the account data is deleted).
+     */
+    override suspend fun leaveAllCircles(uid: String) = withContext(Dispatchers.IO) {
+        suspend fun quietly(block: suspend () -> Unit) { try { block() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { } }
+        for (d in circles().whereArrayContains("members", uid).get().await().documents) {
+            val cid = d.id
+            val members = (d.get("members") as? List<*>).orEmpty().filterIsInstance<String>()
+            val owners = (d.get("owners") as? List<*>).orEmpty().filterIsInstance<String>()
+            if (members.size <= 1) { deleteCircle(cid); continue }
+            quietly { sub(cid, "progress").document(uid).delete().await() }
+            quietly { sub(cid, "highlights").document(uid).delete().await() }
+            quietly { for (n in notes(cid).get().await().documents) quietly { n.reference.collection("presence").document(uid).delete().await() } }
+            quietly {
+                for (p in sub(cid, "prayers").limit(500).get().await().documents) {
+                    if ((p.get("prayedBy") as? Map<*, *>)?.containsKey(uid) == true) {
+                        quietly { p.reference.update(mapOf<String, Any>("prayedBy.$uid" to FieldValue.delete(), "updated" to FieldValue.serverTimestamp())).await() }
+                    }
+                }
+            }
+            quietly {
+                for (a in sub(cid, "activity").limit(500).get().await().documents) {
+                    if ((a.get("reactions") as? Map<*, *>)?.containsKey(uid) == true) quietly { a.reference.update("reactions.$uid", FieldValue.delete()).await() }
+                }
+            }
+            val isOwner = uid in owners
+            if (isOwner && owners.size <= 1) {
+                val heir = members.first { it != uid }
+                circle(cid).update(mapOf<String, Any>("owners" to listOf(uid, heir), "updated" to FieldValue.serverTimestamp())).await()
+            }
+            sub(cid, "members").document(uid).delete().await()
+            val patch = mutableMapOf<String, Any>("members" to FieldValue.arrayRemove(uid), "updated" to FieldValue.serverTimestamp())
+            if (isOwner) patch["owners"] = FieldValue.arrayRemove(uid)
+            circle(cid).update(patch).await()
+        }
+    }
+
     override suspend fun addQuestion(cid: String, sid: String, fields: Map<String, Any?>) = withContext(Dispatchers.IO) {
         commit(studies(cid).document(sid).collection("questions").document().set(toFirestore(fields)))
     }

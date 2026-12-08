@@ -96,6 +96,11 @@ interface CirclesBackend {
     fun observeQuestions(cid: String, sid: String): Flow<List<Question>> = flowOf(emptyList())
     suspend fun addQuestion(cid: String, sid: String, fields: Map<String, Any?>) { unsupported() }
     suspend fun deleteQuestion(cid: String, sid: String, qid: String) { unsupported() }
+    /** Any member may change a question's `order` (and nothing else of someone else's question). */
+    suspend fun updateQuestion(cid: String, sid: String, qid: String, fields: Map<String, Any?>) { unsupported() }
+
+    /** Leave circles for account deletion (docs/circles-schema.md, "Account deletion"); see [CirclesRepository.leaveAllCircles]. */
+    suspend fun leaveAllCircles(uid: String) { unsupported() }
     fun observeAnswers(cid: String, sid: String, qid: String): Flow<List<Answer>> = flowOf(emptyList())
     suspend fun addAnswer(cid: String, sid: String, qid: String, fields: Map<String, Any?>) { unsupported() }
     suspend fun updateAnswer(cid: String, sid: String, qid: String, aid: String, fields: Map<String, Any?>) { unsupported() }
