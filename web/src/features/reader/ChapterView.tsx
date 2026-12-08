@@ -14,6 +14,8 @@ export interface ChapterMarks {
   selected: ReadonlySet<number>;
   playing: number | null;
   flash: number | null;
+  /** verse id -> "color|name,color|name": circle members who highlighted it (S5 layer); optional. */
+  layer?: ReadonlyMap<number, string>;
 }
 
 export const EMPTY_MARKS: ChapterMarks = {
@@ -25,11 +27,12 @@ export const EMPTY_MARKS: ChapterMarks = {
   flash: null,
 };
 
+const EMPTY_LAYER: ReadonlyMap<number, string> = new Map();
 const setEq = (a: ReadonlySet<number>, b: ReadonlySet<number>) => a === b || (a.size === b.size && [...a].every((x) => b.has(x)));
 const mapEq = <V,>(a: ReadonlyMap<number, V>, b: ReadonlyMap<number, V>) => a === b || (a.size === b.size && [...a].every(([k, v]) => b.get(k) === v));
 
 export function marksEqual(a: ChapterMarks, b: ChapterMarks): boolean {
-  return a === b || (a.playing === b.playing && a.flash === b.flash && setEq(a.selected, b.selected) && setEq(a.bookmarks, b.bookmarks) && mapEq(a.highlights, b.highlights) && mapEq(a.notes, b.notes));
+  return a === b || (a.playing === b.playing && a.flash === b.flash && setEq(a.selected, b.selected) && setEq(a.bookmarks, b.bookmarks) && mapEq(a.highlights, b.highlights) && mapEq(a.notes, b.notes) && mapEq(a.layer ?? EMPTY_LAYER, b.layer ?? EMPTY_LAYER));
 }
 
 interface Props {
@@ -78,6 +81,14 @@ function LineView({ line, marks, showNumbers, strongsTap, poetry }: { line: Line
             const v = r.v;
             return (
               <span key={i} className={s.numWrap}>
+                {marks.layer?.get(r.verse) && (
+                  <span className={s.layerDots} data-testid="layer-dots">
+                    {marks.layer.get(r.verse)!.split(',').map((x, k) => {
+                      const [color = '', name = ''] = x.split('|');
+                      return <i key={k} className={s.layerDot} style={{ background: color }} title={`${name} highlighted this`} />;
+                    })}
+                  </span>
+                )}
                 {noteId !== undefined && (
                   <span role="button" tabIndex={0} className={s.noteDot} data-note={noteId} aria-label={`Open note on verse ${v}`} />
                 )}

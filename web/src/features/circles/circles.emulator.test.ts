@@ -68,3 +68,60 @@ describe('circles against the real rules', () => {
     await expect(api.joinCircle(cid, token, guest, 'Study')).rejects.toThrow();
   });
 });
+
+import { getDoc as getDocR } from 'firebase/firestore';
+import * as api2 from './api2';
+
+describe('round two against the real rules', () => {
+  it('live notes (transactional merge), journal, studies, plans, layer, verse of the week', async () => {
+    const owner = await newUser('Owner Ora');
+    const cid = await api.createCircle(owner, 'Us', 'couple', true);
+    const token = await api.createInvite(cid, 'Us', owner);
+    const guest = await newUser('Guest Gil');
+    await api.joinCircle(cid, token, guest, 'Us');
+
+    // journal: ensureNote is idempotent
+    const day = '2026-12-08';
+    await api2.ensureNote(cid, api2.journalId(day), guest, { title: `Journal ${day}`, kind: 'journal', day });
+    await api2.ensureNote(cid, api2.journalId(day), guest, { title: 'other', kind: 'journal', day });
+    const j = (await getDocR(doc(db, 'circles', cid, 'notes', api2.journalId(day)))).data()!;
+    expect(j).toMatchObject({ title: `Journal ${day}`, rev: 0, kind: 'journal', day });
+
+    // two members edit different places from the same base: both words survive
+    const nid = await api2.createNote(cid, guest, { title: 'Notes', kind: 'note', body: 'line one\n\nline two\n' });
+    await api2.saveNote(cid, nid, guest.uid, { baseRev: 0, base: 'line one\n\nline two\n', local: 'line one!\n\nline two\n' });
+    const res = await api2.saveNote(cid, nid, guest.uid, { baseRev: 0, base: 'line one\n\nline two\n', local: 'line one\n\nline two?\n' });
+    expect(res.rev).toBe(2);
+    expect(res.body).toBe('line one!\n\nline two?\n');
+    await api2.setPresence(cid, nid, guest, true);
+    await api2.clearPresence(cid, nid, guest.uid);
+
+    // study, questions, answers, follow, current week
+    const sid = await api2.createStudy(cid, guest, { title: 'Romans', description: '', schedule: [{ start: 45001001, end: 45001032, label: 'Romans 1', week: 1 }, { start: 45002001, end: 45002029, label: 'Romans 2', week: 2 }] });
+    await api2.setCurrentWeek(cid, sid, 1);
+    await api2.addQuestion(cid, sid, guest, 'What is the gospel?', 1);
+    await api2.writeFollow(cid, sid, guest, { start: 45002001, end: 45002029, verse: 45002005 });
+    await api2.announceLeading(cid, sid, guest, 'Romans');
+    await api2.clearFollow(cid, sid);
+    await api2.ensureNote(cid, api2.meetingId(sid, day), guest, { title: 'Meeting', kind: 'meeting', studyId: sid, day, passage: { start: 45001001, end: 45001032 } });
+
+    // plan together
+    const pid = await api2.createCirclePlan(cid, guest, { planRef: 'gospels-30', name: 'Gospels', days: ['43003001-43003036'], startDate: day });
+    await api2.setMyDay(cid, pid, guest, 1, 'Gospels', true);
+    await api2.saveReflection(cid, pid, guest, 1, 'Loved it');
+    await api2.saveReflection(cid, pid, guest, 1, 'Loved it more');
+    const plan = (await getDocR(doc(db, 'circles', cid, 'plans', pid))).data()!;
+    expect(plan.progress[guest.uid].day).toBe(1);
+
+    // highlights layer, verse share, verse of the week
+    await api.setShares(cid, guest.uid, { progress: true, highlights: true, memory: false }, { progress: true, highlights: false, memory: false });
+    await api2.writeLayer(cid, guest.uid, { '43003016-43003016': 'yellow' });
+    await api2.shareVerse(cid, guest, 43003016, 43003017, 'Read this');
+    await api2.setVerseOfWeek(cid, guest, 43003016, 43003016);
+    const c = (await getDocR(api.circleRef(cid))).data()!;
+    expect(c.verseOfWeek.start).toBe(43003016);
+    const kinds = (await getDocs(collection(db, 'circles', cid, 'activity'))).docs.map((d) => d.data().type);
+    expect(kinds).toEqual(expect.arrayContaining(['verse', 'verseOfWeek', 'plan', 'note', 'study', 'follow']));
+    await api2.deleteNote(cid, nid);
+  });
+});

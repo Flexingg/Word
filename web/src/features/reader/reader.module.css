@@ -304,3 +304,22 @@
   font-family: var(--font-scripture);
   text-align: center;
 }
+
+.layerDots {
+  display: inline-flex;
+  gap: 2px;
+  margin-inline-end: 2px;
+  vertical-align: middle;
+}
+.layerDot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.layerRow {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0 var(--gutter);
+}

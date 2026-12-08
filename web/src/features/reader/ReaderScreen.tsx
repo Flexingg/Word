@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useLocation, useNavigate, useParams } from 'react-router';
 import { useCollection, useSettings, useWriter, type HighlightColorId } from '../../data';
 import { books, decodeVerseId, formatSelection, formatVerseId, readPath, resolveBookParam, verseId } from '../../lib/bible';
@@ -17,10 +17,14 @@ import { DISPLAY_SHEET_ID, DisplaySheet } from './DisplaySheet';
 import { LEXICON_SHEET_ID, LexiconSheet } from './LexiconSheet';
 import { ReaderHeader } from './ReaderHeader';
 import { SelectionToolbar } from './SelectionToolbar';
+import CircleReaderBar, { LayerPicker, useReaderLayer } from '../circles/ReaderBar';
 import { useReadingTracker } from './useReadingTracker';
 import { useWakeLock } from './useWakeLock';
 import { XREF_SHEET_ID, XrefSheet } from './XrefSheet';
 import s from './reader.module.css';
+
+const ShareToCircleSheet = lazy(() => import('../circles/ShareToCircle'));
+const SHARE_SHEET_ID = 'share-to-circle';
 
 interface Loaded extends ChapterKey {
   data: ChapterContent;
@@ -117,6 +121,7 @@ function Reader({ target, verse }: { target: ChapterKey; verse?: number }) {
 
   const hlRanges = useMemo<HlRange[]>(() => hlDocs.map((d) => ({ id: d.id, verseStart: d.verseStart, verseEnd: d.verseEnd, color: d.color })), [hlDocs]);
   const hlIndex = useMemo(() => new HighlightIndex(hlRanges), [hlRanges]);
+  const layerOf = useReaderLayer();
   const bookmarkSet = useMemo(() => new Set(bmDocs.map((d) => Number(d.id))), [bmDocs]);
   const verseNotes = useMemo(
     () => noteDocs.filter((n) => n.kind === 'verse' && n.anchorStart !== undefined).map((n) => ({ id: n.id, start: n.anchorStart!, end: n.anchorEnd ?? n.anchorStart! })),
@@ -658,6 +663,21 @@ function Reader({ target, verse }: { target: ChapterKey; verse?: number }) {
     openSheet({ id: XREF_SHEET_ID, title: `Cross references · ${formatVerseId(first)}`, size: 'auto', content: <XrefSheet verse={first} /> });
   };
 
+  const onCircle = () => {
+    const { start, end } = noteAnchor(selectedRef.current);
+    openSheet({
+      id: SHARE_SHEET_ID,
+      title: 'Share to circle',
+      size: 'auto',
+      content: (
+        <Suspense fallback={<Spinner />}>
+          <ShareToCircleSheet start={start} end={end} />
+        </Suspense>
+      ),
+    });
+    clearSelection();
+  };
+
   const openPicker = () => openSheet({ id: PICKER_SHEET_ID, title: 'Go to', size: 'full', content: <BookPicker book={current.book} chapter={current.chapter} /> });
   const openDisplay = () => openSheet({ id: DISPLAY_SHEET_ID, title: 'Reading options', size: 'auto', content: <DisplaySheet /> });
   const listenChapter = () => player.play({ book: current.book, chapter: current.chapter });
@@ -680,6 +700,7 @@ function Reader({ target, verse }: { target: ChapterKey; verse?: number }) {
         if (n.end < base || n.start > base + 999) continue;
         for (const v of c.data.verses) if (v.id >= n.start && v.id <= n.end && !notes.has(v.id)) notes.set(v.id, n.id);
       }
+      const layer = layerOf(c.data.verses.map((v) => v.id));
       const selHere = new Set([...sel].filter((id) => id >= base && id < base + 1000));
       const playing = pChapter && followActive && pChapter.book === c.book && pChapter.chapter === c.chapter && pVerse ? base + pVerse : null;
       out.set(keyStr(c), {
@@ -689,10 +710,11 @@ function Reader({ target, verse }: { target: ChapterKey; verse?: number }) {
         selected: selHere,
         playing,
         flash: flash !== null && flash >= base && flash < base + 1000 ? flash : null,
+        layer,
       });
     }
     return out;
-  }, [chapters, hlIndex, bookmarkSet, verseNotes, selected, pChapter, pVerse, followActive, flash]);
+  }, [chapters, hlIndex, bookmarkSet, verseNotes, selected, pChapter, pVerse, followActive, flash, layerOf]);
 
   const selectedColor = useMemo(() => {
     const cols = new Set(selected.map((id) => hlIndex.colorAt(id)));
@@ -709,6 +731,10 @@ function Reader({ target, verse }: { target: ChapterKey; verse?: number }) {
   return (
     <div className={`${s.reader} ${rs.fontFamily === 'sans' ? s.sans : ''}`} style={style} data-margins={prefs.margins}>
       <ReaderHeader ref={headerRef} label={label} onPicker={openPicker} onDisplay={openDisplay} onListen={listenChapter} prevTo={prev ? readPath(prev) : undefined} nextTo={next ? readPath(next) : undefined} />
+      <CircleReaderBar />
+      <div className={s.layerRow}>
+        <LayerPicker />
+      </div>
       {failed && chapters.length === 0 ? (
         <EmptyState
           icon="info"
@@ -776,6 +802,7 @@ function Reader({ target, verse }: { target: ChapterKey; verse?: number }) {
           onShare={onShare}
           onListen={onListen}
           onXrefs={onXrefs}
+          onCircle={onCircle}
           onClear={clearSelection}
         />
       )}

@@ -52,6 +52,7 @@ export interface Circle {
   kind: CircleKind;
   owners: string[];
   members: string[];
+  verseOfWeek: { start: number; end: number; setBy: string; atMs: number | null } | null;
 }
 
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
@@ -63,7 +64,14 @@ export function readCircle(id: string, d: Record<string, unknown>): Circle {
     kind: d.kind === 'couple' ? 'couple' : 'group',
     owners: strings(d.owners),
     members: strings(d.members),
+    verseOfWeek: readVow(d.verseOfWeek),
   };
+}
+
+function readVow(v: unknown): Circle['verseOfWeek'] {
+  const r = v as { start?: unknown; end?: unknown; setBy?: unknown; at?: unknown } | null | undefined;
+  if (!r || typeof r.start !== 'number' || typeof r.end !== 'number') return null;
+  return { start: r.start, end: r.end, setBy: typeof r.setBy === 'string' ? r.setBy : '', atMs: toMs(r.at) };
 }
 
 export interface Member {
@@ -206,9 +214,10 @@ export const prayedToday = (p: Pick<CirclePrayer, 'prayedBy'>, uid: string, toda
 
 /** "Prayed by Sarah, Mom · 12 total", or "" when nobody prayed today. `names` maps uid to a display name. */
 export function prayedSummary(p: Pick<CirclePrayer, 'prayedBy' | 'prayedCount'>, names: ReadonlyMap<string, string>, today = localDay()): string {
+  // Keys of people who are no longer members are ignored (`names` holds the current members only).
   const who = Object.entries(p.prayedBy)
-    .filter(([, day]) => day === today)
-    .map(([uid]) => names.get(uid) ?? 'Former member')
+    .filter(([uid, day]) => day === today && names.has(uid))
+    .map(([uid]) => names.get(uid)!)
     .sort((a, b) => a.localeCompare(b));
   if (who.length === 0) return p.prayedCount > 0 ? `Prayed ${p.prayedCount} ${p.prayedCount === 1 ? 'time' : 'times'}` : '';
   return `Prayed today by ${who.join(', ')} · ${p.prayedCount} total`;
@@ -257,6 +266,7 @@ export interface Activity {
   ref: string | null;
   summary: string;
   reactions: Record<string, string>;
+  verse: { start: number; end: number; comment: string } | null;
   atMs: number | null;
 }
 
@@ -273,14 +283,21 @@ export function readActivity(id: string, d: Record<string, unknown>): Activity {
     ref: typeof d.ref === 'string' ? d.ref : null,
     summary: typeof d.summary === 'string' ? d.summary : '',
     reactions,
+    verse: readVerseShare(d.verse),
     atMs: toMs(d.at),
   };
 }
 
+function readVerseShare(v: unknown): Activity['verse'] {
+  const r = v as { start?: unknown; end?: unknown; comment?: unknown } | null | undefined;
+  if (!r || typeof r.start !== 'number' || typeof r.end !== 'number') return null;
+  return { start: r.start, end: r.end, comment: typeof r.comment === 'string' ? r.comment : '' };
+}
+
 /** Counts per emoji, in the order of REACTIONS, omitting zeros. */
-export function reactionCounts(reactions: Readonly<Record<string, string>>): { emoji: string; count: number }[] {
+export function reactionCounts(reactions: Readonly<Record<string, string>>, members?: ReadonlySet<string>): { emoji: string; count: number }[] {
   const counts = new Map<string, number>();
-  for (const e of Object.values(reactions)) counts.set(e, (counts.get(e) ?? 0) + 1);
+  for (const [uid, e] of Object.entries(reactions)) if (!members || members.has(uid)) counts.set(e, (counts.get(e) ?? 0) + 1);
   const known: string[] = [...REACTIONS];
   return [...counts.entries()]
     .map(([emoji, count]) => ({ emoji, count }))
