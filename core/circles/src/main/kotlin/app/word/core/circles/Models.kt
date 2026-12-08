@@ -18,6 +18,8 @@ data class Circle(
     val members: List<String>,
     val created: Long?,
     val updated: Long?,
+    /** C4: the circle's verse of the week, if one is set. */
+    val verseOfWeek: VerseOfWeek? = null,
 ) {
     fun isOwner(uid: String?) = uid != null && uid in owners
 }
@@ -114,6 +116,8 @@ data class Activity(
     /** uid to emoji. */
     val reactions: Map<String, String>,
     val at: Long?,
+    /** For `verse` activity (S6): the shared range and the optional comment. */
+    val verse: SharedVerse? = null,
 )
 
 /** Reactions allowed by the contract. */
@@ -139,3 +143,78 @@ object Caps {
     const val ACTIVITY_KEEP_DAYS = 60
     const val ACTIVITY_CLEAN_BATCH = 50
 }
+
+// ----- round two ---------------------------------------------------------------------------------------------------
+
+/** A verse range as two packed VerseIds (`book*1_000_000 + chapter*1_000 + verse`). */
+data class VerseRange(val start: Int, val end: Int) {
+    val book: Int get() = start / 1_000_000
+    val chapter: Int get() = start / 1_000 % 1_000
+    val verse: Int get() = start % 1_000
+    fun overlaps(o: VerseRange) = start <= o.end && o.start <= end
+    operator fun contains(v: Int) = v in start..end
+}
+
+data class SharedVerse(val range: VerseRange, val comment: String)
+
+data class VerseOfWeek(val range: VerseRange, val setBy: String, val at: Long?)
+
+/** `kind` of a shared note. */
+object NoteKinds { const val NOTE = "note"; const val MEETING = "meeting"; const val JOURNAL = "journal"; const val ANSWER = "answer" }
+
+/** `circles/{cid}/notes/{nid}`. */
+data class CircleNote(
+    val id: String,
+    val title: String,
+    val body: String,
+    val rev: Int,
+    val updatedBy: String,
+    val kind: String,
+    val studyId: String?,
+    val passage: VerseRange?,
+    val day: String?,
+    val created: Long?,
+    val updated: Long?,
+)
+
+/** `circles/{cid}/notes/{nid}/presence/{uid}`. */
+data class Presence(val uid: String, val name: String, val editing: Boolean, val at: Long?)
+
+/** One scheduled passage of a study. */
+data class StudyItem(val range: VerseRange, val label: String, val week: Int?)
+
+/** A study's follow-me state (S4); [at] is the server time of the leader's last write. */
+data class FollowState(val uid: String, val name: String, val range: VerseRange, val verse: Int?, val at: Long?)
+
+/** `circles/{cid}/studies/{sid}`. */
+data class Study(
+    val id: String,
+    val title: String,
+    val description: String,
+    val schedule: List<StudyItem>,
+    val current: Int,
+    val follow: FollowState?,
+    val createdBy: String,
+    val created: Long?,
+    val updated: Long?,
+)
+
+data class Question(val id: String, val text: String, val index: Int, val author: String, val authorName: String, val order: Double, val created: Long?)
+
+data class Answer(val id: String, val text: String, val author: String, val authorName: String, val created: Long?, val updated: Long?)
+
+/** `circles/{cid}/plans/{planId}`; [progress] is uid to highest completed day. */
+data class CirclePlan(
+    val id: String,
+    val planRef: String,
+    val name: String,
+    val days: List<String>,
+    val startDate: String,
+    val progress: Map<String, Int>,
+    val createdBy: String,
+)
+
+data class Reflection(val id: String, val day: Int, val text: String, val author: String, val authorName: String, val created: Long?)
+
+/** `circles/{cid}/highlights/{uid}`: `items` are `"<start>-<end>"` to a colour name, `margin` is verse id to short text. */
+data class MemberLayer(val uid: String, val items: Map<String, String>, val margin: Map<String, String>, val updated: Long?)

@@ -116,6 +116,19 @@ fun CircleSettingsScreen(
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp),
             )
 
+            FluidSectionHeader("Notifications")
+            FluidGroup {
+                val notify by viewModel.notify.collectAsStateWithLifecycle()
+                val askPermission = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
+                ShareRow(
+                    "Notify me about this circle", "New prayer requests, answered prayers, shared verses, edited notes and Follow-me. Checked about every 30 minutes.",
+                    notify, true,
+                ) { on ->
+                    viewModel.setNotify(on)
+                    if (on && android.os.Build.VERSION.SDK_INT >= 33) askPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
+
             FluidSectionHeader("Members")
             FluidGroup {
                 state.members.sortedBy { it.displayName.lowercase() }.forEachIndexed { i, m ->
@@ -212,7 +225,7 @@ private fun ShareRow(title: String, subtitle: String, checked: Boolean, enabled:
 private fun MemberManageRow(m: Member, isMe: Boolean, isOwner: Boolean, iAmOwner: Boolean, onRemove: () -> Unit, onSetOwner: (Boolean) -> Unit) {
     var menu by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Initial(m.displayName, 36.dp)
+        Initial(m.displayName, 36.dp, m.photoUrl)
         Column(Modifier.weight(1f)) {
             Text(m.displayName + if (isMe) " (you)" else "", style = MaterialTheme.typography.bodyLarge)
             Text(if (isOwner) "Owner" else "Member", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

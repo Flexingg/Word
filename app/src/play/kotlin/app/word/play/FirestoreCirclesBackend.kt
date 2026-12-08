@@ -3,6 +3,17 @@ package app.word.play
 import android.content.Context
 import android.util.Log
 import app.word.core.circles.Activity
+import app.word.core.circles.Answer
+import app.word.core.circles.CircleChanges
+import app.word.core.circles.CircleNote
+import app.word.core.circles.CirclePlan
+import app.word.core.circles.ContractMore
+import app.word.core.circles.MemberLayer
+import app.word.core.circles.Presence
+import app.word.core.circles.Question
+import app.word.core.circles.Reflection
+import app.word.core.circles.Study
+import app.word.core.circles.TextMerge
 import app.word.core.circles.ArrayRemove
 import app.word.core.circles.ArrayUnion
 import app.word.core.circles.Circle
@@ -197,6 +208,196 @@ internal class FirestoreCirclesBackend @Inject constructor(
         docs.forEach { batch.delete(it.reference) }
         commit(batch.commit())
         docs.size
+    }
+
+    // ----- round two: notes -------------------------------------------------------------------------------------
+
+    private fun notes(cid: String) = sub(cid, "notes")
+
+    override fun observeNotes(cid: String): Flow<List<CircleNote>> =
+        listen(notes(cid).orderBy("updated", Query.Direction.DESCENDING)) { d -> d.map()?.let { ContractMore.noteFromMap(d.id, it) } }
+
+    override fun observeNote(cid: String, nid: String): Flow<CircleNote?> = callbackFlow {
+        val reg = notes(cid).document(nid).addSnapshotListener { snap, err ->
+            if (err != null) { trySend(null); return@addSnapshotListener }
+            // A snapshot with pending local writes is our own typing coming back: skip it, it is not the server's rev.
+            if (snap != null && !snap.metadata.hasPendingWrites()) trySend(if (snap.exists()) snap.map()?.let { ContractMore.noteFromMap(snap.id, it) } else null)
+        }
+        awaitClose { reg.remove() }
+    }.flowOn(Dispatchers.IO)
+
+    override suspend fun ensureNote(cid: String, nid: String, fields: Map<String, Any?>): Boolean = withContext(Dispatchers.IO) {
+        val ref = notes(cid).document(nid)
+        fs.runTransaction { tx ->
+            if (tx.get(ref).exists()) false else { tx.set(ref, toFirestore(fields)); true }
+        }.await()
+    }
+
+    override suspend fun saveNote(cid: String, nid: String, uid: String, title: String?, resolve: (Int, String) -> TextMerge.Resolved): TextMerge.Resolved =
+        withContext(Dispatchers.IO) {
+            val ref = notes(cid).document(nid)
+            fs.runTransaction { tx ->
+                val d = tx.get(ref).data ?: throw IllegalStateException("This note was deleted")
+                val r = resolve((d["rev"] as? Number)?.toInt() ?: 0, d["body"] as? String ?: "")
+                tx.update(ref, toFirestore(ContractMore.noteSave(r.body, r.rev, uid, title)))
+                r
+            }.await()
+        }
+
+    override suspend fun deleteNote(cid: String, nid: String) = withContext(Dispatchers.IO) {
+        deleteCollection(notes(cid).document(nid).collection("presence"), emptyList())
+        commit(notes(cid).document(nid).delete())
+    }
+
+    override fun observePresence(cid: String, nid: String): Flow<List<Presence>> =
+        listen(notes(cid).document(nid).collection("presence")) { d -> d.map()?.let { ContractMore.presenceFromMap(d.id, it) } }
+
+    override suspend fun setPresence(cid: String, nid: String, uid: String, fields: Map<String, Any?>) = withContext(Dispatchers.IO) {
+        commit(notes(cid).document(nid).collection("presence").document(uid).set(toFirestore(fields)))
+    }
+
+    override suspend fun clearPresence(cid: String, nid: String, uid: String) = withContext(Dispatchers.IO) {
+        commit(notes(cid).document(nid).collection("presence").document(uid).delete())
+    }
+
+    // ----- round two: studies -----------------------------------------------------------------------------------
+
+    private fun studies(cid: String) = sub(cid, "studies")
+
+    override fun observeStudies(cid: String): Flow<List<Study>> =
+        listen(studies(cid).orderBy("created", Query.Direction.DESCENDING)) { d -> d.map()?.let { ContractMore.studyFromMap(d.id, it) } }
+
+    override fun observeStudy(cid: String, sid: String): Flow<Study?> = callbackFlow {
+        val reg = studies(cid).document(sid).addSnapshotListener { snap, err ->
+            if (err != null) { trySend(null); return@addSnapshotListener }
+            if (snap != null) trySend(if (snap.exists()) snap.map()?.let { ContractMore.studyFromMap(snap.id, it) } else null)
+        }
+        awaitClose { reg.remove() }
+    }.flowOn(Dispatchers.IO)
+
+    override suspend fun createStudy(cid: String, fields: Map<String, Any?>): String = withContext(Dispatchers.IO) {
+        val ref = studies(cid).document()
+        commit(ref.set(toFirestore(fields)))
+        ref.id
+    }
+
+    override suspend fun updateStudy(cid: String, sid: String, fields: Map<String, Any?>) = withContext(Dispatchers.IO) {
+        commit(studies(cid).document(sid).update(toFirestore(fields)))
+    }
+
+    override suspend fun deleteStudy(cid: String, sid: String) = withContext(Dispatchers.IO) {
+        val ref = studies(cid).document(sid)
+        for (q in ref.collection("questions").get().await().documents) {
+            deleteCollection(q.reference.collection("answers"), emptyList())
+            q.reference.delete().await()
+        }
+        commit(ref.delete())
+    }
+
+    override fun observeQuestions(cid: String, sid: String): Flow<List<Question>> =
+        listen(studies(cid).document(sid).collection("questions").orderBy("order")) { d -> d.map()?.let { ContractMore.questionFromMap(d.id, it) } }
+
+    override suspend fun addQuestion(cid: String, sid: String, fields: Map<String, Any?>) = withContext(Dispatchers.IO) {
+        commit(studies(cid).document(sid).collection("questions").document().set(toFirestore(fields)))
+    }
+
+    override suspend fun deleteQuestion(cid: String, sid: String, qid: String) = withContext(Dispatchers.IO) {
+        val ref = studies(cid).document(sid).collection("questions").document(qid)
+        deleteCollection(ref.collection("answers"), emptyList())
+        commit(ref.delete())
+    }
+
+    private fun answers(cid: String, sid: String, qid: String) = studies(cid).document(sid).collection("questions").document(qid).collection("answers")
+
+    override fun observeAnswers(cid: String, sid: String, qid: String): Flow<List<Answer>> =
+        listen(answers(cid, sid, qid).orderBy("created")) { d -> d.map()?.let { ContractMore.answerFromMap(d.id, it) } }
+
+    override suspend fun addAnswer(cid: String, sid: String, qid: String, fields: Map<String, Any?>) = withContext(Dispatchers.IO) {
+        commit(answers(cid, sid, qid).document().set(toFirestore(fields)))
+    }
+
+    override suspend fun updateAnswer(cid: String, sid: String, qid: String, aid: String, fields: Map<String, Any?>) = withContext(Dispatchers.IO) {
+        commit(answers(cid, sid, qid).document(aid).update(toFirestore(fields)))
+    }
+
+    override suspend fun deleteAnswer(cid: String, sid: String, qid: String, aid: String) = withContext(Dispatchers.IO) {
+        commit(answers(cid, sid, qid).document(aid).delete())
+    }
+
+    // ----- round two: plans together ----------------------------------------------------------------------------
+
+    private fun plans(cid: String) = sub(cid, "plans")
+
+    override fun observePlans(cid: String): Flow<List<CirclePlan>> =
+        listen(plans(cid).orderBy("created", Query.Direction.DESCENDING)) { d -> d.map()?.let { ContractMore.planFromMap(d.id, it) } }
+
+    override suspend fun createPlan(cid: String, fields: Map<String, Any?>): String = withContext(Dispatchers.IO) {
+        val ref = plans(cid).document()
+        commit(ref.set(toFirestore(fields)))
+        ref.id
+    }
+
+    override suspend fun updatePlan(cid: String, planId: String, fields: Map<String, Any?>) = withContext(Dispatchers.IO) {
+        commit(plans(cid).document(planId).update(toFirestore(fields)))
+    }
+
+    override suspend fun deletePlan(cid: String, planId: String) = withContext(Dispatchers.IO) {
+        deleteCollection(plans(cid).document(planId).collection("reflections"), emptyList())
+        commit(plans(cid).document(planId).delete())
+    }
+
+    override fun observeReflections(cid: String, planId: String): Flow<List<Reflection>> =
+        listen(plans(cid).document(planId).collection("reflections").orderBy("created", Query.Direction.DESCENDING)) { d -> d.map()?.let { ContractMore.reflectionFromMap(d.id, it) } }
+
+    override suspend fun saveReflection(cid: String, planId: String, rid: String, create: Map<String, Any?>, edit: Map<String, Any?>) = withContext(Dispatchers.IO) {
+        val ref = plans(cid).document(planId).collection("reflections").document(rid)
+        if (ref.get().await().exists()) commit(ref.update(toFirestore(edit))) else commit(ref.set(toFirestore(create)))
+    }
+
+    override suspend fun deleteReflection(cid: String, planId: String, rid: String) = withContext(Dispatchers.IO) {
+        commit(plans(cid).document(planId).collection("reflections").document(rid).delete())
+    }
+
+    // ----- round two: highlights layer --------------------------------------------------------------------------
+
+    override fun observeLayers(cid: String): Flow<List<MemberLayer>> =
+        listen(sub(cid, "highlights")) { d -> d.map()?.let { ContractMore.layerFromMap(d.id, it) } }
+
+    override suspend fun writeLayer(cid: String, uid: String, fields: Map<String, Any?>) = withContext(Dispatchers.IO) {
+        commit(sub(cid, "highlights").document(uid).set(toFirestore(fields)))
+    }
+
+    override suspend fun deleteLayer(cid: String, uid: String) = withContext(Dispatchers.IO) {
+        commit(sub(cid, "highlights").document(uid).delete())
+    }
+
+    // ----- round two: background check --------------------------------------------------------------------------
+
+    override suspend fun fetchChanges(cid: String, sinceMs: Long): CircleChanges = withContext(Dispatchers.IO) {
+        val activity = sub(cid, "activity").whereGreaterThan("at", Timestamp(Date(sinceMs))).orderBy("at").limit(30).get().await().documents
+            .mapNotNull { d -> d.map()?.let { Contract.activityFromMap(cid, d.id, it) } }
+        CircleChanges(activity)
+    }
+
+    /** Best effort (rules may refuse a write to someone else's key): up to 500 prayers and 500 activity docs. */
+    override suspend fun scrubMember(cid: String, uid: String) = withContext(Dispatchers.IO) {
+        runCatching {
+            val prayers = sub(cid, "prayers").limit(500).get().await().documents.filter { ((it.get("prayedBy") as? Map<*, *>)?.containsKey(uid)) == true }
+            for (chunk in prayers.chunked(400)) {
+                val batch = fs.batch()
+                chunk.forEach { batch.update(it.reference, mapOf<String, Any>("prayedBy.$uid" to FieldValue.delete(), "updated" to FieldValue.serverTimestamp())) }
+                runCatching { batch.commit().await() }
+            }
+        }
+        runCatching {
+            val acts = sub(cid, "activity").limit(500).get().await().documents.filter { ((it.get("reactions") as? Map<*, *>)?.containsKey(uid)) == true }
+            for (chunk in acts.chunked(400)) {
+                val batch = fs.batch()
+                chunk.forEach { batch.update(it.reference, "reactions.$uid", FieldValue.delete()) }
+                runCatching { batch.commit().await() }
+            }
+        }
+        Unit
     }
 
     // ----- helpers ----------------------------------------------------------------------------------------------

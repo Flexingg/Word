@@ -34,6 +34,7 @@ class CirclesRepository @Inject constructor(
     private val backend: CirclesBackend,
     private val personalPrayers: PersonalPrayerSource,
     private val clock: HabitClock,
+    private val prefs: CirclesPrefs? = null,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -74,6 +75,9 @@ class CirclesRepository @Inject constructor(
     // ----- identity ---------------------------------------------------------------------------------------------
 
     private fun requireMe(): Account = me ?: throw CirclesException("Sign in to use Circles")
+
+    /** The display name written into docs and activity. */
+    val myName: String get() = me?.name() ?: "Someone"
 
     private fun Account.name(): String =
         displayName?.trim()?.takeIf { it.isNotEmpty() } ?: email?.substringBefore('@')?.takeIf { it.isNotEmpty() } ?: "Someone"
@@ -116,6 +120,7 @@ class CirclesRepository @Inject constructor(
     suspend fun removeMember(circle: Circle, uid: String): Result<Unit> = op {
         if (!circle.isOwner(requireMe().uid)) throw CirclesException("Only an owner can remove members")
         backend.removeMember(circle.id, uid, wasOwner = circle.isOwner(uid))
+        runCatching { backend.scrubMember(circle.id, uid) }
     }
 
     suspend fun setOwner(cid: String, uid: String, owner: Boolean): Result<Unit> = op {
@@ -128,6 +133,7 @@ class CirclesRepository @Inject constructor(
         val uid = requireMe().uid
         backend.setShares(cid, uid, new)
         if (old.progress && !new.progress) backend.deleteProgress(cid, uid)
+        if (old.highlights && !new.highlights) backend.deleteLayer(cid, uid)
     }
 
     // ----- invites ----------------------------------------------------------------------------------------------
@@ -222,6 +228,188 @@ class CirclesRepository @Inject constructor(
         val acc = requireMe()
         backend.updatePrayer(cid, prayer.id, Contract.prayerAnswered(praise))
         runCatching { addActivity(cid, ActivityType.ANSWERED, "circles/$cid/prayers/${prayer.id}", ActivityText.answered(acc.name(), prayer.text)) }
+    }
+
+    // ----- shared notes (S2, S8, C3) ----------------------------------------------------------------------------
+
+    fun notes(cid: String): Flow<List<CircleNote>> = backend.observeNotes(cid)
+    fun note(cid: String, nid: String): Flow<CircleNote?> = backend.observeNote(cid, nid)
+    fun presence(cid: String, nid: String): Flow<List<Presence>> = backend.observePresence(cid, nid)
+
+    /** A new empty note with a random id; returns the id. */
+    suspend fun createNote(cid: String, title: String, kind: String = NoteKinds.NOTE, studyId: String? = null, passage: VerseRange? = null): Result<String> = op {
+        val id = randomId()
+        ensureAndAnnounce(cid, id, title, ContractMore.newNote(title, kind, requireMe().uid, studyId = studyId, passage = passage))
+        id
+    }
+
+    /** Creates the note if missing and, only then, writes its `note` activity (the contract: on create). */
+    private suspend fun ensureAndAnnounce(cid: String, nid: String, title: String, fields: Map<String, Any?>) {
+        val created = backend.ensureNote(cid, nid, fields)
+        if (created) {
+            runCatching { addActivity(cid, ActivityType.NOTE, "circles/$cid/notes/$nid", "${myName} started the note ${Contract.trim(title, 80)}") }
+            prefs?.setLastNoteSave(cid, nid, clock.nowMs())
+        }
+    }
+
+    /** The couples journal of [day] (`journal-YYYY-MM-DD`), created on first open. */
+    suspend fun openJournal(cid: String, day: String = today()): Result<String> = op {
+        val id = Extras.journalId(day)
+        ensureAndAnnounce(cid, id, "Journal $day", ContractMore.newNote("Journal $day", NoteKinds.JOURNAL, requireMe().uid, day = day))
+        id
+    }
+
+    /** The meeting-notes note of a study for [day], linked to the study and its current passage. */
+    suspend fun openMeeting(cid: String, study: Study, day: String = today()): Result<String> = op {
+        val id = Extras.meetingId(study.id, day)
+        val passage = study.schedule.getOrNull(study.current)?.range
+        ensureAndAnnounce(cid, id, "${study.title} meeting $day", ContractMore.newNote("${study.title} meeting $day", NoteKinds.MEETING, requireMe().uid, studyId = study.id, passage = passage, day = day))
+        id
+    }
+
+    /** Saves the editor text through the contract's transaction; returns the body and rev that were written. */
+    suspend fun saveNote(cid: String, nid: String, baseRev: Int, base: String, local: String, title: String? = null, noteTitle: String? = null): Result<TextMerge.Resolved> = op {
+        val resolved = backend.saveNote(cid, nid, requireMe().uid, title) { rev, body -> TextMerge.resolveSave(baseRev, base, local, rev, body) }
+        // The contract: a `note` activity on a member's first save after 60 minutes without saving that note.
+        val now = clock.nowMs()
+        val last = prefs?.lastNoteSave(cid, nid)
+        if (prefs != null && (last == null || now - last >= NOTE_ACTIVITY_GAP_MS)) {
+            runCatching { addActivity(cid, ActivityType.NOTE, "circles/$cid/notes/$nid", "$myName edited ${Contract.trim(noteTitle ?: title ?: "a note", 80)}") }
+        }
+        prefs?.setLastNoteSave(cid, nid, now)
+        resolved
+    }
+
+    /** `follow` activity when a member starts leading a study (not on each move). */
+    suspend fun announceLeading(cid: String, sid: String, studyTitle: String) {
+        runCatching { addActivity(cid, ActivityType.FOLLOW, "circles/$cid/studies/$sid", "$myName is leading ${Contract.trim(studyTitle, 80)}") }
+    }
+
+    suspend fun deleteNote(cid: String, nid: String): Result<Unit> = op { backend.deleteNote(cid, nid) }
+
+    suspend fun setPresence(cid: String, nid: String, editing: Boolean) {
+        runCatching { backend.setPresence(cid, nid, requireMe().uid, ContractMore.presenceToMap(myName, editing)) }
+    }
+
+    suspend fun clearPresence(cid: String, nid: String) { runCatching { backend.clearPresence(cid, nid, requireMe().uid) } }
+
+    // ----- studies (S1, S3) -------------------------------------------------------------------------------------
+
+    fun studies(cid: String): Flow<List<Study>> = backend.observeStudies(cid)
+    fun study(cid: String, sid: String): Flow<Study?> = backend.observeStudy(cid, sid)
+    fun questions(cid: String, sid: String): Flow<List<Question>> = backend.observeQuestions(cid, sid)
+    fun answers(cid: String, sid: String, qid: String): Flow<List<Answer>> = backend.observeAnswers(cid, sid, qid)
+
+    suspend fun createStudy(cid: String, title: String, description: String, schedule: List<StudyItem>): Result<String> = op {
+        val acc = requireMe()
+        if (title.isBlank()) throw CirclesException("Give the study a title")
+        val id = backend.createStudy(cid, ContractMore.newStudy(title, description, schedule, acc.uid))
+        runCatching { addActivity(cid, ActivityType.STUDY, "circles/$cid/studies/$id", "${acc.name()} started the study ${Contract.trim(title, 60)}") }
+        id
+    }
+
+    suspend fun updateStudy(cid: String, study: Study, title: String, description: String, schedule: List<StudyItem>): Result<Unit> = op {
+        if (title.isBlank()) throw CirclesException("Give the study a title")
+        backend.updateStudy(cid, study.id, ContractMore.studyEdit(title, description, schedule, study.current))
+    }
+
+    suspend fun setCurrentWeek(cid: String, sid: String, current: Int): Result<Unit> = op { backend.updateStudy(cid, sid, ContractMore.studyCurrent(current)) }
+    suspend fun deleteStudy(cid: String, sid: String): Result<Unit> = op { backend.deleteStudy(cid, sid) }
+
+    suspend fun addQuestion(cid: String, sid: String, text: String, index: Int): Result<Unit> = op {
+        val acc = requireMe()
+        if (text.isBlank()) throw CirclesException("Write the question first")
+        backend.addQuestion(cid, sid, ContractMore.newQuestion(text, index, acc.uid, acc.name(), clock.nowMs().toDouble()))
+    }
+
+    suspend fun deleteQuestion(cid: String, sid: String, qid: String): Result<Unit> = op { backend.deleteQuestion(cid, sid, qid) }
+
+    suspend fun addAnswer(cid: String, sid: String, qid: String, text: String): Result<Unit> = op {
+        val acc = requireMe()
+        if (text.isBlank()) throw CirclesException("Write your answer first")
+        backend.addAnswer(cid, sid, qid, ContractMore.newAnswer(text, acc.uid, acc.name()))
+    }
+
+    suspend fun editAnswer(cid: String, sid: String, qid: String, aid: String, text: String): Result<Unit> = op {
+        backend.updateAnswer(cid, sid, qid, aid, ContractMore.answerEdit(text, requireMe().name()))
+    }
+
+    suspend fun deleteAnswer(cid: String, sid: String, qid: String, aid: String): Result<Unit> = op { backend.deleteAnswer(cid, sid, qid, aid) }
+
+    // ----- follow-me (S4) ---------------------------------------------------------------------------------------
+
+    suspend fun writeFollow(cid: String, sid: String, range: VerseRange, verse: Int?): Result<Unit> = op {
+        val acc = requireMe()
+        backend.updateStudy(cid, sid, ContractMore.followWrite(acc.uid, acc.name(), range, verse))
+    }
+
+    suspend fun clearFollow(cid: String, sid: String): Result<Unit> = op { backend.updateStudy(cid, sid, ContractMore.followClear()) }
+
+    // ----- plans together (S7) ----------------------------------------------------------------------------------
+
+    fun plans(cid: String): Flow<List<CirclePlan>> = backend.observePlans(cid)
+    fun reflections(cid: String, planId: String): Flow<List<Reflection>> = backend.observeReflections(cid, planId)
+
+    suspend fun createPlan(cid: String, planRef: String, name: String, days: List<String>): Result<String> = op {
+        val acc = requireMe()
+        val id = backend.createPlan(cid, ContractMore.newPlan(planRef, name, days, today(), acc.uid))
+        runCatching { addActivity(cid, ActivityType.PLAN, "circles/$cid/plans/$id", "${acc.name()} started the plan ${Contract.trim(name, 80)}") }
+        id
+    }
+
+    /** Sets my highest completed day; [announce] posts a "finished day N" activity (when the day moved forward). */
+    suspend fun setMyDay(cid: String, plan: CirclePlan, day: Int, announce: Boolean): Result<Unit> = op {
+        val acc = requireMe()
+        backend.updatePlan(cid, plan.id, ContractMore.planProgress(acc.uid, day))
+        if (announce) runCatching { addActivity(cid, ActivityType.PLAN, "circles/$cid/plans/${plan.id}", "${acc.name()} finished day $day of ${Contract.trim(plan.name, 80)}") }
+    }
+
+    suspend fun deletePlan(cid: String, planId: String): Result<Unit> = op { backend.deletePlan(cid, planId) }
+
+    suspend fun saveReflection(cid: String, planId: String, day: Int, text: String): Result<Unit> = op {
+        val acc = requireMe()
+        if (text.isBlank()) throw CirclesException("Write your reflection first")
+        backend.saveReflection(cid, planId, Extras.reflectionId(acc.uid, day), ContractMore.newReflection(day, text, acc.uid, acc.name()), ContractMore.reflectionEdit(text, acc.name()))
+    }
+
+    // ----- highlights layer (S5) --------------------------------------------------------------------------------
+
+    fun layers(cid: String): Flow<List<MemberLayer>> = backend.observeLayers(cid)
+
+    suspend fun writeLayer(cid: String, items: Map<String, String>, margin: Map<String, String>): Result<Unit> = op {
+        backend.writeLayer(cid, requireMe().uid, ContractMore.layerToMap(items, margin))
+    }
+
+    /** Circle ids where the user currently shares highlights (drives the layer publisher). */
+    val highlightSharingCircles: Flow<Set<String>> = circles.flatMapLatest { list ->
+        val uid = me?.uid
+        if (list.isEmpty() || uid == null) flowOf(emptySet())
+        else combine(list.map { c -> backend.observeMembers(c.id).map { ms -> c.id to (ms.firstOrNull { it.uid == uid }?.shares?.highlights == true) } }) { pairs ->
+            pairs.filter { it.second }.map { it.first }.toSet()
+        }
+    }.distinctUntilChanged()
+
+    // ----- verses (S6, C4) --------------------------------------------------------------------------------------
+
+    /** Share a verse range to a circle with an optional comment; [label] is its reference text ("John 3:16"). */
+    suspend fun shareVerse(cid: String, range: VerseRange, comment: String, label: String): Result<Unit> = op {
+        val acc = requireMe()
+        val summary = "${acc.name()} shared $label" + (if (comment.isNotBlank()) ": ${comment.trim()}" else "")
+        backend.addActivity(cid, ContractMore.verseActivity(acc.uid, acc.name(), range, comment, Contract.trim(summary, Caps.SUMMARY)))
+    }
+
+    suspend fun setVerseOfWeek(cid: String, range: VerseRange, label: String): Result<Unit> = op {
+        val acc = requireMe()
+        backend.updateCircle(cid, ContractMore.verseOfWeekWrite(acc.uid, range))
+        runCatching { addActivity(cid, ActivityType.VERSE_OF_WEEK, null, "${acc.name()} set the verse of the week: $label") }
+    }
+
+    private companion object { const val NOTE_ACTIVITY_GAP_MS = 60 * 60_000L }
+
+    private fun randomId(): String {
+        val alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+        val r = java.security.SecureRandom()
+        return buildString(20) { repeat(20) { append(alphabet[r.nextInt(alphabet.length)]) } }
     }
 
     // ----- progress ---------------------------------------------------------------------------------------------

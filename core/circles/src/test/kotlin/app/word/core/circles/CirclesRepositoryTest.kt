@@ -62,6 +62,9 @@ private class Recorder : CirclesBackend {
     override suspend fun addPrayerUpdate(cid: String, pid: String, fields: Map<String, Any?>) { calls += "addPrayerUpdate" }
     override suspend fun addActivity(cid: String, fields: Map<String, Any?>) { calls += "activity"; activity += fields }
     override suspend fun react(cid: String, activityId: String, uid: String, emoji: String?) { calls += "react:$emoji" }
+    var noteExists = false
+    override suspend fun ensureNote(cid: String, nid: String, fields: Map<String, Any?>): Boolean { calls += "ensureNote:$nid"; return !noteExists }
+    override suspend fun scrubMember(cid: String, uid: String) { calls += "scrub:$uid" }
     override suspend fun deleteActivityBefore(cid: String, beforeMs: Long, limit: Int): Int { calls += "cleanup:$beforeMs:$limit"; return 0 }
 }
 
@@ -179,5 +182,29 @@ class CirclesRepositoryTest {
         val b = Recorder()
         repo(b).cleanupOldActivity("c1")
         assertEquals(listOf("cleanup:${40 * day}:50"), b.calls)
+    }
+
+    @Test fun creatingANoteWritesNoteActivityButReopeningDoesNot() = runBlocking {
+        val b = Recorder()
+        val r = repo(b)
+        val id = r.openJournal("c1", "2026-12-08").getOrThrow()
+        assertEquals("journal-2026-12-08", id)
+        assertEquals(listOf("ensureNote:journal-2026-12-08", "activity"), b.calls)
+        assertEquals("note", b.activity[0]["type"]); assertEquals("circles/c1/notes/journal-2026-12-08", b.activity[0]["ref"])
+        b.calls.clear(); b.activity.clear(); b.noteExists = true
+        r.openJournal("c1", "2026-12-08")
+        assertEquals(listOf("ensureNote:journal-2026-12-08"), b.calls)
+    }
+
+    @Test fun leadingWritesOneFollowActivity() = runBlocking {
+        val b = Recorder()
+        repo(b).announceLeading("c1", "s1", "Romans")
+        assertEquals("follow", b.activity[0]["type"]); assertEquals("circles/c1/studies/s1", b.activity[0]["ref"])
+    }
+
+    @Test fun removingAMemberScrubsTheirMarks() = runBlocking {
+        val b = Recorder()
+        repo(b).removeMember(circle(listOf("me", "you"), listOf("me")), "you")
+        assertEquals(listOf("remove:you:false", "scrub:you"), b.calls)
     }
 }

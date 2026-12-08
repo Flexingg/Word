@@ -22,6 +22,10 @@ dependencies {
     api(project(":core:model"))
     api(project(":core:data"))
     api(project(":core:sync"))
+    // Google's diff-match-patch (Apache 2.0), the same algorithm the web uses for the contract's 3-way merge.
+    api(libs.diff.match.patch)
+    implementation(libs.androidx.work.runtime)
+    implementation(libs.androidx.core.ktx)
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
 

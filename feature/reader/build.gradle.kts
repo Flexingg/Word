@@ -18,6 +18,7 @@ android {
 dependencies {
     implementation(project(":core:designsystem"))
     implementation(project(":core:data"))
+    implementation(project(":core:circles"))
     implementation(project(":core:media"))
     implementation(project(":feature:library"))
     implementation(project(":feature:notes"))

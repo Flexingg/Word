@@ -116,8 +116,12 @@ data class CircleSettingsState(
 }
 
 @HiltViewModel
-class CircleSettingsViewModel @Inject constructor(handle: SavedStateHandle, private val repo: CirclesRepository) : ViewModel() {
+class CircleSettingsViewModel @Inject constructor(handle: SavedStateHandle, private val repo: CirclesRepository, private val prefs: app.word.core.circles.CirclesPrefs) : ViewModel() {
     val cid: String = checkNotNull(handle["cid"])
+
+    /** Background notifications for this circle (on by default). */
+    val notify = MutableStateFlow(prefs.notificationsOn(cid))
+    fun setNotify(on: Boolean) { prefs.setNotificationsOn(cid, on); notify.value = on }
     val state: StateFlow<CircleSettingsState> = combine(repo.circle(cid), repo.members(cid), repo.invites(cid)) { c, m, i ->
         CircleSettingsState(c, true, m, i, repo.me?.uid)
     }.hot(viewModelScope, CircleSettingsState(myUid = repo.me?.uid))
@@ -241,14 +245,19 @@ data class TodayCirclesState(
     val signedIn: Boolean = false,
     val circleCount: Int = 0,
     val items: List<Pair<Circle, Activity>> = emptyList(),
+    /** Circle name to the label of its verse of the week. */
+    val verses: List<Pair<String, String>> = emptyList(),
 )
 
 @HiltViewModel
-class CirclesTodayViewModel @Inject constructor(repo: CirclesRepository) : ViewModel() {
+class CirclesTodayViewModel @Inject constructor(repo: CirclesRepository, labels: app.word.core.circles.VerseLabels) : ViewModel() {
     val state: StateFlow<TodayCirclesState> = (
         if (!repo.available) kotlinx.coroutines.flow.flowOf(TodayCirclesState())
         else combine(repo.account, repo.circles, repo.recentActivity(4)) { a, c, items ->
-            TodayCirclesState(true, a != null, c.size, if (a == null) emptyList() else items)
+            TodayCirclesState(
+                true, a != null, c.size, if (a == null) emptyList() else items,
+                if (a == null) emptyList() else c.mapNotNull { circle -> circle.verseOfWeek?.let { circle.name to labels.label(it.range) } },
+            )
         }
         ).hot(viewModelScope, TodayCirclesState(available = repo.available))
 }
