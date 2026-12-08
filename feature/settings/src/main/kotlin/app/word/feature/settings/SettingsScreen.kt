@@ -67,6 +67,8 @@ fun SettingsScreen(
     onOpenLibrary: (() -> Unit)? = null,
     /** Opens Balaam's Donkey assistant settings; null leaves the entry out. */
     onOpenDonkey: (() -> Unit)? = null,
+    /** Opens Circles; null leaves the entry out (the foss build has none). */
+    onOpenCircles: (() -> Unit)? = null,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val settings by viewModel.reader.collectAsStateWithLifecycle()
@@ -160,7 +162,7 @@ fun SettingsScreen(
 
         NotesExportSection(viewModel)
 
-        StudyToolsSection(onOpenMemory, onOpenLibrary, onOpenDonkey)
+        StudyToolsSection(onOpenMemory, onOpenLibrary, onOpenDonkey, onOpenCircles)
     }
     SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
     }

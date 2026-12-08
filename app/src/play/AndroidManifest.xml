@@ -2,6 +2,16 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
     <application>
+        <!-- Circles invite links https://word.cor925.com/j/{cid}/{token} open the join screen (verified App Link; the
+             web app serves /.well-known/assetlinks.json). The foss build has no Circles and no such filter. -->
+        <activity android:name=".MainActivity" android:exported="true">
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="word.cor925.com" android:pathPrefix="/j/" />
+            </intent-filter>
+        </activity>
         <!-- Disable ML Kit's auto-init ContentProvider so startup is clean, instant, and never crashes
              if Google Play Services is missing or incompatible. ML Kit is initialized on demand in SlideOcr. -->
         <provider

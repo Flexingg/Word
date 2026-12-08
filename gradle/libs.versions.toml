@@ -28,6 +28,7 @@ googleid = "1.2.1"
 mediapipeGenai = "0.10.35"
 mlkitGenaiPrompt = "1.0.0-beta2"
 llamaAndroid = "0.1.1"
+zxing = "3.5.3"
 
 [libraries]
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
@@ -78,6 +79,7 @@ googleid = { module = "com.google.android.libraries.identity.googleid:googleid",
 kotlinx-coroutines-play-services = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-play-services", version.ref = "coroutines" }
 mediapipe-tasks-genai = { module = "com.google.mediapipe:tasks-genai", version.ref = "mediapipeGenai" }
 mlkit-genai-prompt = { module = "com.google.mlkit:genai-prompt", version.ref = "mlkitGenaiPrompt" }
+zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
 llama-android = { module = "dev.ffmpegkit-maintained:llama-android", version.ref = "llamaAndroid" }
 
 [plugins]

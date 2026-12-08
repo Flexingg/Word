@@ -111,6 +111,22 @@ import kotlinx.serialization.Serializable
 /** Someone on the prayer list, with the prayers for them. */
 @Serializable data class PrayerPerson(val personId: String)
 
+/** "Your circles". Deep link: `word://circles`. */
+@Serializable data object Circles
+
+/** One circle's home: members and progress, prayer list, activity. */
+@Serializable data class CircleHome(val cid: String)
+
+@Serializable data class CircleSettings(val cid: String)
+
+/** One circle prayer with its updates thread. */
+@Serializable data class CirclePrayerDetail(val cid: String, val pid: String)
+
+/** The join screen for an invite: App Link `https://word.cor925.com/j/{cid}/{token}`. */
+@Serializable data class CircleJoin(val cid: String, val token: String)
+
+const val INVITE_LINK_BASE = "https://word.cor925.com/j"
+
 const val DEEP_LINK_BASE = "word://"
 
 /** Top-level bottom-bar destinations. */

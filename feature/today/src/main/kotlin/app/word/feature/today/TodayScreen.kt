@@ -94,6 +94,8 @@ fun TodayScreen(
     onOpenSearch: (() -> Unit)? = null,
     /** Opens Balaam's Donkey directly (null when disabled in settings). */
     onAskDonkey: (() -> Unit)? = null,
+    /** The "Your circles" card (supplied by the app, null when Circles is not in this build). */
+    circlesCard: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
     viewModel: TodayViewModel = hiltViewModel(),
 ) {
@@ -154,6 +156,9 @@ fun TodayScreen(
 
         if (memoryDue > 0) {
             fluidItem(appear, "memory", n++) { MemoryDueCard(memoryDue, onOpenMemory) }
+        }
+        if (circlesCard != null) {
+            fluidItem(appear, "circles", n++) { circlesCard() }
         }
 
         if (state.plans.isNotEmpty()) {
