@@ -1,4 +1,5 @@
 import { useHabit, useMilestoneEngine } from '../lib/habit/hooks';
+import { useCircleProgressWriter } from '../features/circles/progressWriter';
 import { usePlanAutoComplete, usePlans } from '../lib/plans/hooks';
 
 /**
@@ -10,5 +11,6 @@ export default function HabitEngines() {
   const habit = useHabit(plans, { heatmapWeeks: 1 });
   usePlanAutoComplete(plans);
   useMilestoneEngine(habit);
+  useCircleProgressWriter(plans, habit);
   return null;
 }

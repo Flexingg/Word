@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { Link } from 'react-router';
 import { useAuth } from '../../auth/AuthContext';
 import { useSetting } from '../../data';
@@ -13,6 +14,8 @@ import { PlanReadings } from './PlanReadings';
 import { StreakCard } from './StreakCard';
 import { VerseCard } from './VerseCard';
 import s from './today.module.css';
+
+const CirclesCard = lazy(() => import('../circles/TodayCard'));
 
 function greeting(d = new Date()): string {
   const h = d.getHours();
@@ -117,6 +120,9 @@ export default function TodayPage() {
 
       <VerseCard date={plans.today} />
       <PlanReadings readings={readings} hasSubscriptions={plans.subs.length > 0} />
+      <Suspense fallback={null}>
+        <CirclesCard />
+      </Suspense>
       <MilestoneHost />
     </>
   );
