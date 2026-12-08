@@ -83,7 +83,7 @@ function Editor({ cid, nid, me, note, backTo }: { cid: string; nid: string; me: 
     const sentTitle = titleRef.current;
     setStatus('saving');
     try {
-      const res = await api2.saveNote(cid, nid, me.uid, { baseRev: sync.current.baseRev, base: sync.current.base, local: sent }, titleDirty.current ? sentTitle : undefined);
+      const res = await api2.saveNote(cid, nid, me, { baseRev: sync.current.baseRev, base: sync.current.base, local: sent }, titleDirty.current ? sentTitle : undefined);
       if (titleRef.current === sentTitle) titleDirty.current = false;
       // Reconcile: anything typed while the save was in flight, and anything merged in from others, is carried over.
       const el = area.current;

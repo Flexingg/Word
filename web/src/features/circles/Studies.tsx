@@ -260,6 +260,7 @@ export function StudyPage() {
                 variant="tonal"
                 onClick={() => {
                   startLeading({ cid, sid });
+                  void api2.announceLeading(cid, sid, me, study.title).catch(() => undefined);
                   navigate(readPath(first));
                 }}
               >

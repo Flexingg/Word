@@ -2,9 +2,13 @@
 import {
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getDocs,
+  limit,
+  orderBy,
+  query,
   runTransaction,
   serverTimestamp,
   setDoc,
@@ -35,11 +39,43 @@ export interface NewNote {
   day?: string;
 }
 
+function noteActivity(me: Who, path: string, title: string, verb: 'started' | 'edited') {
+  return {
+    type: 'note',
+    uid: me.uid,
+    name: me.name,
+    ref: path,
+    summary: ellipsize(`${me.name} ${verb} the shared note ${title || 'Untitled'}`, 200),
+    reactions: {},
+    at: serverTimestamp(),
+  };
+}
+
+const SAVE_QUIET_MS = 60 * 60 * 1000;
+const saveKey = (cid: string, nid: string, uid: string) => `word.circles.lastsave.${cid}.${nid}.${uid}`;
+/** True when I have not saved this note for 60 minutes (or never on this device): the next save announces itself. */
+export function savedLongAgo(cid: string, nid: string, uid: string, now = Date.now()): boolean {
+  try {
+    const last = Number(localStorage.getItem(saveKey(cid, nid, uid)));
+    return !Number.isFinite(last) || last === 0 || now - last > SAVE_QUIET_MS;
+  } catch {
+    return false;
+  }
+}
+function markSaved(cid: string, nid: string, uid: string) {
+  try {
+    localStorage.setItem(saveKey(cid, nid, uid), String(Date.now()));
+  } catch {
+    /* ignore */
+  }
+}
+
 /** Creates the note when it does not exist yet (rev 0); an existing one is left alone. Safe for two people at once. */
 export async function ensureNote(cid: string, nid: string, me: Who, n: NewNote): Promise<void> {
   const ref = noteRef(cid, nid);
   await runTransaction(db, async (tx) => {
     if ((await tx.get(ref)).exists()) return;
+    tx.set(doc(sub(cid, 'activity')), noteActivity(me, ref.path, n.title, 'started'));
     tx.set(ref, {
       title: clip(n.title, 200),
       body: n.body ?? '',
@@ -71,8 +107,10 @@ export interface SyncState {
 }
 
 /** The contract's save transaction: read, write local when rev matches, else 3-way merge; rev = server rev + 1. */
-export function saveNote(cid: string, nid: string, uid: string, sync: SyncState, title?: string): Promise<{ body: string; rev: number }> {
+export function saveNote(cid: string, nid: string, me: Who | string, sync: SyncState, title?: string): Promise<{ body: string; rev: number }> {
   const ref = noteRef(cid, nid);
+  const uid = typeof me === 'string' ? me : me.uid;
+  const announce = typeof me === 'string' ? false : savedLongAgo(cid, nid, uid);
   return runTransaction(db, async (tx) => {
     const snap = await tx.get(ref);
     const d = snap.data();
@@ -80,7 +118,11 @@ export function saveNote(cid: string, nid: string, uid: string, sync: SyncState,
     const res = resolveSave(sync, { rev: typeof d.rev === 'number' ? d.rev : 0, body: typeof d.body === 'string' ? d.body : '' });
     const body = res.body.slice(0, 200_000);
     tx.update(ref, { body, rev: res.rev, updatedBy: uid, ...(title !== undefined ? { title: clip(title, 200) } : {}), updated: serverTimestamp() });
+    if (announce && typeof me !== 'string') tx.set(doc(sub(cid, 'activity')), noteActivity(me, ref.path, title ?? (typeof d.title === 'string' ? d.title : ''), 'edited'));
     return { body, rev: res.rev };
+  }).then((r) => {
+    markSaved(cid, nid, uid);
+    return r;
   });
 }
 
@@ -101,7 +143,8 @@ export interface StudyInput {
 
 export async function createStudy(cid: string, me: Who, s: StudyInput): Promise<string> {
   const ref = doc(sub(cid, 'studies'));
-  await setDoc(ref, {
+  const batch = writeBatch(db);
+  batch.set(ref, {
     title: clip(s.title, 120),
     description: clip(s.description, 2000),
     schedule: trimSchedule(s.schedule),
@@ -110,6 +153,16 @@ export async function createStudy(cid: string, me: Who, s: StudyInput): Promise<
     created: serverTimestamp(),
     updated: serverTimestamp(),
   });
+  batch.set(doc(sub(cid, 'activity')), {
+    type: 'study',
+    uid: me.uid,
+    name: me.name,
+    ref: ref.path,
+    summary: ellipsize(`${me.name} started the study ${s.title}`, 200),
+    reactions: {},
+    at: serverTimestamp(),
+  });
+  await batch.commit();
   return ref.id;
 }
 
@@ -177,6 +230,10 @@ export const writeFollow = (cid: string, sid: string, me: Who, f: FollowWrite) =
     follow: { uid: me.uid, name: me.name, start: f.start, end: f.end, ...(f.verse !== undefined ? { verse: f.verse } : {}), at: serverTimestamp() },
     updated: serverTimestamp(),
   });
+/** Written once when someone starts leading (not on each move). */
+export const announceLeading = (cid: string, sid: string, me: Who, studyTitle: string) =>
+  addActivityRaw(cid, me, 'follow', ellipsize(`${me.name} is leading ${studyTitle} in the reader`, 200), `circles/${cid}/studies/${sid}`);
+
 export const clearFollow = (cid: string, sid: string) => updateDoc(doc(db, 'circles', cid, 'studies', sid), { follow: null, updated: serverTimestamp() });
 
 // ---- plans together ---------------------------------------------------------------------------------------------------
@@ -273,4 +330,34 @@ export async function setVerseOfWeek(cid: string, me: Who, start: number, end: n
     at: serverTimestamp(),
   });
   await batch.commit();
+}
+
+/**
+ * Best-effort, after an owner removed a member: drop that member's `prayedBy` key (up to 500 prayers) and `reactions`
+ * key (up to 500 activity docs). Every write keeps the rules' shape (`updated` on prayers); failures are ignored.
+ */
+export async function scrubMemberKeys(cid: string, uid: string): Promise<{ prayers: number; reactions: number }> {
+  let prayers = 0;
+  let reactions = 0;
+  try {
+    const snap = await getDocs(query(sub(cid, 'prayers'), orderBy('created', 'desc'), limit(500)));
+    for (const d of snap.docs) {
+      const pb = d.data().prayedBy as Record<string, unknown> | undefined;
+      if (!pb || !(uid in pb)) continue;
+      await updateDoc(d.ref, { [`prayedBy.${uid}`]: deleteField(), updated: serverTimestamp() }).then(() => prayers++, () => undefined);
+    }
+  } catch {
+    /* best effort */
+  }
+  try {
+    const snap = await getDocs(query(sub(cid, 'activity'), orderBy('at', 'desc'), limit(500)));
+    for (const d of snap.docs) {
+      const r = d.data().reactions as Record<string, unknown> | undefined;
+      if (!r || !(uid in r)) continue;
+      await updateDoc(d.ref, { [`reactions.${uid}`]: deleteField() }).then(() => reactions++, () => undefined);
+    }
+  } catch {
+    /* best effort */
+  }
+  return { prayers, reactions };
 }

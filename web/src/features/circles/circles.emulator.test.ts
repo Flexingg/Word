@@ -101,6 +101,7 @@ describe('round two against the real rules', () => {
     await api2.setCurrentWeek(cid, sid, 1);
     await api2.addQuestion(cid, sid, guest, 'What is the gospel?', 1);
     await api2.writeFollow(cid, sid, guest, { start: 45002001, end: 45002029, verse: 45002005 });
+    await api2.announceLeading(cid, sid, guest, 'Romans');
     await api2.clearFollow(cid, sid);
     await api2.ensureNote(cid, api2.meetingId(sid, day), guest, { title: 'Meeting', kind: 'meeting', studyId: sid, day, passage: { start: 45001001, end: 45001032 } });
 
@@ -120,7 +121,21 @@ describe('round two against the real rules', () => {
     const c = (await getDocR(api.circleRef(cid))).data()!;
     expect(c.verseOfWeek.start).toBe(43003016);
     const kinds = (await getDocs(collection(db, 'circles', cid, 'activity'))).docs.map((d) => d.data().type);
-    expect(kinds).toEqual(expect.arrayContaining(['verse', 'verseOfWeek', 'plan']));
+    expect(kinds).toEqual(expect.arrayContaining(['verse', 'verseOfWeek', 'plan', 'note', 'study', 'follow']));
     await api2.deleteNote(cid, nid);
+  });
+
+  it('best-effort scrub of a prayedBy key (own keys allowed; other members keys are denied by the rules and ignored)', async () => {
+    const owner = await newUser('Owner Ola2');
+    const cid = await api.createCircle(owner, 'Study', 'group', false);
+    const token = await api.createInvite(cid, 'Study', owner);
+    const guest = await newUser('Guest Gus2');
+    await api.joinCircle(cid, token, guest, 'Study');
+    const pid = await api.addPrayer(cid, guest, { text: 'x' });
+    await api.prayed(cid, pid, guest.uid, '2026-12-08');
+    // Exercised as the guest (their own keys are allowed). An owner scrubbing someone else's keys is denied by the rules and ignored.
+    const r = await api2.scrubMemberKeys(cid, guest.uid);
+    expect(r.prayers).toBe(1);
+    expect((await getDoc(doc(db, 'circles', cid, 'prayers', pid))).data()?.prayedBy).toEqual({});
   });
 });
