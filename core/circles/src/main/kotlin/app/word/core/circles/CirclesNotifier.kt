@@ -71,6 +71,8 @@ object NoticeBuilder {
                 ActivityType.STUDY -> "New study in ${circle.name}" to linkFor("studies", "circle-study")
                 ActivityType.NOTE -> "Note edited in ${circle.name}" to linkFor("notes", "circle-note")
                 ActivityType.FOLLOW -> "$who is leading a study in ${circle.name}" to linkFor("studies", "circle-study")
+                ActivityType.CATECHISM -> "$who shared a catechism in ${circle.name}" to "word://circle/${circle.id}"
+                ActivityType.CATECHISM_OF_WEEK -> "New question of the week in ${circle.name}" to "word://circle/${circle.id}"
                 else -> continue
             }
             out += CircleNotice("a-${circle.id}-${a.id}", circle.id, title, a.summary, link)
@@ -119,7 +121,7 @@ object CirclesNotifications {
         if (Build.VERSION.SDK_INT < 26) return
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Circles", NotificationManager.IMPORTANCE_DEFAULT).apply {
-            description = "Prayer requests, shared verses, edited notes and Follow-me from your circles"
+            description = "Prayer requests, shared verses and catechisms, edited notes and Follow-me from your circles"
         })
     }
 

@@ -24,7 +24,7 @@ import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** A verse (or range) being memorized: what it is, how well it is known, and when to review it next. */
+/** A verse (or range), or a catechism item, being memorized: what it is, how well it is known, and when to review it next. */
 data class MemoryCard(
     val id: String,
     val verseStart: Int,
@@ -34,7 +34,13 @@ data class MemoryCard(
     val schedule: FsrsCard,
     /** How much of the verse is hidden, 0 (read it) to 4 (first letters only); see [ProgressiveCloze]. */
     val clozeStage: Int,
+    /** `verse` or `catechism`. A catechism card has no verse ([verseStart] = [verseEnd] = 0): it is item [itemId] of catechism [catechismId]. */
+    val kind: String = MemoryCardEntity.KIND_VERSE,
+    val catechismId: String? = null,
+    val itemId: String? = null,
 ) {
+    val isCatechism: Boolean get() = kind == MemoryCardEntity.KIND_CATECHISM
+
     val isNew: Boolean get() = schedule.state == CardState.NEW
 
     /** Known well: a graduated card whose memory is expected to last three weeks or more (Anki's "mature"). */
@@ -67,25 +73,32 @@ class MemoryRepository @Inject constructor(
 ) {
     val fsrs = Fsrs()
 
-    /** Live cards (soft-deleted ones left out), soonest due first. */
+    /** Live cards, verses and catechism items alike (soft-deleted ones left out), soonest due first. */
     val cards: Flow<List<MemoryCard>> = dao.observeActive().map { l -> l.map { it.toModel() } }
+
+    /** Live verse cards only: what the verse deck lists. */
+    val verseCards: Flow<List<MemoryCard>> = cards.map { l -> l.filter { !it.isCatechism } }
 
     /**
      * How many cards a review session would hold right now: due cards plus the new cards still allowed today. Re-checked
      * every minute because cards fall due as time passes without any database change.
      */
-    fun observeQueueSize(): Flow<Int> {
+    fun observeQueueSize(catechismId: String? = null): Flow<Int> {
         val ticks = flow { while (true) { emit(Unit); delay(60_000) } }
-        return combine(cards, ticks) { all, _ -> all }.map { all -> buildQueue(all, System.currentTimeMillis()).size }
+        return combine(cards, ticks) { all, _ -> all }.map { all -> buildQueue(all, System.currentTimeMillis(), catechismId).size }
     }
 
-    /** The cards to review at [now], in the order to show them (see [MemoryQueue.build]). */
-    suspend fun queue(now: Long = System.currentTimeMillis()): List<MemoryCard> =
-        buildQueue(dao.active().map { it.toModel() }, now)
+    /**
+     * The cards to review at [now], in the order to show them (see [MemoryQueue.build]). Catechism cards are in the
+     * queue like verse cards; [catechismId] narrows it to the cards of one catechism.
+     */
+    suspend fun queue(now: Long = System.currentTimeMillis(), catechismId: String? = null): List<MemoryCard> =
+        buildQueue(dao.active().map { it.toModel() }, now, catechismId)
 
-    private suspend fun buildQueue(all: List<MemoryCard>, now: Long): List<MemoryCard> {
+    private suspend fun buildQueue(all: List<MemoryCard>, now: Long, catechismId: String? = null): List<MemoryCard> {
         val started = dao.newCardsStartedSince(startOfDay(now))
-        return MemoryQueue.build(all, now, newAllowance = (NEW_CARDS_PER_DAY - started).coerceAtLeast(0))
+        val pool = if (catechismId == null) all else all.filter { it.catechismId == catechismId }
+        return MemoryQueue.build(pool, now, newAllowance = (NEW_CARDS_PER_DAY - started).coerceAtLeast(0))
     }
 
     /** Adds a card for the verses [start]..[end] (VerseId values), unless one already exists. */
@@ -139,7 +152,7 @@ class MemoryRepository @Inject constructor(
 
     /** The deck as CSV (reference, text, due date, interval in days). */
     suspend fun exportCsv(zone: ZoneId = ZoneId.systemDefault()): String {
-        val rows = dao.active().map { it.toModel() }.map { card ->
+        val rows = dao.active().map { it.toModel() }.filter { !it.isCatechism }.map { card ->
             val verse = verse(card)
             val interval = card.schedule.lastReview?.let { (card.schedule.due - it) / DAY_MS.toDouble() } ?: 0.0
             val due = LocalDate.ofInstant(Instant.ofEpochMilli(card.schedule.due), zone).toString()
@@ -173,6 +186,7 @@ object MemoryQueue {
 
 internal fun MemoryCardEntity.toModel() = MemoryCard(
     id = id, verseStart = verseStart, verseEnd = verseEnd, created = created, updated = updated, clozeStage = clozeStage,
+    kind = kind, catechismId = catechismId, itemId = itemId,
     schedule = FsrsCard(
         due = due, state = CardState.of(state), step = step, stability = stability, difficulty = difficulty,
         lastReview = lastReview, reps = reps, lapses = lapses,
@@ -183,5 +197,5 @@ internal fun MemoryCard.toEntity(deleted: Boolean = false) = MemoryCardEntity(
     id = id, verseStart = verseStart, verseEnd = verseEnd, created = created, updated = updated, deleted = deleted,
     due = schedule.due, stability = schedule.stability, difficulty = schedule.difficulty, reps = schedule.reps,
     lapses = schedule.lapses, state = schedule.state.id, step = schedule.step, lastReview = schedule.lastReview,
-    clozeStage = clozeStage,
+    clozeStage = clozeStage, kind = kind, catechismId = catechismId, itemId = itemId,
 )

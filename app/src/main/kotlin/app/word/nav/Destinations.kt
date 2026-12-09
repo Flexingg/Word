@@ -32,6 +32,21 @@ import kotlinx.serialization.Serializable
 /** Memory verses: every card, with search and reset. Deep link: `word://memory/deck`. */
 @Serializable data object MemoryDeck
 
+/** Catechisms: the list, with create and import. Deep link: `word://catechisms`. */
+@Serializable data object Catechisms
+
+/** One catechism with its questions. Deep link: `word://catechism/{catechismId}`. */
+@Serializable data class CatechismDetail(val catechismId: String)
+
+/** Recite mode for one catechism. */
+@Serializable data class CatechismRecite(val catechismId: String)
+
+/** The memory review queue narrowed to one catechism's cards. */
+@Serializable data class CatechismReview(val catechismId: String)
+
+/** Share a catechism with a circle, or (with [itemId]) set one of its questions as the circle's question of the week. */
+@Serializable data class CatechismPublish(val catechismId: String, val itemId: String? = null)
+
 /** Settings, Library: the sideloaded commentaries, translations and books. */
 @Serializable data object Library
 

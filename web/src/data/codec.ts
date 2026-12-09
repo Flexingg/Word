@@ -7,7 +7,10 @@
  */
 import {
   HIGHLIGHT_COLORS,
+  MEMORY_CARD_KINDS,
   NOTE_KINDS,
+  type CatechismItem,
+  type CatechismSource,
   type CollectionMap,
   type CollectionName,
   type PlanProgressEntry,
@@ -115,6 +118,28 @@ const reminders: Field<PrayerReminder[]> = {
     v.map((r) => ({ minuteOfDay: Math.trunc(r.minuteOfDay), days: Math.trunc(r.days), enabled: r.enabled, ...(r.date ? { date: r.date } : {}) })),
   default: [],
 };
+
+const catechismItems: Field<CatechismItem[]> = {
+  parse: (v) =>
+    Array.isArray(v)
+      ? v.flatMap((r): CatechismItem[] =>
+          isObj(r) && typeof r.id === 'string' && typeof r.q === 'string'
+            ? [{ id: r.id, n: typeof r.n === 'number' ? Math.trunc(r.n) : 0, q: r.q, a: typeof r.a === 'string' ? r.a : '' }]
+            : [],
+        )
+      : undefined,
+  encode: (v) => v.map((i) => ({ id: i.id, n: Math.trunc(i.n), q: i.q, a: i.a })),
+  default: [],
+};
+
+const catechismSource: Field<CatechismSource> = {
+  parse: (v) =>
+    isObj(v) && typeof v.circle === 'string' && typeof v.id === 'string' ? { circle: v.circle, id: v.id, rev: typeof v.rev === 'number' ? Math.trunc(v.rev) : 0 } : undefined,
+  encode: (v) => ({ circle: v.circle, id: v.id, rev: Math.trunc(v.rev) }),
+  optional: true,
+};
+
+const num = (def = 0): Field<number> => ({ parse: (v) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined), encode: (v) => v, default: def });
 
 type FieldMap<D> = { [K in keyof D]-?: Field<Exclude<D[K], undefined>> };
 
@@ -275,5 +300,35 @@ export const codecs: { [N in CollectionName]: Codec<CollectionMap[N]> } = {
     sourceLabel: f.string(),
     targetLabel: f.string(),
     note: f.string(),
+  }),
+  catechisms: defineCodec<CollectionMap['catechisms']>({
+    title: f.requiredString(),
+    description: f.string(),
+    items: catechismItems,
+    source: catechismSource,
+  }),
+  memoryCards: defineCodec<CollectionMap['memoryCards']>({
+    kind: { ...f.requiredOneOf(MEMORY_CARD_KINDS), optional: true },
+    catechismId: f.optString(),
+    itemId: f.optString(),
+    verseStart: f.int(),
+    verseEnd: f.int(),
+    due: f.requiredInt(),
+    stability: num(),
+    difficulty: num(),
+    reps: f.int(),
+    lapses: f.int(),
+    state: f.int(),
+    step: f.int(),
+    lastReview: f.optInt(),
+    clozeStage: f.int(),
+  }),
+  memoryReviews: defineCodec<CollectionMap['memoryReviews']>({
+    cardId: f.requiredString(),
+    reviewedAt: f.requiredInt(),
+    rating: f.requiredInt(),
+    state: f.int(),
+    elapsedDays: num(),
+    scheduledDays: num(),
   }),
 };

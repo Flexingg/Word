@@ -1,5 +1,8 @@
 package app.word.core.circles
 
+import app.word.core.data.Catechism
+import app.word.core.data.CatechismItem
+import app.word.core.data.CatechismRepository
 import app.word.core.data.HabitClock
 import app.word.core.sync.Account
 import app.word.core.sync.AccountManager
@@ -37,6 +40,7 @@ class CirclesRepository @Inject constructor(
     private val clock: HabitClock,
     private val prefs: CirclesPrefs? = null,
     private val drafts: NoteDraftStore? = null,
+    private val catechismRepo: CatechismRepository? = null,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -73,6 +77,21 @@ class CirclesRepository @Inject constructor(
             pairs.filter { it.second }.map { it.first }.toSet()
         }
     }.distinctUntilChanged()
+
+    /** For each circle where the user shares progress: whether they also share their memory work (`shares.memory`). */
+    val progressTargets: Flow<Map<String, Boolean>> = circles.flatMapLatest { list ->
+        val uid = me?.uid
+        if (list.isEmpty() || uid == null) flowOf(emptyMap())
+        else combine(list.map { c -> backend.observeMembers(c.id).map { ms -> c.id to ms.firstOrNull { it.uid == uid }?.shares } }) { pairs ->
+            pairs.filter { it.second?.progress == true }.associate { it.first to (it.second?.memory == true) }
+        }
+    }.distinctUntilChanged()
+
+    /** Memorized item counts of the user's copies of circle catechisms, grouped by circle: `cid -> (circle catechism id -> count)`. */
+    val memorizedByCircle: Flow<Map<String, Map<String, Int>>> =
+        (catechismRepo?.memorizedBySource() ?: flowOf(emptyMap())).map { m ->
+            m.entries.groupBy({ it.key.first }, { it.key.second to it.value }).mapValues { (_, v) -> v.toMap() }
+        }.distinctUntilChanged()
 
     // ----- identity ---------------------------------------------------------------------------------------------
 
@@ -576,6 +595,77 @@ class CirclesRepository @Inject constructor(
         val alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
         val r = java.security.SecureRandom()
         return buildString(20) { repeat(20) { append(alphabet[r.nextInt(alphabet.length)]) } }
+    }
+
+    // ----- catechisms (docs/catechism.md) -----------------------------------------------------------------------
+
+    fun catechisms(cid: String): Flow<List<CircleCatechism>> = backend.observeCatechisms(cid)
+
+    /** The user's own catechisms, to publish one or to tell which circle catechisms they already learned. */
+    val myCatechisms: Flow<List<Catechism>> get() = catechismRepo?.catechisms ?: flowOf(emptyList())
+
+    private fun catechismsRepo(): CatechismRepository = catechismRepo ?: throw CirclesException("Catechisms are not available")
+
+    /** What [publishCatechism] did. */
+    sealed interface Published {
+        data class New(val id: String) : Published
+        data class Updated(val rev: Int) : Published
+        data object Unchanged : Published
+    }
+
+    /**
+     * Publishes the user's catechism [localId] to [cid]. The first time it is a new doc (rev 1) with a `catechism`
+     * activity, and the local copy remembers where it went, so its progress counts. Afterwards the same call publishes
+     * an update of that doc (rev + 1, another activity), or does nothing when nothing changed. Only the publisher or an
+     * owner may update; the rules enforce it.
+     */
+    suspend fun publishCatechism(cid: String, localId: String): Result<Published> = op {
+        val acc = requireMe()
+        val repo = catechismsRepo()
+        val local = repo.get(localId) ?: throw CirclesException("That catechism is gone")
+        if (local.items.isEmpty()) throw CirclesException("Add a question before sharing it")
+        val content = repo.content(localId)!!
+        val sourceId = local.sourceId
+        if (local.sourceCircle == cid && sourceId != null) {
+            val rev = backend.updateCatechism(cid, sourceId) { cur ->
+                if (cur.title == content.title.trim() && cur.description == content.description.trim() && sameItems(cur.items, content.items)) null
+                else ContractCatechism.catechismUpdate(content, cur.rev + 1)
+            }
+            if (rev == null) Published.Unchanged else {
+                repo.setSource(localId, cid, sourceId, rev)
+                runCatching { addActivity(cid, ActivityType.CATECHISM, "circles/$cid/catechisms/$sourceId", ActivityText.catechismUpdated(acc.name(), content.title)) }
+                Published.Updated(rev)
+            }
+        } else {
+            val id = backend.publishCatechism(cid, ContractCatechism.newCatechism(content, acc.uid, acc.name()))
+            if (!local.fromCircle) repo.setSource(localId, cid, id, 1)
+            runCatching { addActivity(cid, ActivityType.CATECHISM, "circles/$cid/catechisms/$id", ActivityText.catechismShared(acc.name(), content.title)) }
+            Published.New(id)
+        }
+    }
+
+    private fun sameItems(a: List<CatechismItem>, b: List<CatechismItem>) =
+        a.map { Triple(it.id, it.number, it.question.trim() to it.answerMd.trim()) } == b.map { Triple(it.id, it.number, it.question.trim() to it.answerMd.trim()) }
+
+    /** "Learn this": copies the circle catechism into the user's own, with a card per question, remembering the source and rev. */
+    suspend fun learnCatechism(cid: String, cat: CircleCatechism): Result<String> = op {
+        requireMe()
+        catechismsRepo().learnFromCircle(cid, cat.id, cat.rev, cat.content())
+    }
+
+    /** "Catechism updated, apply?": brings the user's copy to the circle's current revision. */
+    suspend fun applyCatechismUpdate(localId: String, cat: CircleCatechism): Result<Unit> = op {
+        requireMe()
+        catechismsRepo().applyCircleUpdate(localId, cat.rev, cat.content())
+    }
+
+    suspend fun deleteCatechism(cid: String, id: String): Result<Unit> = op { backend.deleteCatechism(cid, id) }
+
+    /** Sets the circle's question of the week to [item] of circle catechism [catechismId], and announces it. */
+    suspend fun setCatechismOfWeek(cid: String, catechismId: String, item: CatechismItem): Result<Unit> = op {
+        val acc = requireMe()
+        backend.updateCircle(cid, ContractCatechism.ofWeekWrite(acc.uid, catechismId, item))
+        runCatching { addActivity(cid, ActivityType.CATECHISM_OF_WEEK, null, ActivityText.catechismOfWeek(acc.name(), item.number, item.question)) }
     }
 
     // ----- progress ---------------------------------------------------------------------------------------------

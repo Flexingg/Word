@@ -61,10 +61,14 @@ fun CircleHomeScreen(
     onOpenStudy: (cid: String, sid: String) -> Unit,
     onOpenPlan: (cid: String, planId: String) -> Unit,
     onOpenBook: (bookId: String, section: Int, block: Int) -> Unit = { _, _, _ -> },
+    onOpenCatechism: (catechismId: String) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: CircleHomeViewModel = hiltViewModel(),
     extras: CircleExtrasViewModel = hiltViewModel(),
+    catechisms: CircleCatechismsViewModel = hiltViewModel(),
 ) {
+    val catState by catechisms.state.collectAsStateWithLifecycle()
+    var openCatechism by remember { mutableStateOf<String?>(null) }
     val notes by extras.notes.collectAsStateWithLifecycle()
     val studies by extras.studies.collectAsStateWithLifecycle()
     val circlePlans by extras.plansList.collectAsStateWithLifecycle()
@@ -86,6 +90,7 @@ fun CircleHomeScreen(
         }
     }
     LaunchedEffect(viewModel) { viewModel.messages.collect { snackbar.showSnackbar(it) } }
+    LaunchedEffect(catechisms) { catechisms.messages.collect { snackbar.showSnackbar(it) } }
     val circle = state.circle
     // Removed from the circle (or it was deleted): nothing to show here any more.
     LaunchedEffect(state.loaded, circle) { if (state.loaded && circle == null && viewModel.state.value.members.isEmpty()) { /* shown below */ } }
@@ -105,7 +110,7 @@ fun CircleHomeScreen(
         val today = remember { LocalDate.now().toString() }
         val listState = androidx.compose.foundation.lazy.rememberLazyListState()
         // Opened from a prayer reminder: members, [verse of the week], [journal button], then the prayer header.
-        val prayerIndex = 2 + (if (circle.verseOfWeek != null) 2 else 0) + (if (circle.kind == app.word.core.circles.CircleKind.COUPLE) 1 else 0)
+        val prayerIndex = 2 + (if (circle.verseOfWeek != null) 2 else 0) + (if (circle.catechismOfWeek != null) 2 else 0) + (if (circle.kind == app.word.core.circles.CircleKind.COUPLE) 1 else 0)
         LaunchedEffect(viewModel.section, circle.id) { if (viewModel.section == "prayer") listState.scrollToItem(prayerIndex) }
         LazyColumn(
             Modifier.fillMaxSize(),
@@ -134,6 +139,7 @@ fun CircleHomeScreen(
                     }
                 }
             }
+            circle.catechismOfWeek?.let { questionOfWeekItems(it, names) }
             if (circle.kind == app.word.core.circles.CircleKind.COUPLE) {
                 item {
                     FilledTonalButton(onClick = extras::openJournal, modifier = Modifier.fillMaxWidth()) { Text("Today's journal") }
@@ -257,6 +263,11 @@ fun CircleHomeScreen(
                 }
             }
 
+            catechismItems(
+                catState, names, onLearn = catechisms::learn, onApply = catechisms::apply,
+                onOpenLocal = onOpenCatechism, onOpen = { openCatechism = it.cat.id },
+            )
+
             item { FluidSectionHeader("Recent activity") }
             if (state.activity.isEmpty()) {
                 item { Text("Nothing yet.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp)) }
@@ -271,6 +282,16 @@ fun CircleHomeScreen(
                 }
             }
         }
+    }
+    openCatechism?.let { id ->
+        val row = catState.rows.firstOrNull { it.cat.id == id }
+        if (row == null) openCatechism = null
+        else CatechismQuestionsDialog(
+            row.cat, canDelete = row.cat.publishedBy == state.myUid || circle?.isOwner(state.myUid) == true,
+            onSetQuestion = { catechisms.setQuestionOfWeek(row.cat, it); openCatechism = null },
+            onDelete = { catechisms.delete(row.cat); openCatechism = null },
+            onDismiss = { openCatechism = null },
+        )
     }
     if (newNote) TextPromptDialog("New shared note", "Title", onDismiss = { newNote = false }, onSubmit = { newNote = false; extras.newNote(it) })
     if (newStudy) StudyEditDialog("", "", "", "Create", onDismiss = { newStudy = false }, onSave = { t, d, sch -> newStudy = false; extras.createStudy(t, d, sch) })

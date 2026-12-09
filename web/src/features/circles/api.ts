@@ -145,7 +145,7 @@ async function deleteCircleDeep(cid: string, me: string): Promise<void> {
     await deleteAll((await getDocs(collection(n.ref, 'presence'))).docs.map((d) => d.ref), drop);
     await drop(n.ref.path);
   }
-  for (const name of ['activity', 'progress', 'highlights', 'invites', 'crossRefs']) {
+  for (const name of ['activity', 'progress', 'highlights', 'invites', 'crossRefs', 'catechisms']) {
     await deleteAll((await getDocs(sub(cid, name))).docs.map((d) => d.ref), drop);
   }
   await drop(`circles/${cid}/members/${me}`);

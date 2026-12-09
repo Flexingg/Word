@@ -37,6 +37,7 @@ object Contract {
             val a = long(v["start"]); val b = long(v["end"])
             if (a == null || b == null) null else VerseOfWeek(VerseRange(a.toInt(), b.toInt()), v["setBy"] as? String ?: "", long(v["at"]))
         },
+        catechismOfWeek = ContractCatechism.ofWeekFromMap(m["catechismOfWeek"]),
     )
 
     // ----- members ----------------------------------------------------------------------------------------------
@@ -101,14 +102,16 @@ object Contract {
 
     // ----- progress ---------------------------------------------------------------------------------------------
 
-    fun progressToMap(p: ProgressSummary): Map<String, Any?> = mapOf(
-        "streak" to p.streak,
-        "todayDone" to p.todayDone,
-        "todayLabel" to p.todayLabel.take(Caps.TODAY_LABEL),
-        "planName" to p.planName?.take(Caps.PLAN_NAME),
-        "planDay" to p.planDay,
-        "updated" to ServerTime,
-    )
+    fun progressToMap(p: ProgressSummary): Map<String, Any?> = buildMap {
+        put("streak", p.streak)
+        put("todayDone", p.todayDone)
+        put("todayLabel", p.todayLabel.take(Caps.TODAY_LABEL))
+        put("planName", p.planName?.take(Caps.PLAN_NAME))
+        put("planDay", p.planDay)
+        // Only while the member shares their memory work with this circle: circle catechism id to memorized item count.
+        if (p.catechisms != null) put("catechisms", p.catechisms.mapValues { it.value.coerceAtLeast(0) })
+        put("updated", ServerTime)
+    }
 
     fun progressFromMap(uid: String, m: Map<String, Any?>) = MemberProgress(
         uid = uid,
@@ -118,6 +121,7 @@ object Contract {
         planName = m["planName"] as? String,
         planDay = long(m["planDay"])?.toInt(),
         updated = long(m["updated"]),
+        catechisms = (m["catechisms"] as? Map<*, *>)?.entries?.mapNotNull { (k, v) -> if (k is String && v is Number) k to v.toInt() else null }?.toMap().orEmpty(),
     )
 
     // ----- prayers ----------------------------------------------------------------------------------------------

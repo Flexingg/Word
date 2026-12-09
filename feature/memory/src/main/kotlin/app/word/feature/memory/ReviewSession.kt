@@ -34,6 +34,9 @@ class ReviewQueue(cards: List<MemoryCard>) {
     val current: MemoryCard? get() = queue.firstOrNull()
     val remaining: Int get() = queue.size
 
+    /** Drops the current card without grading it (its catechism or item is gone). */
+    fun skip() { queue.removeFirstOrNull() }
+
     /** Drops the current card, and re-queues [updated] when it falls due again soon. */
     fun answered(updated: MemoryCard, now: Long) {
         queue.removeFirstOrNull()

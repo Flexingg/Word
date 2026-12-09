@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 9,
-    "identityHash": "c5e3e9c91177d2b035ea45ab8f336886",
+    "identityHash": "20b9b9b63bc7a9d9636fa21123365f2d",
     "entities": [
       {
         "tableName": "highlights",
@@ -128,7 +128,7 @@
       },
       {
         "tableName": "notes",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `kind` TEXT NOT NULL, `title` TEXT NOT NULL, `body_md` TEXT NOT NULL, `anchor_start` INTEGER, `anchor_end` INTEGER, `created` INTEGER NOT NULL, `updated` INTEGER NOT NULL, `deleted` INTEGER NOT NULL, `export_path` TEXT, `export_hash` TEXT, `day` TEXT, `plan_id` TEXT, `plan_day` INTEGER, `book_id` TEXT, `book_title` TEXT, `book_section` INTEGER, `book_start` INTEGER, `book_end` INTEGER, `book_quote` TEXT, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `kind` TEXT NOT NULL, `title` TEXT NOT NULL, `body_md` TEXT NOT NULL, `anchor_start` INTEGER, `anchor_end` INTEGER, `created` INTEGER NOT NULL, `updated` INTEGER NOT NULL, `deleted` INTEGER NOT NULL, `export_path` TEXT, `export_hash` TEXT, `day` TEXT, `plan_id` TEXT, `plan_day` INTEGER, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -206,36 +206,6 @@
             "fieldPath": "planDay",
             "columnName": "plan_day",
             "affinity": "INTEGER"
-          },
-          {
-            "fieldPath": "bookId",
-            "columnName": "book_id",
-            "affinity": "TEXT"
-          },
-          {
-            "fieldPath": "bookTitle",
-            "columnName": "book_title",
-            "affinity": "TEXT"
-          },
-          {
-            "fieldPath": "bookSection",
-            "columnName": "book_section",
-            "affinity": "INTEGER"
-          },
-          {
-            "fieldPath": "bookStart",
-            "columnName": "book_start",
-            "affinity": "INTEGER"
-          },
-          {
-            "fieldPath": "bookEnd",
-            "columnName": "book_end",
-            "affinity": "INTEGER"
-          },
-          {
-            "fieldPath": "bookQuote",
-            "columnName": "book_quote",
-            "affinity": "TEXT"
           }
         ],
         "primaryKey": {
@@ -281,16 +251,6 @@
             ],
             "orders": [],
             "createSql": "CREATE INDEX IF NOT EXISTS `index_notes_plan_id_plan_day` ON `${TABLE_NAME}` (`plan_id`, `plan_day`)"
-          },
-          {
-            "name": "index_notes_book_id_book_section",
-            "unique": false,
-            "columnNames": [
-              "book_id",
-              "book_section"
-            ],
-            "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_notes_book_id_book_section` ON `${TABLE_NAME}` (`book_id`, `book_section`)"
           }
         ]
       },
@@ -1144,7 +1104,7 @@
       },
       {
         "tableName": "memory_cards",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `verse_start` INTEGER NOT NULL, `verse_end` INTEGER NOT NULL, `created` INTEGER NOT NULL, `updated` INTEGER NOT NULL, `deleted` INTEGER NOT NULL, `due` INTEGER NOT NULL, `stability` REAL NOT NULL, `difficulty` REAL NOT NULL, `reps` INTEGER NOT NULL, `lapses` INTEGER NOT NULL, `state` INTEGER NOT NULL, `step` INTEGER NOT NULL, `last_review` INTEGER, `cloze_stage` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `verse_start` INTEGER NOT NULL, `verse_end` INTEGER NOT NULL, `created` INTEGER NOT NULL, `updated` INTEGER NOT NULL, `deleted` INTEGER NOT NULL, `due` INTEGER NOT NULL, `stability` REAL NOT NULL, `difficulty` REAL NOT NULL, `reps` INTEGER NOT NULL, `lapses` INTEGER NOT NULL, `state` INTEGER NOT NULL, `step` INTEGER NOT NULL, `last_review` INTEGER, `cloze_stage` INTEGER NOT NULL, `kind` TEXT NOT NULL DEFAULT 'verse', `catechism_id` TEXT, `item_id` TEXT, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -1234,6 +1194,23 @@
             "columnName": "cloze_stage",
             "affinity": "INTEGER",
             "notNull": true
+          },
+          {
+            "fieldPath": "kind",
+            "columnName": "kind",
+            "affinity": "TEXT",
+            "notNull": true,
+            "defaultValue": "'verse'"
+          },
+          {
+            "fieldPath": "catechismId",
+            "columnName": "catechism_id",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "itemId",
+            "columnName": "item_id",
+            "affinity": "TEXT"
           }
         ],
         "primaryKey": {
@@ -1261,6 +1238,16 @@
             ],
             "orders": [],
             "createSql": "CREATE INDEX IF NOT EXISTS `index_memory_cards_verse_start_verse_end` ON `${TABLE_NAME}` (`verse_start`, `verse_end`)"
+          },
+          {
+            "name": "index_memory_cards_catechism_id_item_id",
+            "unique": false,
+            "columnNames": [
+              "catechism_id",
+              "item_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_memory_cards_catechism_id_item_id` ON `${TABLE_NAME}` (`catechism_id`, `item_id`)"
           }
         ]
       },
@@ -1445,205 +1432,8 @@
         }
       },
       {
-        "tableName": "book_highlights",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `book_id` TEXT NOT NULL, `section` INTEGER NOT NULL, `block_start` INTEGER NOT NULL, `block_end` INTEGER NOT NULL, `color` TEXT NOT NULL, `created` INTEGER NOT NULL, `updated` INTEGER NOT NULL, `uuid` TEXT NOT NULL DEFAULT '')",
-        "fields": [
-          {
-            "fieldPath": "id",
-            "columnName": "id",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "bookId",
-            "columnName": "book_id",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "section",
-            "columnName": "section",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "blockStart",
-            "columnName": "block_start",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "blockEnd",
-            "columnName": "block_end",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "color",
-            "columnName": "color",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "created",
-            "columnName": "created",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "updated",
-            "columnName": "updated",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "uuid",
-            "columnName": "uuid",
-            "affinity": "TEXT",
-            "notNull": true,
-            "defaultValue": "''"
-          }
-        ],
-        "primaryKey": {
-          "autoGenerate": true,
-          "columnNames": [
-            "id"
-          ]
-        },
-        "indices": [
-          {
-            "name": "index_book_highlights_book_id_section",
-            "unique": false,
-            "columnNames": [
-              "book_id",
-              "section"
-            ],
-            "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_book_highlights_book_id_section` ON `${TABLE_NAME}` (`book_id`, `section`)"
-          },
-          {
-            "name": "index_book_highlights_uuid",
-            "unique": true,
-            "columnNames": [
-              "uuid"
-            ],
-            "orders": [],
-            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_book_highlights_uuid` ON `${TABLE_NAME}` (`uuid`)"
-          }
-        ]
-      },
-      {
-        "tableName": "book_bookmarks",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `book_id` TEXT NOT NULL, `section` INTEGER NOT NULL, `block` INTEGER NOT NULL, `label` TEXT NOT NULL, `created` INTEGER NOT NULL)",
-        "fields": [
-          {
-            "fieldPath": "id",
-            "columnName": "id",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "bookId",
-            "columnName": "book_id",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "section",
-            "columnName": "section",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "block",
-            "columnName": "block",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "label",
-            "columnName": "label",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "created",
-            "columnName": "created",
-            "affinity": "INTEGER",
-            "notNull": true
-          }
-        ],
-        "primaryKey": {
-          "autoGenerate": true,
-          "columnNames": [
-            "id"
-          ]
-        },
-        "indices": [
-          {
-            "name": "index_book_bookmarks_book_id_section_block",
-            "unique": true,
-            "columnNames": [
-              "book_id",
-              "section",
-              "block"
-            ],
-            "orders": [],
-            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_book_bookmarks_book_id_section_block` ON `${TABLE_NAME}` (`book_id`, `section`, `block`)"
-          }
-        ]
-      },
-      {
-        "tableName": "book_progress",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`book_id` TEXT NOT NULL, `section` INTEGER NOT NULL, `block` INTEGER NOT NULL, `scroll_offset` INTEGER NOT NULL, `read_sections` TEXT NOT NULL, `updated` INTEGER NOT NULL, PRIMARY KEY(`book_id`))",
-        "fields": [
-          {
-            "fieldPath": "bookId",
-            "columnName": "book_id",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "section",
-            "columnName": "section",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "block",
-            "columnName": "block",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "scrollOffset",
-            "columnName": "scroll_offset",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "readSections",
-            "columnName": "read_sections",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "updated",
-            "columnName": "updated",
-            "affinity": "INTEGER",
-            "notNull": true
-          }
-        ],
-        "primaryKey": {
-          "autoGenerate": false,
-          "columnNames": [
-            "book_id"
-          ]
-        }
-      },
-      {
-        "tableName": "cross_links",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `source_kind` TEXT NOT NULL, `source_book_id` TEXT, `source_section` INTEGER, `source_start` INTEGER NOT NULL, `source_end` INTEGER NOT NULL, `target_kind` TEXT NOT NULL, `target_book_id` TEXT, `target_section` INTEGER, `target_start` INTEGER NOT NULL, `target_end` INTEGER NOT NULL, `source_label` TEXT NOT NULL, `target_label` TEXT NOT NULL, `note` TEXT NOT NULL, `created` INTEGER NOT NULL, `updated` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "tableName": "catechisms",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `title` TEXT NOT NULL, `description` TEXT NOT NULL, `source_circle` TEXT, `source_id` TEXT, `source_rev` INTEGER, `created` INTEGER NOT NULL, `updated` INTEGER NOT NULL, `deleted` INTEGER NOT NULL, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -1652,78 +1442,31 @@
             "notNull": true
           },
           {
-            "fieldPath": "sourceKind",
-            "columnName": "source_kind",
+            "fieldPath": "title",
+            "columnName": "title",
             "affinity": "TEXT",
             "notNull": true
           },
           {
-            "fieldPath": "sourceBookId",
-            "columnName": "source_book_id",
+            "fieldPath": "description",
+            "columnName": "description",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sourceCircle",
+            "columnName": "source_circle",
             "affinity": "TEXT"
           },
           {
-            "fieldPath": "sourceSection",
-            "columnName": "source_section",
-            "affinity": "INTEGER"
-          },
-          {
-            "fieldPath": "sourceStart",
-            "columnName": "source_start",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "sourceEnd",
-            "columnName": "source_end",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "targetKind",
-            "columnName": "target_kind",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "targetBookId",
-            "columnName": "target_book_id",
+            "fieldPath": "sourceId",
+            "columnName": "source_id",
             "affinity": "TEXT"
           },
           {
-            "fieldPath": "targetSection",
-            "columnName": "target_section",
+            "fieldPath": "sourceRev",
+            "columnName": "source_rev",
             "affinity": "INTEGER"
-          },
-          {
-            "fieldPath": "targetStart",
-            "columnName": "target_start",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "targetEnd",
-            "columnName": "target_end",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "sourceLabel",
-            "columnName": "source_label",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "targetLabel",
-            "columnName": "target_label",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "note",
-            "columnName": "note",
-            "affinity": "TEXT",
-            "notNull": true
           },
           {
             "fieldPath": "created",
@@ -1734,6 +1477,12 @@
           {
             "fieldPath": "updated",
             "columnName": "updated",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "deleted",
+            "columnName": "deleted",
             "affinity": "INTEGER",
             "notNull": true
           }
@@ -1746,35 +1495,82 @@
         },
         "indices": [
           {
-            "name": "index_cross_links_source_kind_source_book_id_source_section_source_start",
+            "name": "index_catechisms_updated",
             "unique": false,
             "columnNames": [
-              "source_kind",
-              "source_book_id",
-              "source_section",
-              "source_start"
+              "updated"
             ],
             "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_cross_links_source_kind_source_book_id_source_section_source_start` ON `${TABLE_NAME}` (`source_kind`, `source_book_id`, `source_section`, `source_start`)"
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_catechisms_updated` ON `${TABLE_NAME}` (`updated`)"
+          }
+        ]
+      },
+      {
+        "tableName": "catechism_items",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`catechism_id` TEXT NOT NULL, `item_id` TEXT NOT NULL, `number` INTEGER NOT NULL, `question` TEXT NOT NULL, `answer_md` TEXT NOT NULL, `position` INTEGER NOT NULL, PRIMARY KEY(`catechism_id`, `item_id`), FOREIGN KEY(`catechism_id`) REFERENCES `catechisms`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "catechismId",
+            "columnName": "catechism_id",
+            "affinity": "TEXT",
+            "notNull": true
           },
           {
-            "name": "index_cross_links_target_kind_target_book_id_target_section_target_start",
-            "unique": false,
-            "columnNames": [
-              "target_kind",
-              "target_book_id",
-              "target_section",
-              "target_start"
+            "fieldPath": "itemId",
+            "columnName": "item_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "number",
+            "columnName": "number",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "question",
+            "columnName": "question",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "answerMd",
+            "columnName": "answer_md",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "position",
+            "columnName": "position",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "catechism_id",
+            "item_id"
+          ]
+        },
+        "foreignKeys": [
+          {
+            "table": "catechisms",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "catechism_id"
             ],
-            "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_cross_links_target_kind_target_book_id_target_section_target_start` ON `${TABLE_NAME}` (`target_kind`, `target_book_id`, `target_section`, `target_start`)"
+            "referencedColumns": [
+              "id"
+            ]
           }
         ]
       }
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'c5e3e9c91177d2b035ea45ab8f336886')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '20b9b9b63bc7a9d9636fa21123365f2d')"
     ]
   }
 }

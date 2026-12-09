@@ -160,6 +160,25 @@ class BackupTest {
         assertEquals(0, card.state); assertEquals(false, card.deleted); assertEquals(4, card.clozeStage)
     }
 
+    @Test fun catechismsAndTheirCardsRoundTripAndOlderBackupsHaveNone() {
+        val dto = CatechismDto(
+            "k", "WSC", "d", "circ", "cc", 2, 1, 5, false,
+            listOf(CatechismItemDto("b", 2, "Q2?", "A2"), CatechismItemDto("a", 1, "Q1?", "A1")),
+        )
+        val items = dto.itemEntities()
+        assertEquals(listOf("b", "a"), items.map { it.itemId }); assertEquals(listOf(0, 1), items.map { it.position })
+        val entity = dto.toEntity()
+        assertEquals(Triple("circ", "cc", 2), Triple(entity.sourceCircle, entity.sourceId, entity.sourceRev))
+        val back = app.word.core.database.user.CatechismWithItems(entity, items).toDto()
+        assertEquals(dto.copy(items = listOf(CatechismItemDto("b", 2, "Q2?", "A2"), CatechismItemDto("a", 1, "Q1?", "A1"))), back)
+        val card = MemoryCardDto("c", 0, 0, 1, 1, due = 1, kind = "catechism", catechismId = "k", itemId = "a")
+        assertEquals(card, card.toEntity().toDto())
+        // A card that claims to be a catechism card without saying which item stays a (harmless) verse card.
+        assertEquals("verse", card.copy(itemId = null).toEntity().kind)
+        val v6 = BackupCodec.decode("{\"format\":\"word-backup\",\"version\":6,\"createdAt\":\"x\",\"data\":{}}")
+        assertTrue(v6.data.catechisms.isEmpty())
+    }
+
     @Test fun prefValuesRoundTrip() {
         for (v in listOf<Any>(true, 3, 1L shl 40, 1.5f, 2.25, "text", setOf("a", "b"))) {
             assertEquals(v, BackupCodec.dtoToPref(BackupCodec.prefToDto(v)!!))

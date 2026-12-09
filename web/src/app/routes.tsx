@@ -19,6 +19,7 @@ const Progress = lazy(() => import('../features/progress'));
 const Search = lazy(() => import('../features/search'));
 const Settings = lazy(() => import('../features/settings'));
 const Circles = lazy(() => import('../features/circles'));
+const Catechism = lazy(() => import('../features/catechism'));
 const JoinCircle = lazy(() => import('../features/circles/JoinPage'));
 const Books = lazy(() => import('../features/books'));
 
@@ -35,6 +36,7 @@ export const TABS: readonly NavTab[] = [
 export const MENU: readonly MenuItem[] = [
   { to: '/books', label: 'Books', icon: 'read' },
   { to: '/circles', label: 'Circles', icon: 'user' },
+  { to: '/catechism', label: 'Catechisms', icon: 'read' },
   { to: '/prayer', label: 'Prayer', icon: 'prayer' },
   { to: '/progress', label: 'Progress', icon: 'progress' },
   { to: '/search', label: 'Search', icon: 'search' },
@@ -54,6 +56,7 @@ export function AppRoutes() {
         <Route path="progress/*" element={<Progress />} />
         <Route path="search/*" element={<Search />} />
         <Route path="settings/*" element={<Settings />} />
+        <Route path="catechism/*" element={<Catechism />} />
         <Route path="circles/*" element={<Circles />} />
         <Route path="books/*" element={<Books />} />
         <Route path="j/:cid/:token" element={<JoinCircle />} />

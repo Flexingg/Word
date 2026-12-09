@@ -7,6 +7,8 @@ data class ProgressSummary(
     val todayLabel: String,
     val planName: String?,
     val planDay: Int?,
+    /** Circle catechism id to memorized count, set only for a circle where the member shares their memory work. */
+    val catechisms: Map<String, Int>? = null,
 )
 
 /** Plain inputs for [buildProgressSummary], so it can be tested without the database. */

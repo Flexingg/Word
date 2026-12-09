@@ -223,6 +223,67 @@ export interface CrossLinkData {
   note: string;
 }
 
+// ---- catechisms and memory cards ----------------------------------------------------------------------------------------
+// Contract: docs/catechism.md (data) and Android `memory_cards` / `catechisms` (Room). Memory cards are scheduled by FSRS-6
+// (lib/catechism/fsrs.ts); times are epoch ms; `state` is 0 new, 1 learning, 2 review, 3 relearning.
+
+/** One numbered question/answer of a catechism. `id` is stable across edits (it ties memory cards to the item). */
+export interface CatechismItem {
+  id: string;
+  n: number;
+  /** <= 1000 characters. */
+  q: string;
+  /** Markdown (the notes dialect), <= 8000 characters. */
+  a: string;
+}
+
+/** Where a learned catechism came from: the circle, its circle catechism id and the `rev` that was applied. */
+export interface CatechismSource {
+  circle: string;
+  id: string;
+  rev: number;
+}
+
+/** doc id: uuid. Rules: title <= 200, description <= 4000, items <= 500. */
+export interface CatechismData {
+  title: string;
+  description: string;
+  items: CatechismItem[];
+  source?: CatechismSource;
+}
+
+export type MemoryCardKind = 'verse' | 'catechism';
+export const MEMORY_CARD_KINDS: readonly MemoryCardKind[] = ['verse', 'catechism'];
+
+/** doc id: uuid. A doc without `kind` is a verse card; catechism cards have verseStart = verseEnd = 0. */
+export interface MemoryCardData {
+  kind?: MemoryCardKind;
+  catechismId?: string;
+  itemId?: string;
+  verseStart: number;
+  verseEnd: number;
+  due: number;
+  stability: number;
+  difficulty: number;
+  reps: number;
+  lapses: number;
+  state: number;
+  step: number;
+  lastReview?: number;
+  /** 0 (read it) to 4 (first letters only). */
+  clozeStage: number;
+}
+
+/** doc id: `<cardId>_<reviewedAt>`. The review log (one doc per graded review). */
+export interface MemoryReviewData {
+  cardId: string;
+  reviewedAt: number;
+  rating: number;
+  state: number;
+  elapsedDays: number;
+  scheduledDays: number;
+}
+
 // ---- registry ---------------------------------------------------------------------------------------------------------
 
 export interface CollectionMap {
@@ -242,6 +303,9 @@ export interface CollectionMap {
   bookBookmarks: BookBookmarkData;
   bookProgress: BookProgressData;
   crossLinks: CrossLinkData;
+  catechisms: CatechismData;
+  memoryCards: MemoryCardData;
+  memoryReviews: MemoryReviewData;
 }
 
 export type CollectionName = keyof CollectionMap;
@@ -263,6 +327,9 @@ export const COLLECTION_NAMES = [
   'bookBookmarks',
   'bookProgress',
   'crossLinks',
+  'catechisms',
+  'memoryCards',
+  'memoryReviews',
 ] as const satisfies readonly CollectionName[];
 
 /** A document as the app sees it: the data fields plus sync metadata. */

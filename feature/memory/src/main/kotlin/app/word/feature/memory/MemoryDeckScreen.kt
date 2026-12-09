@@ -63,10 +63,14 @@ fun MemoryDeckScreen(
     onBack: () -> Unit,
     onReview: () -> Unit,
     onOpenReader: (book: Int, chapter: Int, verse: Int) -> Unit,
+    onOpenCatechisms: () -> Unit,
+    onOpenCatechism: (catechismId: String) -> Unit,
+    onReviewCatechism: (catechismId: String) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: MemoryDeckViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val catechisms by viewModel.catechisms.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
     val filter by viewModel.filter.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
@@ -86,7 +90,7 @@ fun MemoryDeckScreen(
             FluidTopBar(topBarScroll) {
                 TopAppBar(
                     colors = fluidTopAppBarColors(),
-                    title = { Text("Memory verses") },
+                    title = { Text("Memory") },
                     navigationIcon = {
                         IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back") }
                     },
@@ -118,6 +122,9 @@ fun MemoryDeckScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            item(key = "catechisms") {
+                CatechismsSection(catechisms, onOpenAll = onOpenCatechisms, onOpen = onOpenCatechism, onReview = onReviewCatechism)
+            }
             item(key = "header") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
@@ -194,6 +201,41 @@ private fun DeckRow(item: DeckItem, now: Long, onOpen: () -> Unit, onReset: () -
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(text = { Text("Reset progress") }, onClick = { menu = false; onReset() })
                     DropdownMenuItem(text = { Text("Remove") }, onClick = { menu = false; onDelete() })
+                }
+            }
+        }
+    }
+}
+
+/** The Catechisms section of the Memory screen: each catechism with its progress, and the way to the full list. */
+@Composable
+private fun CatechismsSection(
+    rows: List<CatechismRow>,
+    onOpenAll: () -> Unit,
+    onOpen: (String) -> Unit,
+    onReview: (String) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("Catechisms", style = MaterialTheme.typography.titleMedium)
+            TextButton(onClick = onOpenAll) { Text(if (rows.isEmpty()) "Add one" else "All catechisms") }
+        }
+        if (rows.isEmpty()) {
+            Text(
+                "Memorize a catechism question by question, with the Bible references in each answer kept visible.",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        rows.forEach { row ->
+            Card(onClick = { onOpen(row.catechism.id) }, Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large) {
+                Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(row.catechism.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(summaryLine(row), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (row.progress.withCards > 0) {
+                        IconButton(onClick = { onReview(row.catechism.id) }) { Icon(Icons.Outlined.PlayArrow, contentDescription = "Review ${row.catechism.title}") }
+                    }
                 }
             }
         }

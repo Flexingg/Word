@@ -15,7 +15,7 @@ data class BuiltDoc(val fields: Map<String, Any?>, val created: Long?, val delet
  * for field as in web/src/data/schema.ts + codec.ts. See [build] (Room -> doc) and [apply] (doc -> Room).
  *
  * Merged documents: `plans` = plans_subscribed + plan_progress + plan_overrides; `notes.tags` = note_tags;
- * `prayerPeople.groupIds` = prayer_person_groups; `prayers.verses` / `.reminders` = prayer_verses / prayer_reminders.
+ * `prayerPeople.groupIds` = prayer_person_groups; `catechisms.items` = catechism_items; `prayers.verses` / `.reminders` = prayer_verses / prayer_reminders.
  * `plan_partners` has no collection and stays local. All methods are blocking: call from a background thread. Calls
  * that write expect the caller to hold a transaction with the `applying` flag set (see [SyncEngine]).
  */
@@ -85,6 +85,7 @@ class DocStore(private val db: UserDatabase) {
         C.PRAYER_GROUPS -> query("SELECT id, created AS t FROM prayer_groups")
         C.PRAYER_PEOPLE -> query("SELECT id, updated AS t FROM prayer_people")
         C.PRAYERS -> query("SELECT id, updated AS t FROM prayers")
+        C.CATECHISMS -> query("SELECT id, updated AS t FROM catechisms")
         C.MEMORY_CARDS -> query("SELECT id, updated AS t FROM memory_cards")
         C.MEMORY_REVIEWS -> query("SELECT card_id || '_' || reviewed_at AS id, reviewed_at AS t FROM memory_reviews")
         C.BOOK_HIGHLIGHTS -> query("SELECT uuid AS id, updated AS t FROM book_highlights")
@@ -175,12 +176,29 @@ class DocStore(private val db: UserDatabase) {
                 r["created"] as Long, false,
             )
         }
+        C.CATECHISMS -> one("SELECT * FROM catechisms WHERE id = ?", id)?.let { r ->
+            val items = query("SELECT * FROM catechism_items WHERE catechism_id = ? ORDER BY position, number", id).map {
+                mapOf("id" to it["item_id"], "n" to it["number"], "q" to it["question"], "a" to it["answer_md"])
+            }
+            val source = if (r["source_circle"] != null && r["source_id"] != null && r["source_rev"] != null) {
+                mapOf("circle" to r["source_circle"], "id" to r["source_id"], "rev" to r["source_rev"])
+            } else null
+            BuiltDoc(
+                mapOf("title" to r["title"], "description" to r["description"], "items" to items, "source" to source),
+                r["created"] as Long, (r["deleted"] as Long) != 0L,
+            )
+        }
         C.MEMORY_CARDS -> one("SELECT * FROM memory_cards WHERE id = ?", id)?.let { r ->
+            val catechism = r["kind"] == "catechism"
             BuiltDoc(
                 mapOf(
                     "verseStart" to r["verse_start"], "verseEnd" to r["verse_end"], "due" to r["due"],
                     "stability" to r["stability"], "difficulty" to r["difficulty"], "reps" to r["reps"], "lapses" to r["lapses"],
                     "state" to r["state"], "step" to r["step"], "lastReview" to r["last_review"], "clozeStage" to r["cloze_stage"],
+                    // A doc without `kind` is a verse card (docs/catechism.md), so verse cards stay in the older shape.
+                    "kind" to if (catechism) "catechism" else null,
+                    "catechismId" to if (catechism) r["catechism_id"] else null,
+                    "itemId" to if (catechism) r["item_id"] else null,
                 ),
                 r["created"] as Long, (r["deleted"] as Long) != 0L,
             )
@@ -265,6 +283,8 @@ class DocStore(private val db: UserDatabase) {
     fun deleteLocal(collection: String, id: String) {
         when (collection) {
             C.NOTES -> exec("UPDATE notes SET deleted = 1 WHERE id = ?", id)
+            // Catechisms are soft-deleted like notes: their cards and the circle copy bookkeeping refer to the row.
+            C.CATECHISMS -> exec("UPDATE catechisms SET deleted = 1 WHERE id = ?", id)
             C.HIGHLIGHTS -> exec("DELETE FROM highlights WHERE uuid = ?", id)
             C.BOOKMARKS -> exec("DELETE FROM bookmarks WHERE verse_id = ?", id.toIntOrNull() ?: return)
             C.SESSIONS -> exec("DELETE FROM sessions WHERE uuid = ?", id)
@@ -437,16 +457,44 @@ class DocStore(private val db: UserDatabase) {
                     )
                 }
             }
-            C.MEMORY_CARDS -> {
+            C.CATECHISMS -> {
+                val source = f.map("source")
+                val circle = source?.str("circle"); val sourceId = source?.str("id"); val rev = source?.int("rev")
+                val hasSource = circle != null && sourceId != null && rev != null
                 val a = arrayOf<Any?>(
-                    f.int("verseStart") ?: return true, f.int("verseEnd") ?: return true, updated, if (deleted) 1 else 0,
+                    f.str("title") ?: "", f.str("description") ?: "",
+                    if (hasSource) circle else null, if (hasSource) sourceId else null, if (hasSource) rev else null,
+                    updated, if (deleted) 1 else 0,
+                )
+                val set = "title=?, description=?, source_circle=?, source_id=?, source_rev=?, updated=?, deleted=?"
+                if (update("UPDATE catechisms SET $set WHERE id=?", *a, id) == 0) {
+                    update("INSERT INTO catechisms (title, description, source_circle, source_id, source_rev, updated, deleted, id, created) VALUES (?,?,?,?,?,?,?,?,?)", *a, id, cr)
+                }
+                exec("DELETE FROM catechism_items WHERE catechism_id = ?", id)
+                val seen = HashSet<String>()
+                f.list("items")?.take(500)?.forEachIndexed { position, raw ->
+                    @Suppress("UNCHECKED_CAST") val m = raw as? Map<String, Any?> ?: return@forEachIndexed
+                    val itemId = m.str("id") ?: return@forEachIndexed
+                    if (!seen.add(itemId)) return@forEachIndexed
+                    exec(
+                        "INSERT INTO catechism_items (catechism_id, item_id, number, question, answer_md, position) VALUES (?,?,?,?,?,?)",
+                        id, itemId, m.int("n") ?: (position + 1), m.str("q") ?: "", m.str("a") ?: "", position,
+                    )
+                }
+            }
+            C.MEMORY_CARDS -> {
+                val catechism = f.str("kind") == "catechism" && f.str("catechismId") != null && f.str("itemId") != null
+                val a = arrayOf<Any?>(
+                    if (catechism) 0 else f.int("verseStart") ?: return true, if (catechism) 0 else f.int("verseEnd") ?: return true,
+                    updated, if (deleted) 1 else 0,
                     f.long("due") ?: updated, f.double("stability") ?: 0.0, f.double("difficulty") ?: 0.0, f.int("reps") ?: 0,
                     f.int("lapses") ?: 0, f.int("state") ?: 0, f.int("step") ?: 0, f.long("lastReview"), f.int("clozeStage") ?: 0,
+                    if (catechism) "catechism" else "verse", if (catechism) f.str("catechismId") else null, if (catechism) f.str("itemId") else null,
                 )
-                val set = "verse_start=?, verse_end=?, updated=?, deleted=?, due=?, stability=?, difficulty=?, reps=?, lapses=?, state=?, step=?, last_review=?, cloze_stage=?"
+                val set = "verse_start=?, verse_end=?, updated=?, deleted=?, due=?, stability=?, difficulty=?, reps=?, lapses=?, state=?, step=?, last_review=?, cloze_stage=?, kind=?, catechism_id=?, item_id=?"
                 if (update("UPDATE memory_cards SET $set WHERE id=?", *a, id) == 0) {
                     update(
-                        "INSERT INTO memory_cards (verse_start, verse_end, updated, deleted, due, stability, difficulty, reps, lapses, state, step, last_review, cloze_stage, id, created) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                        "INSERT INTO memory_cards (verse_start, verse_end, updated, deleted, due, stability, difficulty, reps, lapses, state, step, last_review, cloze_stage, kind, catechism_id, item_id, id, created) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                         *a, id, cr,
                     )
                 }

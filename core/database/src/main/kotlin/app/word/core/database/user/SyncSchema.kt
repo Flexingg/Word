@@ -3,7 +3,7 @@ package app.word.core.database.user
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 /**
- * Schema-level support for cloud sync (version 6, memory verses added in 8): a uuid per highlight and session, three bookkeeping tables, and
+ * Schema-level support for cloud sync (version 6, memory verses added in 8, catechisms in 9): a uuid per highlight and session, three bookkeeping tables, and
  * SQLite triggers that record every local change of a synced table in `sync_outbox`.
  *
  * Why triggers: highlights, bookmarks, sessions and friends are hard-deleted by many DAO queries and replaced with
@@ -61,10 +61,33 @@ object SyncSchema {
     }
 
     /**
-     * Migration 8 -> 9: book notes columns, book highlights/bookmarks/progress, and bidirectional cross-links.
-     * Recreates `sync_notes_update` to include the new `book_*` columns and installs triggers for the new tables.
+     * Migration 8 -> 9: catechisms. Creates the tables, adds the card columns and installs the triggers (the tables
+     * are new, so there is nothing to queue; memory_cards' own triggers already fire for the new columns).
      */
     fun migrate8To9(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `catechisms` (`id` TEXT NOT NULL, `title` TEXT NOT NULL, `description` TEXT NOT NULL, " +
+                "`source_circle` TEXT, `source_id` TEXT, `source_rev` INTEGER, `created` INTEGER NOT NULL, `updated` INTEGER NOT NULL, " +
+                "`deleted` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_catechisms_updated` ON `catechisms` (`updated`)")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `catechism_items` (`catechism_id` TEXT NOT NULL, `item_id` TEXT NOT NULL, `number` INTEGER NOT NULL, " +
+                "`question` TEXT NOT NULL, `answer_md` TEXT NOT NULL, `position` INTEGER NOT NULL, PRIMARY KEY(`catechism_id`, `item_id`), " +
+                "FOREIGN KEY(`catechism_id`) REFERENCES `catechisms`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        )
+        db.execSQL("ALTER TABLE `memory_cards` ADD COLUMN `kind` TEXT NOT NULL DEFAULT 'verse'")
+        db.execSQL("ALTER TABLE `memory_cards` ADD COLUMN `catechism_id` TEXT")
+        db.execSQL("ALTER TABLE `memory_cards` ADD COLUMN `item_id` TEXT")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_memory_cards_catechism_id_item_id` ON `memory_cards` (`catechism_id`, `item_id`)")
+        createTriggers(db, catechismSources)
+    }
+
+    /**
+     * Migration 9 -> 10: book notes columns, book highlights/bookmarks/progress, and bidirectional cross-links.
+     * Recreates `sync_notes_update` to include the new `book_*` columns and installs triggers for the new tables.
+     */
+    fun migrate9To10(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE `notes` ADD COLUMN `book_id` TEXT")
         db.execSQL("ALTER TABLE `notes` ADD COLUMN `book_title` TEXT")
         db.execSQL("ALTER TABLE `notes` ADD COLUMN `book_section` INTEGER")
@@ -108,7 +131,7 @@ object SyncSchema {
                 "ON `cross_links` (`target_kind`, `target_book_id`, `target_section`, `target_start`)",
         )
         db.execSQL("DROP TRIGGER IF EXISTS `sync_notes_update`")
-        createTriggers(db, listOf(notesSourceV9) + bookSources)
+        createTriggers(db, listOf(notesSourceV10) + bookSources)
     }
 
     private class Source(val table: String, val collection: String, val idExpr: String, val updateOf: String? = null)
@@ -116,7 +139,7 @@ object SyncSchema {
     private val notesSourceV6 =
         Source("notes", "notes", "ROW.id", "kind, title, body_md, anchor_start, anchor_end, created, updated, deleted, day, plan_id, plan_day")
 
-    private val notesSourceV9 =
+    private val notesSourceV10 =
         Source(
             "notes",
             "notes",
@@ -133,6 +156,13 @@ object SyncSchema {
         Source("memory_reviews", "memoryReviews", "(ROW.card_id || '_' || ROW.reviewed_at)"),
     )
 
+    // Tables added in version 9 (triggers arrive in migration 8 -> 9). The items are folded into the catechism doc, like note_tags into notes.
+    private val catechismSources = listOf(
+        Source("catechisms", "catechisms", "ROW.id"),
+        Source("catechism_items", "catechisms", "ROW.catechism_id"),
+    )
+
+    // Tables added in version 10 (triggers arrive in migration 9 -> 10).
     private val bookSources = listOf(
         Source("book_highlights", "bookHighlights", "ROW.uuid"),
         Source("book_bookmarks", "bookBookmarks", "(ROW.book_id || ':' || ROW.section || ':' || ROW.block)"),
@@ -161,7 +191,7 @@ object SyncSchema {
         Source("prayer_reminders", "prayers", "ROW.prayer_id"),
     )
 
-    private val sources = baseSources(notesSourceV9) + memorySources + bookSources
+    private val sources = baseSources(notesSourceV10) + memorySources + catechismSources + bookSources
 
     /** (Re)creates the change-recording triggers. Idempotent. */
     fun createTriggers(db: SupportSQLiteDatabase) = createTriggers(db, sources)
@@ -199,6 +229,7 @@ object SyncCollections {
     const val PRAYER_GROUPS = "prayerGroups"
     const val PRAYER_PEOPLE = "prayerPeople"
     const val PRAYERS = "prayers"
+    const val CATECHISMS = "catechisms"
     const val MEMORY_CARDS = "memoryCards"
     const val MEMORY_REVIEWS = "memoryReviews"
     const val BOOK_HIGHLIGHTS = "bookHighlights"
@@ -208,7 +239,7 @@ object SyncCollections {
 
     val ALL = listOf(
         NOTES, HIGHLIGHTS, BOOKMARKS, SESSIONS, CHAPTER_PROGRESS, CUSTOM_PLANS, PLANS, MILESTONES, VERSE_FLAGS,
-        PRAYER_GROUPS, PRAYER_PEOPLE, PRAYERS, MEMORY_CARDS, MEMORY_REVIEWS,
+        PRAYER_GROUPS, PRAYER_PEOPLE, PRAYERS, CATECHISMS, MEMORY_CARDS, MEMORY_REVIEWS,
         BOOK_HIGHLIGHTS, BOOK_BOOKMARKS, BOOK_PROGRESS, CROSS_LINKS,
     )
 }

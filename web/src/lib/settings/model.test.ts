@@ -48,7 +48,7 @@ describe('export', () => {
       collections: { notes: [{ id: 'b', title: 'B' }, { id: 'a', title: 'A' }, { id: 'x', deleted: true }] },
     });
     const cols = out.collections as Record<string, { id: string }[]>;
-    expect(Object.keys(cols)).toHaveLength(16);
+    expect(Object.keys(cols)).toHaveLength(19);
     expect(cols.notes?.map((n) => n.id)).toEqual(['a', 'b']);
     expect(cols.prayers).toEqual([]);
     expect(out).toMatchObject({ app: 'word', exportedAt: '2026-03-04T10:00:00.000Z', contentVersion: 'abc', account: { uid: 'u1', email: 'a@b.c' } });

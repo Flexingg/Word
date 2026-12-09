@@ -18,7 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.word.core.designsystem.fluid.Card
 
-/** Memory verses waiting for review. Only shown (by [TodayScreen]) when there are some. */
+/** Memory cards (verses and catechism questions) waiting for review. Only shown (by [TodayScreen]) when there are some. */
 @Composable
 internal fun MemoryDueCard(due: Int, onOpen: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
@@ -31,7 +31,7 @@ internal fun MemoryDueCard(due: Int, onOpen: () -> Unit) {
         Row(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.Style, contentDescription = null, modifier = Modifier.size(28.dp))
             Text(
-                if (due == 1) "1 verse to review" else "$due verses to review",
+                if (due == 1) "1 card to review" else "$due cards to review",
                 style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f),
             )
             Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null)

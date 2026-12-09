@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router';
 import { collection, limit, onSnapshot, orderBy, query } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { readActivity, timeAgo, type Activity } from '../../lib/circles/model';
@@ -85,6 +86,21 @@ export default function CirclesTodayCard() {
                 </span>
                 <Passage range={c.verseOfWeek!} max={3} />
               </div>
+            ))}
+        </div>
+      )}
+      {circles.data.some((c) => c.catechismOfWeek) && (
+        <div className={s.section} style={{ marginTop: 8 }} data-testid="today-qow">
+          {circles.data
+            .filter((c) => c.catechismOfWeek)
+            .slice(0, 2)
+            .map((c) => (
+              <Link key={c.id} to={`/circles/${c.id}`} className={s.section}>
+                <span className={s.small}>Question of the week in {c.name}</span>
+                <span className={s.title}>
+                  Q{c.catechismOfWeek!.n}. {c.catechismOfWeek!.q}
+                </span>
+              </Link>
             ))}
         </div>
       )}
