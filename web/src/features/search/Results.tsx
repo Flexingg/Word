@@ -1,6 +1,6 @@
 import { Link } from 'react-router';
 import { formatVerseId, readPath, decodeVerseId } from '../../lib/bible';
-import { segments, type LexiconHit, type MarkHit, type NoteHit, type VerseHit } from '../../lib/search/types';
+import { segments, type BookHit, type LexiconHit, type MarkHit, type NoteHit, type VerseHit } from '../../lib/search/types';
 import type { LexiconEntry } from '../../lib/content';
 import { Icon } from '../../ui';
 import s from './search.module.css';
@@ -45,6 +45,21 @@ export function VerseRow({ hit, onPick }: RowProps & { hit: VerseHit }) {
         <span className={s.rowTitle}>{formatVerseId(hit.id)}</span>
         <span className={`scripture ${s.verseText}`}>
           <Marked text={hit.text} />
+        </span>
+      </span>
+    </Link>
+  );
+}
+
+export function BookRow({ hit, onPick }: RowProps & { hit: BookHit }) {
+  return (
+    <Link to={`/books/${hit.bookId}/${hit.sectionIdx}?block=${hit.blockIdx}`} className={s.row} data-result onClick={onPick}>
+      <span className={s.rowMain}>
+        <span className={s.rowTitle}>
+          {hit.bookTitle} · {hit.sectionTitle}, ¶{hit.blockIdx}
+        </span>
+        <span className={s.rowSub}>
+          <Marked text={hit.snippet} />
         </span>
       </span>
     </Link>

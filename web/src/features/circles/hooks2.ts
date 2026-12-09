@@ -2,8 +2,25 @@
 import { useEffect, useMemo, useState } from 'react';
 import { collection, doc, onSnapshot, orderBy, query, where, type FirestoreError } from 'firebase/firestore';
 import { db } from '../../firebase';
-import { parseLayerItems, readPlan, readStudy, type CirclePlan, type Study, type VerseRange } from '../../lib/circles/extras';
-import { toMs } from '../../lib/circles/model';
+import {
+  parseBookLayerItems,
+  parseLayerItems,
+  readPlan,
+  readStudy,
+  type BookLayerSpan,
+  type CirclePlan,
+  type Study,
+  type VerseRange,
+} from '../../lib/circles/extras';
+import {
+  readBookRef,
+  readCircleBook,
+  readCircleCrossLink,
+  toMs,
+  type BookRef,
+  type CircleBook,
+  type CircleCrossLink,
+} from '../../lib/circles/model';
 import { EMPTY, live, sub, useLive, type Live } from './hooks';
 
 export interface SharedNote {
@@ -15,6 +32,7 @@ export interface SharedNote {
   kind: string;
   studyId: string | null;
   passage: VerseRange | null;
+  bookRef: BookRef | null;
   day: string | null;
   updatedMs: number | null;
 }
@@ -30,6 +48,7 @@ export function readNote(id: string, d: Record<string, unknown>): SharedNote {
     kind: typeof d.kind === 'string' ? d.kind : 'note',
     studyId: typeof d.studyId === 'string' ? d.studyId : null,
     passage: p && typeof p.start === 'number' && typeof p.end === 'number' ? { start: p.start, end: p.end } : null,
+    bookRef: readBookRef(d.bookRef),
     day: typeof d.day === 'string' ? d.day : null,
     updatedMs: toMs(d.updated),
   };
@@ -198,4 +217,85 @@ export function useStudyNotes(cid: string, sid: string): Live<SharedNote[]> {
     (s) => s.docs.map((d) => readNote(d.id, d.data({ serverTimestamps: 'estimate' }))).sort((a, b) => (b.updatedMs ?? Infinity) - (a.updatedMs ?? Infinity)),
     EMPTY,
   );
+}
+
+/** Books shared to one circle. */
+export function useCircleBooks(cid: string | undefined): Live<CircleBook[]> {
+  return useLive<CircleBook[]>(
+    cid ? `cbooks/${cid}` : null,
+    () => live(query(sub(cid!, 'books'))),
+    (s) => s.docs.map((d) => readCircleBook(d.id, d.data({ serverTimestamps: 'estimate' }))).sort((a, b) => a.title.localeCompare(b.title)),
+    EMPTY,
+  );
+}
+
+export interface MemberBookLayer {
+  uid: string;
+  spans: BookLayerSpan[];
+}
+
+/** Members' shared highlight layers for a specific circle book. */
+export function useCircleBookLayers(cid: string | undefined, bookId: string | undefined, enabled: boolean): MemberBookLayer[] {
+  const res = useLive<MemberBookLayer[]>(
+    cid && bookId && enabled ? `booklayers/${cid}/${bookId}` : null,
+    () => live(query(collection(db, 'circles', cid!, 'books', bookId!, 'highlights'))),
+    (s) => s.docs.map((d) => ({ uid: d.id, spans: parseBookLayerItems(d.data().items) })),
+    EMPTY,
+  );
+  return res.data;
+}
+
+/** Cross-links shared in one circle. */
+export function useCircleCrossRefs(cid: string | undefined): Live<CircleCrossLink[]> {
+  return useLive<CircleCrossLink[]>(
+    cid ? `cxrefs/${cid}` : null,
+    () => live(query(sub(cid!, 'crossRefs'))),
+    (s) =>
+      s.docs
+        .map((d) => readCircleCrossLink(d.id, d.data({ serverTimestamps: 'estimate' })))
+        .filter((x): x is CircleCrossLink => x !== null)
+        .sort((a, b) => (b.createdMs ?? Infinity) - (a.createdMs ?? Infinity)),
+    EMPTY,
+  );
+}
+
+export interface TaggedCircleCrossLink extends CircleCrossLink {
+  circleId: string;
+}
+
+/** Live union of cross-links across multiple circles (used in Bible XrefSheet and BookReaderPage). */
+export function useAllCircleCrossRefs(cids: readonly string[]): TaggedCircleCrossLink[] {
+  const key = cids.join(',');
+  const [byCircle, setByCircle] = useState<Map<string, TaggedCircleCrossLink[]>>(() => new Map());
+
+  useEffect(() => {
+    if (!key) {
+      setByCircle(new Map());
+      return;
+    }
+    const list = key.split(',').filter(Boolean);
+    const unsubs = list.map((cid) =>
+      onSnapshot(
+        query(sub(cid, 'crossRefs')),
+        (snap) => {
+          const items = snap.docs
+            .map((d) => readCircleCrossLink(d.id, d.data({ serverTimestamps: 'estimate' })))
+            .filter((x): x is CircleCrossLink => x !== null)
+            .map((x) => ({ ...x, circleId: cid }));
+          setByCircle((prev) => new Map(prev).set(cid, items));
+        },
+        () => setByCircle((prev) => new Map(prev).set(cid, [])),
+      ),
+    );
+    return () => unsubs.forEach((u) => u());
+  }, [key]);
+
+  return useMemo(() => {
+    const out: TaggedCircleCrossLink[] = [];
+    for (const cid of key.split(',').filter(Boolean)) {
+      const items = byCircle.get(cid);
+      if (items) out.push(...items);
+    }
+    return out.sort((a, b) => (b.createdMs ?? Infinity) - (a.createdMs ?? Infinity));
+  }, [byCircle, key]);
 }

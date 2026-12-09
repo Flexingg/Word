@@ -135,6 +135,7 @@ import app.word.feature.circles.CircleHomeScreen
 import app.word.feature.circles.CircleNoteScreen
 import app.word.feature.circles.CirclePlanScreen
 import app.word.feature.circles.CircleStudyScreen
+import app.word.feature.circles.CirclesBookReaderOverlay
 import app.word.feature.circles.CirclesReaderMenu
 import app.word.feature.circles.CirclesReaderOverlay
 import app.word.feature.reader.ReaderCircles
@@ -160,6 +161,7 @@ fun WordApp(
     donkeyViewModel: WordDonkeyViewModel = hiltViewModel(),
     circlesAvailability: CirclesAvailabilityViewModel = hiltViewModel(),
 ) {
+    val navController = rememberNavController()
     val circlesAvailable = circlesAvailability.available
     val readerCircles = remember(circlesAvailable) {
         if (circlesAvailable) ReaderCircles(
@@ -167,7 +169,19 @@ fun WordApp(
             overlay = { bridge -> CirclesReaderOverlay(bridge) },
         ) else null
     }
-    val navController = rememberNavController()
+    val bookReaderCircles: (@Composable androidx.compose.foundation.layout.BoxScope.(app.word.core.circles.BookReaderBridge) -> Unit) =
+        remember(circlesAvailable) {
+            if (circlesAvailable) {
+                { bridge ->
+                    CirclesBookReaderOverlay(
+                        bridge = bridge,
+                        onOpenCircleNote = { cid, nid -> navController.navigate(CircleNoteRoute(cid, nid)) },
+                    )
+                }
+            } else {
+                {}
+            }
+        }
     var playerExpanded by rememberSaveable { mutableStateOf(false) }
     var carMode by rememberSaveable { mutableStateOf(false) }
     val donkeySettings by donkeyViewModel.settings.collectAsStateWithLifecycle()
@@ -369,6 +383,8 @@ fun WordApp(
                     },
                     onAskDonkey = if (donkeySettings.enabled) { ctx -> openDonkey(contextHint = ctx) } else null,
                     circles = readerCircles,
+                    onOpenBook = { id, sec, blk -> navController.navigate(ModuleBook(id, sec, blk)) },
+                    onOpenLibrary = { navController.navigate(Library) },
                 )
             }
             fluidComposable<Reader>(
@@ -383,6 +399,8 @@ fun WordApp(
                     },
                     onAskDonkey = if (donkeySettings.enabled) { ctx -> openDonkey(contextHint = ctx) } else null,
                     circles = readerCircles,
+                    onOpenBook = { id, sec, blk -> navController.navigate(ModuleBook(id, sec, blk)) },
+                    onOpenLibrary = { navController.navigate(Library) },
                 )
             }
             fluidComposable<Lexicon>(
@@ -401,6 +419,7 @@ fun WordApp(
                     onGoToPassage = { book, chapter, verse -> navController.navigate(Reader(book, chapter, verse)) },
                     onOpenLexicon = { navController.navigate(Lexicon(it)) },
                     onOpenNote = { id -> navController.navigate(NoteEditor(noteId = id)) },
+                    onOpenBook = { id, sec, blk -> navController.navigate(ModuleBook(id, sec, blk)) },
                     onAskDonkey = if (donkeySettings.enabled) { q -> openDonkey(query = q, autoSubmit = q.isNotBlank()) } else null,
                 )
             }
@@ -420,6 +439,7 @@ fun WordApp(
                     onNewNote = { navController.navigate(NoteEditor(kind = "free")) },
                     onOpenReader = { book, chapter, verse -> navController.navigate(Reader(book, chapter, verse)) },
                     onOpenWiki = { page, arg -> navController.navigate(Wiki(page, arg)) },
+                    onOpenBook = { id, sec, blk -> navController.navigate(ModuleBook(id, sec, blk)) },
                 )
             }
             fluidComposable<NoteEditor> { entry ->
@@ -429,6 +449,7 @@ fun WordApp(
                     onOpenReader = { book, chapter, verse -> navController.navigate(Reader(book, chapter, verse)) },
                     onOpenNote = { navController.navigate(NoteEditor(noteId = it)) },
                     onOpenWiki = { page, arg -> navController.navigate(Wiki(page, arg)) },
+                    onOpenBook = { id, sec, blk -> navController.navigate(ModuleBook(id, sec, blk)) },
                 )
             }
             fluidComposable<Wiki> {
@@ -539,6 +560,7 @@ fun WordApp(
                     onOpenNote = { cid, nid -> navController.navigate(CircleNoteRoute(cid, nid)) },
                     onOpenStudy = { cid, sid -> navController.navigate(CircleStudyRoute(cid, sid)) },
                     onOpenPlan = { cid, planId -> navController.navigate(CirclePlanRoute(cid, planId)) },
+                    onOpenBook = { id, sec, blk -> navController.navigate(ModuleBook(id, sec, blk)) },
                 )
             }
             fluidComposable<CircleNoteRoute>(
@@ -547,6 +569,7 @@ fun WordApp(
                 CircleNoteScreen(
                     onBack = { if (!navController.popBackStack()) navController.navigate(Circles) },
                     onOpenReader = { book, chapter, verse -> navController.navigate(Reader(book, chapter, verse)) },
+                    onOpenBook = { id, sec, blk -> navController.navigate(ModuleBook(id, sec, blk)) },
                 )
             }
             fluidComposable<CircleStudyRoute>(
@@ -556,6 +579,7 @@ fun WordApp(
                     onBack = { if (!navController.popBackStack()) navController.navigate(Circles) },
                     onOpenNote = { cid, nid -> navController.navigate(CircleNoteRoute(cid, nid)) },
                     onOpenReader = { book, chapter, verse -> navController.navigate(Reader(book, chapter, verse)) },
+                    onOpenBook = { id, sec, blk -> navController.navigate(ModuleBook(id, sec, blk)) },
                 )
             }
             fluidComposable<CirclePlanRoute> {
@@ -622,8 +646,27 @@ fun WordApp(
                     onOpenBook = { navController.navigate(ModuleBook(it)) },
                 )
             }
-            fluidComposable<ModuleBook> { entry ->
-                ModuleBookScreen(moduleId = entry.toRoute<ModuleBook>().moduleId, onBack = { navController.popBackStack() })
+            fluidComposable<ModuleBook> {
+                app.word.feature.library.BookReaderScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenReader = { book, chapter, verse -> navController.navigate(Reader(book, chapter, verse)) },
+                    onOpenBook = { id, sec, blk -> navController.navigate(ModuleBook(id, sec, blk)) },
+                    onOpenNote = { id -> navController.navigate(NoteEditor(noteId = id)) },
+                    onNewBookNote = { bookId, bookTitle, sec, startBlk, endBlk, quote ->
+                        navController.navigate(
+                            NoteEditor(
+                                kind = NoteKind.BOOK.id,
+                                bookId = bookId,
+                                bookTitle = bookTitle,
+                                bookSection = sec,
+                                bookStart = startBlk,
+                                bookEnd = endBlk,
+                                bookQuote = quote,
+                            ),
+                        )
+                    },
+                    circles = bookReaderCircles,
+                )
             }
         }
         }

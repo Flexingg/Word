@@ -11,7 +11,9 @@ import androidx.lifecycle.viewModelScope
 import app.word.core.circles.Activity
 import app.word.core.circles.ActivityType
 import app.word.core.circles.Answer
+import app.word.core.circles.BookRef
 import app.word.core.circles.Circle
+import app.word.core.circles.CircleBook
 import app.word.core.circles.CircleNote
 import app.word.core.circles.CirclePlan
 import app.word.core.circles.CirclesRepository
@@ -37,6 +39,9 @@ import app.word.core.data.PlanRepository
 import app.word.core.model.ReferenceParser
 import app.word.core.model.VerseId
 import app.word.core.model.plans.Plan
+import app.word.core.modules.BookChapterPayload
+import app.word.core.modules.ModuleRepository
+import app.word.core.modules.ModuleType
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.withContext
@@ -85,6 +90,7 @@ data class NoteEditorUi(
     val editing: String = "",
     /** The last save could not reach the server; the text is kept and retried. */
     val offline: Boolean = false,
+    val bookRef: BookRef? = null,
 )
 
 /**
@@ -147,13 +153,15 @@ class CircleNoteEditorViewModel @Inject constructor(
         val cur = ui.value
         if (!synced) {
             synced = true; base = n.body; baseRev = n.rev; savedTitle = n.title
-            ui.value = cur.copy(loaded = true, title = n.title, kind = n.kind, value = TextFieldValue(n.body))
+            ui.value = cur.copy(loaded = true, title = n.title, kind = n.kind, value = TextFieldValue(n.body), bookRef = n.bookRef)
             return
         }
         val sel = cur.value.selection
         TextMerge.applyRemote(TextMerge.EditorState(base, baseRev, cur.value.text, sel.start, sel.end), n.rev, n.body)?.let { st ->
             base = st.base; baseRev = st.baseRev
-            ui.update { it.copy(value = TextFieldValue(st.text, TextRange(st.selStart, st.selEnd))) }
+            ui.update { it.copy(value = TextFieldValue(st.text, TextRange(st.selStart, st.selEnd)), bookRef = n.bookRef) }
+        } ?: run {
+            if (cur.bookRef != n.bookRef) ui.update { it.copy(bookRef = n.bookRef) }
         }
         if (cur.title.trim() == savedTitle && n.title != savedTitle) { savedTitle = n.title; ui.update { it.copy(title = n.title) } }
     }
@@ -227,11 +235,17 @@ class CircleExtrasViewModel @Inject constructor(
     private val bible: BibleRepository,
     private val plans: PlanRepository,
     private val labels: VerseLabels,
+    private val modules: ModuleRepository,
 ) : ViewModel() {
     val cid: String = checkNotNull(handle["cid"])
     val notes: StateFlow<List<CircleNote>> = repo.notes(cid).hot(viewModelScope, emptyList())
     val studies: StateFlow<List<Study>> = repo.studies(cid).hot(viewModelScope, emptyList())
     val plansList: StateFlow<List<CirclePlan>> = repo.plans(cid).hot(viewModelScope, emptyList())
+    val books: StateFlow<List<CircleBook>> = repo.books(cid).hot(viewModelScope, emptyList())
+    val installedBookIds: StateFlow<Set<String>> = modules.modules
+        .map { list -> list.filter { it.type == ModuleType.BOOK }.map { it.id }.toSet() }
+        .hot(viewModelScope, emptySet())
+    val downloadingBookId = MutableStateFlow<String?>(null)
 
     /** The label of the circle's verse of the week, or null. */
     val verseLabel: StateFlow<String?> = repo.circle(cid).map { c -> c?.verseOfWeek?.let { labels.label(it.range) } }.hot(viewModelScope, null)
@@ -246,6 +260,30 @@ class CircleExtrasViewModel @Inject constructor(
 
     fun newNote(title: String) { viewModelScope.launch { repo.createNote(cid, title.ifBlank { "Untitled" }).onSuccess { _open.send("note" to it) }.onFailure(::fail) } }
     fun openJournal() { viewModelScope.launch { repo.openJournal(cid).onSuccess { _open.send("note" to it) }.onFailure(::fail) } }
+
+    fun downloadBook(book: CircleBook) {
+        if (downloadingBookId.value != null) return
+        viewModelScope.launch {
+            downloadingBookId.value = book.id
+            repo.downloadBookChapters(cid, book.id)
+                .onSuccess { chapters ->
+                    modules.installSyncedBook(
+                        id = book.id,
+                        title = book.title,
+                        author = book.author,
+                        language = book.language,
+                        about = book.about,
+                        format = book.format,
+                        contentHash = book.contentHash,
+                        chapters = chapters.map { BookChapterPayload(it.idx, it.level, it.title, it.text) },
+                        circleIds = listOf(cid),
+                    )
+                    _messages.send("Downloaded ${book.title}")
+                }
+                .onFailure(::fail)
+            downloadingBookId.value = null
+        }
+    }
 
     suspend fun parseSchedule(text: String): List<StudyItem> {
         val parser = bible.referenceParser()

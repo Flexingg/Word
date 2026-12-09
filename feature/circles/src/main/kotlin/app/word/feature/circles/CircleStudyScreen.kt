@@ -57,6 +57,7 @@ fun CircleStudyScreen(
     onBack: () -> Unit,
     onOpenNote: (cid: String, nid: String) -> Unit,
     onOpenReader: (book: Int, chapter: Int, verse: Int?) -> Unit,
+    onOpenBook: (bookId: String, section: Int, block: Int) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier,
     viewModel: CircleStudyViewModel = hiltViewModel(),
 ) {
@@ -92,6 +93,13 @@ fun CircleStudyScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (study.description.isNotBlank()) item { Text(study.description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            if (!study.bookId.isNullOrBlank()) {
+                item {
+                    OutlinedButton(onClick = { onOpenBook(study.bookId!!, 0, 0) }) {
+                        Text("Open ${study.bookTitle?.ifBlank { study.bookId!! } ?: study.bookId!!}")
+                    }
+                }
+            }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (ui.leading) OutlinedButton(onClick = viewModel::stop) { Text("Stop leading") }
@@ -103,7 +111,15 @@ fun CircleStudyScreen(
                 FluidGroup {
                     Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("${leader.name.ifBlank { names[leader.uid] ?: "Someone" }} is leading now", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                        Button(onClick = { viewModel.follow(); val t = Extras.followTarget(leader); onOpenReader(t.first, t.second, t.third) }) { Text(if (ui.following) "Following" else "Follow") }
+                        Button(onClick = {
+                            viewModel.follow()
+                            val bt = Extras.followBookTarget(leader)
+                            if (bt != null) onOpenBook(bt.first, bt.second, bt.third)
+                            else {
+                                val t = Extras.followTarget(leader)
+                                onOpenReader(t.first, t.second, t.third)
+                            }
+                        }) { Text(if (ui.following) "Following" else "Follow") }
                     }
                 }
             }

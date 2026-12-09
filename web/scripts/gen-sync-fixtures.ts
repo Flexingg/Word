@@ -32,6 +32,7 @@ const sets: { [N in CollectionName]: Entry<N>[] } = {
     { id: uuid(6), data: { kind: 'day', title: '2024-01-12', bodyMd: 'Journal for the day\nsecond line', tags: [], day: '2024-01-12' }, created: T0 + 4000 },
     { id: uuid(7), data: { kind: 'verse', title: 'Every optional', bodyMd: 'x', tags: ['a'], anchorStart: 1001001, anchorEnd: 1001001, day: '2024-02-01', planId: 'p', planDay: 1 }, created: T0 + 4500 },
     { id: uuid(8), data: { kind: 'free', title: 'Deleted note', bodyMd: 'gone', tags: [] }, created: T0 + 5000, deleted: true },
+    { id: uuid(9), data: { kind: 'book', title: 'Restless heart', bodyMd: 'Compare [[Psalm 42#1]]', tags: ['augustine'], bookId: 'confessions-1', bookTitle: 'Confessions', bookSection: 0, bookStart: 2, bookEnd: 3, bookQuote: 'You have made us for yourself' }, created: T0 + 5500 },
   ],
   highlights: [
     ...(['yellow', 'green', 'blue', 'red', 'purple', 'orange'] as const).map((color, i): Entry<'highlights'> => ({
@@ -89,6 +90,21 @@ const sets: { [N in CollectionName]: Entry<N>[] } = {
     { id: uuid(700), data: { name: 'Family', sort: 0 } },
     { id: uuid(701), data: { name: 'Church', sort: 1 } },
     { id: uuid(702), data: { name: 'Work', sort: 10 } },
+  ],
+  bookHighlights: [
+    { id: uuid(800), data: { bookId: 'confessions-1', section: 0, blockStart: 2, blockEnd: 3, color: 'yellow' }, created: T0 },
+    { id: uuid(801), data: { bookId: 'confessions-1', section: 1, blockStart: 1, blockEnd: 1, color: 'blue' }, created: T0 + 1, deleted: true },
+  ],
+  bookBookmarks: [
+    { id: 'confessions-1:0:2', data: { bookId: 'confessions-1', section: 0, block: 2, label: 'Opening prayer' }, created: T0 },
+    { id: 'confessions-1:1:0', data: { bookId: 'confessions-1', section: 1, block: 0, label: '' }, created: T0 + 1, deleted: true },
+  ],
+  bookProgress: [
+    { id: 'confessions-1', data: { section: 1, block: 4, scrollOffset: 120, readSections: [0, 1] }, created: T0 },
+  ],
+  crossLinks: [
+    { id: uuid(900), data: { sourceKind: 'book', sourceBookId: 'confessions-1', sourceSection: 0, sourceStart: 2, sourceEnd: 3, targetKind: 'bible', targetStart: 19042001, targetEnd: 19042002, sourceLabel: 'Confessions I.2', targetLabel: 'Psalm 42:1-2', note: 'Longing for God' }, created: T0 },
+    { id: uuid(901), data: { sourceKind: 'bible', sourceStart: 43003016, sourceEnd: 43003016, targetKind: 'book', targetBookId: 'mere-1', targetSection: 3, targetStart: 5, targetEnd: 5, sourceLabel: 'John 3:16', targetLabel: 'Mere Christianity III.5', note: '' }, created: T0 + 1, deleted: true },
   ],
 };
 

@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -133,7 +134,11 @@ class CirclesRepository @Inject constructor(
         val uid = requireMe().uid
         backend.setShares(cid, uid, new)
         if (old.progress && !new.progress) backend.deleteProgress(cid, uid)
-        if (old.highlights && !new.highlights) backend.deleteLayer(cid, uid)
+        if (old.highlights && !new.highlights) {
+            backend.deleteLayer(cid, uid)
+            val sharedBooks = runCatching { backend.observeBooks(cid).first() }.getOrDefault(emptyList())
+            for (b in sharedBooks) runCatching { backend.deleteBookLayer(cid, b.id, uid) }
+        }
     }
 
     // ----- invites ----------------------------------------------------------------------------------------------
@@ -431,6 +436,138 @@ class CirclesRepository @Inject constructor(
         val acc = requireMe()
         backend.updateCircle(cid, ContractMore.verseOfWeekWrite(acc.uid, range))
         runCatching { addActivity(cid, ActivityType.VERSE_OF_WEEK, null, "${acc.name()} set the verse of the week: $label") }
+    }
+
+    // ----- imported books, book layers & cross-links ------------------------------------------------------------
+
+    fun books(cid: String): Flow<List<CircleBook>> = backend.observeBooks(cid)
+
+    suspend fun shareBook(
+        cid: String,
+        bookId: String,
+        title: String,
+        author: String,
+        language: String,
+        about: String,
+        format: String,
+        contentHash: String,
+        toc: List<CircleBookTocEntry>,
+        chapters: List<CircleBookChapter>,
+    ): Result<Unit> = op {
+        val acc = requireMe()
+        val meta = ContractMore.newCircleBook(
+            title = title,
+            author = author,
+            language = language,
+            about = about,
+            format = format,
+            contentHash = contentHash,
+            sectionCount = maxOf(1, chapters.size),
+            toc = toc,
+            uid = acc.uid,
+            authorName = acc.name(),
+        )
+        val chapterDocs = chapters.map { ch -> ch.idx.toString() to ContractMore.circleBookChapterToMap(ch) }
+        backend.uploadBook(cid, bookId, meta, chapterDocs)
+        runCatching {
+            addActivity(cid, ActivityType.BOOK, "circles/$cid/books/$bookId", "${acc.name()} shared the book ${Contract.trim(title, 80)}")
+        }
+    }
+
+    suspend fun downloadBookChapters(cid: String, bookId: String): Result<List<CircleBookChapter>> = op {
+        requireMe()
+        backend.downloadBookChapters(cid, bookId)
+    }
+
+    suspend fun deleteBook(cid: String, bookId: String): Result<Unit> = op {
+        requireMe()
+        backend.deleteBook(cid, bookId)
+    }
+
+    fun bookLayers(cid: String, bookId: String): Flow<List<MemberLayer>> = backend.observeBookLayers(cid, bookId)
+
+    suspend fun writeBookLayer(cid: String, bookId: String, items: Map<String, String>, margin: Map<String, String> = emptyMap()): Result<Unit> = op {
+        backend.writeBookLayer(cid, bookId, requireMe().uid, ContractMore.layerToMap(items, margin))
+    }
+
+    suspend fun deleteBookLayer(cid: String, bookId: String): Result<Unit> = op {
+        backend.deleteBookLayer(cid, bookId, requireMe().uid)
+    }
+
+    fun crossRefs(cid: String): Flow<List<CircleCrossLink>> = backend.observeCrossRefs(cid)
+
+    suspend fun addCrossRef(
+        cid: String,
+        sourceKind: String,
+        sourceBookId: String?,
+        sourceSection: Int?,
+        sourceStart: Int,
+        sourceEnd: Int,
+        targetKind: String,
+        targetBookId: String?,
+        targetSection: Int?,
+        targetStart: Int,
+        targetEnd: Int,
+        sourceLabel: String,
+        targetLabel: String,
+        note: String,
+    ): Result<String> = op {
+        val acc = requireMe()
+        val id = backend.addCrossRef(
+            cid,
+            ContractMore.newCrossRef(
+                sourceKind = sourceKind,
+                sourceBookId = sourceBookId,
+                sourceSection = sourceSection,
+                sourceStart = sourceStart,
+                sourceEnd = sourceEnd,
+                targetKind = targetKind,
+                targetBookId = targetBookId,
+                targetSection = targetSection,
+                targetStart = targetStart,
+                targetEnd = targetEnd,
+                sourceLabel = sourceLabel,
+                targetLabel = targetLabel,
+                note = note,
+                uid = acc.uid,
+                authorName = acc.name(),
+            ),
+        )
+        runCatching {
+            addActivity(
+                cid,
+                ActivityType.CROSS_REF,
+                "circles/$cid/crossRefs/$id",
+                "${acc.name()} linked ${Contract.trim(sourceLabel, 60)} to ${Contract.trim(targetLabel, 60)}",
+            )
+        }
+        id
+    }
+
+    suspend fun deleteCrossRef(cid: String, xrefId: String): Result<Unit> = op {
+        requireMe()
+        backend.deleteCrossRef(cid, xrefId)
+    }
+
+    suspend fun createBookNote(cid: String, title: String, bookRef: BookRef, body: String = "", studyId: String? = null): Result<String> = op {
+        val id = randomId()
+        ensureAndAnnounce(cid, id, title, ContractMore.newNote(title, NoteKinds.NOTE, requireMe().uid, body = body, studyId = studyId, bookRef = bookRef))
+        id
+    }
+
+    suspend fun shareBookQuote(cid: String, quote: SharedBookQuote): Result<Unit> = op {
+        val acc = requireMe()
+        val loc = if (quote.sectionTitle.isNotBlank()) "${quote.bookTitle} · ${quote.sectionTitle}" else quote.bookTitle
+        val summary = "${acc.name()} shared from $loc" + (if (quote.comment.isNotBlank()) ": ${quote.comment.trim()}" else "")
+        backend.addActivity(
+            cid,
+            ContractMore.bookQuoteActivity(acc.uid, acc.name(), quote, Contract.trim(summary, Caps.SUMMARY), "circles/$cid/books/${quote.bookId}"),
+        )
+    }
+
+    suspend fun writeBookFollow(cid: String, sid: String, bookId: String, section: Int, block: Int?): Result<Unit> = op {
+        val acc = requireMe()
+        backend.updateStudy(cid, sid, ContractMore.bookFollowWrite(acc.uid, acc.name(), bookId, section, block))
     }
 
     private companion object { const val NOTE_ACTIVITY_GAP_MS = 60 * 60_000L }

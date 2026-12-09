@@ -97,6 +97,7 @@ data class PrayerUpdate(
 enum class ActivityType(val wire: String) {
     JOINED("joined"), PRAYER("prayer"), PRAYER_UPDATE("prayerUpdate"), ANSWERED("answered"),
     NOTE("note"), STUDY("study"), FOLLOW("follow"), VERSE("verse"), PLAN("plan"), READING("reading"), VERSE_OF_WEEK("verseOfWeek"),
+    BOOK("book"), CROSS_REF("crossRef"),
     ;
 
     companion object {
@@ -118,6 +119,7 @@ data class Activity(
     val at: Long?,
     /** For `verse` activity (S6): the shared range and the optional comment. */
     val verse: SharedVerse? = null,
+    val bookQuote: SharedBookQuote? = null,
 )
 
 /** Reactions allowed by the contract. */
@@ -175,6 +177,7 @@ data class CircleNote(
     val day: String?,
     val created: Long?,
     val updated: Long?,
+    val bookRef: BookRef? = null,
 )
 
 /** `circles/{cid}/notes/{nid}/presence/{uid}`. */
@@ -184,7 +187,16 @@ data class Presence(val uid: String, val name: String, val editing: Boolean, val
 data class StudyItem(val range: VerseRange, val label: String, val week: Int?)
 
 /** A study's follow-me state (S4); [at] is the server time of the leader's last write. */
-data class FollowState(val uid: String, val name: String, val range: VerseRange, val verse: Int?, val at: Long?)
+data class FollowState(
+    val uid: String,
+    val name: String,
+    val range: VerseRange?,
+    val verse: Int?,
+    val at: Long?,
+    val bookId: String? = null,
+    val section: Int? = null,
+    val block: Int? = null,
+)
 
 /** `circles/{cid}/studies/{sid}`. */
 data class Study(
@@ -197,6 +209,8 @@ data class Study(
     val createdBy: String,
     val created: Long?,
     val updated: Long?,
+    val bookId: String? = null,
+    val bookTitle: String? = null,
 )
 
 data class Question(val id: String, val text: String, val index: Int, val author: String, val authorName: String, val order: Double, val created: Long?)
@@ -218,3 +232,80 @@ data class Reflection(val id: String, val day: Int, val text: String, val author
 
 /** `circles/{cid}/highlights/{uid}`: `items` are `"<start>-<end>"` to a colour name, `margin` is verse id to short text. */
 data class MemberLayer(val uid: String, val items: Map<String, String>, val margin: Map<String, String>, val updated: Long?)
+
+/** Optional imported book reference on a shared note. */
+data class BookRef(
+    val bookId: String,
+    val bookTitle: String,
+    val section: Int,
+    val sectionTitle: String = "",
+    val start: Int = 0,
+    val end: Int = 0,
+    val quote: String? = null,
+)
+
+/** For `book` activity: a shared paragraph quote from an imported book. */
+data class SharedBookQuote(
+    val bookId: String,
+    val bookTitle: String,
+    val section: Int,
+    val sectionTitle: String = "",
+    val start: Int = 0,
+    val end: Int = 0,
+    val quote: String = "",
+    val comment: String = "",
+)
+
+data class CircleBookTocEntry(
+    val idx: Int,
+    val level: Int,
+    val title: String,
+)
+
+/** `circles/{cid}/books/{bookId}`. */
+data class CircleBook(
+    val id: String,
+    val title: String,
+    val author: String,
+    val language: String,
+    val about: String,
+    val format: String,
+    val contentHash: String,
+    val sectionCount: Int,
+    val toc: List<CircleBookTocEntry>,
+    val addedBy: String,
+    val addedByName: String,
+    val created: Long?,
+    val updated: Long?,
+)
+
+/** `circles/{cid}/books/{bookId}/chapters/{idx}`. */
+data class CircleBookChapter(
+    val idx: Int,
+    val level: Int,
+    val title: String,
+    val text: String,
+    val updated: Long? = null,
+)
+
+/** `circles/{cid}/crossRefs/{xrefId}`. */
+data class CircleCrossLink(
+    val id: String,
+    val sourceKind: String,
+    val sourceBookId: String?,
+    val sourceSection: Int?,
+    val sourceStart: Int,
+    val sourceEnd: Int,
+    val targetKind: String,
+    val targetBookId: String?,
+    val targetSection: Int?,
+    val targetStart: Int,
+    val targetEnd: Int,
+    val sourceLabel: String,
+    val targetLabel: String,
+    val note: String,
+    val author: String,
+    val authorName: String,
+    val created: Long?,
+    val updated: Long?,
+)

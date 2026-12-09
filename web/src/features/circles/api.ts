@@ -125,7 +125,27 @@ async function deleteCircleDeep(cid: string, me: string): Promise<void> {
     await deleteAll((await getDocs(collection(p.ref, 'updates'))).docs.map((d) => d.ref), drop);
     await drop(p.ref.path);
   }
-  for (const name of ['activity', 'progress', 'highlights', 'invites']) {
+  for (const b of (await getDocs(sub(cid, 'books'))).docs) {
+    await deleteAll((await getDocs(collection(b.ref, 'chapters'))).docs.map((d) => d.ref), drop);
+    await deleteAll((await getDocs(collection(b.ref, 'highlights'))).docs.map((d) => d.ref), drop);
+    await drop(b.ref.path);
+  }
+  for (const st of (await getDocs(sub(cid, 'studies'))).docs) {
+    for (const q of (await getDocs(collection(st.ref, 'questions'))).docs) {
+      await deleteAll((await getDocs(collection(q.ref, 'answers'))).docs.map((d) => d.ref), drop);
+      await drop(q.ref.path);
+    }
+    await drop(st.ref.path);
+  }
+  for (const pl of (await getDocs(sub(cid, 'plans'))).docs) {
+    await deleteAll((await getDocs(collection(pl.ref, 'reflections'))).docs.map((d) => d.ref), drop);
+    await drop(pl.ref.path);
+  }
+  for (const n of (await getDocs(sub(cid, 'notes'))).docs) {
+    await deleteAll((await getDocs(collection(n.ref, 'presence'))).docs.map((d) => d.ref), drop);
+    await drop(n.ref.path);
+  }
+  for (const name of ['activity', 'progress', 'highlights', 'invites', 'crossRefs']) {
     await deleteAll((await getDocs(sub(cid, name))).docs.map((d) => d.ref), drop);
   }
   await drop(`circles/${cid}/members/${me}`);
@@ -136,7 +156,15 @@ export async function setShares(cid: string, uid: string, shares: Shares, prev: 
   await updateDoc(doc(db, 'circles', cid, 'members', uid), { shares });
   // The contract: progress/highlights docs exist only while their switch is on.
   if (prev.progress && !shares.progress) await deleteDoc(doc(db, 'circles', cid, 'progress', uid)).catch(() => undefined);
-  if (prev.highlights && !shares.highlights) await deleteDoc(doc(db, 'circles', cid, 'highlights', uid)).catch(() => undefined);
+  if (prev.highlights && !shares.highlights) {
+    await deleteDoc(doc(db, 'circles', cid, 'highlights', uid)).catch(() => undefined);
+    const booksSnap = await getDocs(sub(cid, 'books')).catch(() => null);
+    if (booksSnap) {
+      for (const b of booksSnap.docs) {
+        await deleteDoc(doc(db, 'circles', cid, 'books', b.id, 'highlights', uid)).catch(() => undefined);
+      }
+    }
+  }
 }
 
 // ---- invites ----------------------------------------------------------------------------------------------------------

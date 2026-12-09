@@ -25,6 +25,12 @@ interface Fields {
   tags: string[];
   anchorStart?: number;
   anchorEnd?: number;
+  bookId?: string;
+  bookTitle?: string;
+  bookSection?: number;
+  bookStart?: number;
+  bookEnd?: number;
+  bookQuote?: string;
   day?: string;
   planId?: string;
   planDay?: number;
@@ -34,6 +40,12 @@ function toData(f: Fields): NoteData {
   const d: NoteData = { kind: f.kind, title: f.title.trim().slice(0, TITLE_MAX), bodyMd: f.body.slice(0, BODY_MAX), tags: f.tags.slice(0, TAGS_MAX) };
   if (f.anchorStart !== undefined) d.anchorStart = f.anchorStart;
   if (f.anchorEnd !== undefined) d.anchorEnd = f.anchorEnd;
+  if (f.bookId) d.bookId = f.bookId;
+  if (f.bookTitle) d.bookTitle = f.bookTitle;
+  if (f.bookSection !== undefined) d.bookSection = f.bookSection;
+  if (f.bookStart !== undefined) d.bookStart = f.bookStart;
+  if (f.bookEnd !== undefined) d.bookEnd = f.bookEnd;
+  if (f.bookQuote) d.bookQuote = f.bookQuote;
   if (f.day) d.day = f.day;
   if (f.planId) d.planId = f.planId;
   if (f.planDay !== undefined) d.planDay = f.planDay;
@@ -73,6 +85,12 @@ export function NoteEditor() {
         tags: existing.tags,
         ...(existing.anchorStart !== undefined ? { anchorStart: existing.anchorStart } : {}),
         ...(existing.anchorEnd !== undefined ? { anchorEnd: existing.anchorEnd } : {}),
+        ...(existing.bookId ? { bookId: existing.bookId } : {}),
+        ...(existing.bookTitle ? { bookTitle: existing.bookTitle } : {}),
+        ...(existing.bookSection !== undefined ? { bookSection: existing.bookSection } : {}),
+        ...(existing.bookStart !== undefined ? { bookStart: existing.bookStart } : {}),
+        ...(existing.bookEnd !== undefined ? { bookEnd: existing.bookEnd } : {}),
+        ...(existing.bookQuote ? { bookQuote: existing.bookQuote } : {}),
         ...(existing.day ? { day: existing.day } : {}),
         ...(existing.planId ? { planId: existing.planId } : {}),
         ...(existing.planDay !== undefined ? { planDay: existing.planDay } : {}),
@@ -86,8 +104,24 @@ function newFields(params: URLSearchParams): Fields {
   const rawKind = params.get('kind');
   const anchorStart = intParam(params.get('anchorStart'));
   const anchorEnd = intParam(params.get('anchorEnd'));
+  const bookId = params.get('bookId') ?? undefined;
+  const bookTitle = params.get('bookTitle') ?? undefined;
+  const bookSection = intParam(params.get('bookSection'));
+  const bookStart = intParam(params.get('bookStart'));
+  const bookEnd = intParam(params.get('bookEnd'));
+  const bookQuote = params.get('bookQuote') ?? undefined;
   const day = params.get('day') ?? undefined;
-  let kind: NoteKind = NOTE_KINDS.includes(rawKind as NoteKind) ? (rawKind as NoteKind) : anchorStart !== undefined ? (anchorStart % 1000 === 0 ? 'chapter' : 'verse') : day ? 'day' : 'free';
+  let kind: NoteKind = NOTE_KINDS.includes(rawKind as NoteKind)
+    ? (rawKind as NoteKind)
+    : bookId
+      ? 'book'
+      : anchorStart !== undefined
+        ? anchorStart % 1000 === 0
+          ? 'chapter'
+          : 'verse'
+        : day
+          ? 'day'
+          : 'free';
   if (kind === 'day' && !day) kind = 'free';
   const planDay = intParam(params.get('planDay'));
   const planId = params.get('planId') ?? undefined;
@@ -98,6 +132,12 @@ function newFields(params: URLSearchParams): Fields {
     tags: [],
     ...(anchorStart !== undefined ? { anchorStart } : {}),
     ...(anchorEnd !== undefined ? { anchorEnd } : {}),
+    ...(bookId ? { bookId } : {}),
+    ...(bookTitle ? { bookTitle } : {}),
+    ...(bookSection !== undefined ? { bookSection } : {}),
+    ...(bookStart !== undefined ? { bookStart } : {}),
+    ...(bookEnd !== undefined ? { bookEnd } : {}),
+    ...(bookQuote ? { bookQuote } : {}),
     ...(day ? { day } : {}),
     ...(planId ? { planId } : {}),
     ...(planDay !== undefined ? { planDay } : {}),
@@ -289,8 +329,22 @@ function Editor({ id: routeId, initial, remote, sync }: { id: string | null; ini
       />
       {label && (
         <div className={s.tagRow}>
-          <Chip icon="link" {...(f.kind === 'free' ? {} : { onRemove: () => change({ kind: 'free' }) })}>{label}</Chip>
+          {f.bookId ? (
+            <Chip
+              icon="read"
+              onClick={() => navigate(`/books/${f.bookId}/${f.bookSection ?? 0}${f.bookStart ? `?block=${f.bookStart}` : ''}`)}
+            >
+              {label}
+            </Chip>
+          ) : (
+            <Chip icon="link" {...(f.kind === 'free' ? {} : { onRemove: () => change({ kind: 'free' }) })}>{label}</Chip>
+          )}
         </div>
+      )}
+      {f.bookQuote && (
+        <blockquote className={`${s.mdQuote} scripture`} style={{ margin: '0 0 8px' }}>
+          “{f.bookQuote}”
+        </blockquote>
       )}
 
       <div className={`${s.modeSwitch}`}>

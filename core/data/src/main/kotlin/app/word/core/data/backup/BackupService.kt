@@ -42,6 +42,7 @@ enum class RestoreMode { REPLACE, MERGE }
 
 /** First backup format version that carries memory verses. */
 private const val MEMORY_BACKUP_VERSION = 6
+private const val BOOKS_BACKUP_VERSION = 7
 
 /** What a chosen backup file contains, shown in the confirmation dialog. */
 data class RestorePreview(
@@ -91,6 +92,8 @@ class BackupService @Inject constructor(
                 it.note.id, it.note.kind, it.note.title, it.note.bodyMd, it.note.anchorStart, it.note.anchorEnd,
                 it.tagNames, it.note.created, it.note.updated,
                 day = it.note.day, planId = it.note.planId, planDay = it.note.planDay,
+                bookId = it.note.bookId, bookTitle = it.note.bookTitle, bookSection = it.note.bookSection,
+                bookStart = it.note.bookStart, bookEnd = it.note.bookEnd, bookQuote = it.note.bookQuote,
             )
         }
         val settings = stores.mapValues { (_, store) ->
@@ -122,6 +125,10 @@ class BackupService @Inject constructor(
                 prayers = db.prayerDao().prayers().map { it.toDto() },
                 memoryCards = db.memoryDao().all().map { it.toDto() },
                 memoryReviews = db.memoryDao().reviews().map { it.toDto() },
+                bookHighlights = db.bookStudyDao().allHighlights().map { it.toDto() },
+                bookBookmarks = db.bookStudyDao().allBookmarks().map { it.toDto() },
+                bookProgress = db.bookStudyDao().allProgress().map { it.toDto() },
+                crossLinks = db.bookStudyDao().allCrossLinks().map { it.toDto() },
                 settings = settings,
             ),
         )
@@ -184,6 +191,12 @@ class BackupService @Inject constructor(
                 db.prayerDao().clearPrayers(); db.prayerDao().clearPeople(); db.prayerDao().clearGroups()
                 // Older backups know nothing of memory verses; replacing from one must not wipe the deck.
                 if (file.version >= MEMORY_BACKUP_VERSION) { db.memoryDao().clearReviews(); db.memoryDao().clearCards() }
+                if (file.version >= BOOKS_BACKUP_VERSION) {
+                    db.bookStudyDao().clearHighlights()
+                    db.bookStudyDao().clearBookmarks()
+                    db.bookStudyDao().clearProgress()
+                    db.bookStudyDao().clearCrossLinks()
+                }
             }
             for (n in d.notes) {
                 val old = existing[n.id]?.note
@@ -219,6 +232,7 @@ class BackupService @Inject constructor(
             db.partnerDao().putAll(d.partners.map { it.toEntity() })
             restorePrayers(d)
             restoreMemory(d)
+            restoreBooks(d, mode)
         }
         for ((name, values) in d.settings) {
             val store = stores[name] ?: continue
@@ -240,6 +254,38 @@ class BackupService @Inject constructor(
         val known = dao.all().map { it.id }.toSet()
         dao.insertReviews(d.memoryReviews.filter { it.cardId in known }.map { it.toEntity() })
     }
+
+    private suspend fun restoreBooks(d: BackupData, mode: RestoreMode) {
+        val dao = db.bookStudyDao()
+        for (h in d.bookHighlights.sortedBy { it.updated }) {
+            dao.applyHighlightColor(h.bookId, h.section, h.blockStart, h.blockEnd, h.color, h.updated)
+        }
+        dao.insertBookmarks(d.bookBookmarks.map { it.toEntity().copy(id = 0) })
+        if (mode == RestoreMode.MERGE) {
+            val existing = dao.allProgress().associateBy { it.bookId }
+            val merged = d.bookProgress.map { it.toEntity() }.map { n ->
+                val o = existing[n.bookId] ?: return@map n
+                val readUnion = (parseReadSections(o.readSections) + parseReadSections(n.readSections))
+                    .sorted()
+                    .joinToString(",")
+                val newest = if (n.updated >= o.updated) n else o
+                newest.copy(readSections = readUnion)
+            }
+            dao.upsertAllProgress(merged)
+        } else {
+            dao.upsertAllProgress(d.bookProgress.map { it.toEntity() })
+        }
+        val existingLinks = dao.allCrossLinks().associateBy { it.id }
+        for (l in d.crossLinks) {
+            val old = existingLinks[l.id]
+            if (mode == RestoreMode.REPLACE || old == null || l.updated >= old.updated) {
+                dao.upsertCrossLink(l.toEntity())
+            }
+        }
+    }
+
+    private fun parseReadSections(raw: String): Set<Int> =
+        raw.split(',').mapNotNull { it.trim().toIntOrNull() }.toSet()
 
     /** Groups, people and memberships are added when missing; a prayer replaces the local copy when it is newer. */
     private suspend fun restorePrayers(d: BackupData) {

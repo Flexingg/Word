@@ -27,6 +27,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
@@ -59,6 +60,7 @@ fun CircleHomeScreen(
     onOpenNote: (cid: String, nid: String) -> Unit,
     onOpenStudy: (cid: String, sid: String) -> Unit,
     onOpenPlan: (cid: String, planId: String) -> Unit,
+    onOpenBook: (bookId: String, section: Int, block: Int) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier,
     viewModel: CircleHomeViewModel = hiltViewModel(),
     extras: CircleExtrasViewModel = hiltViewModel(),
@@ -66,20 +68,23 @@ fun CircleHomeScreen(
     val notes by extras.notes.collectAsStateWithLifecycle()
     val studies by extras.studies.collectAsStateWithLifecycle()
     val circlePlans by extras.plansList.collectAsStateWithLifecycle()
+    val sharedBooks by extras.books.collectAsStateWithLifecycle()
+    val installedBookIds by extras.installedBookIds.collectAsStateWithLifecycle()
+    val downloadingBookId by extras.downloadingBookId.collectAsStateWithLifecycle()
     val verseLabel by extras.verseLabel.collectAsStateWithLifecycle()
     var newNote by rememberSaveable { mutableStateOf(false) }
     var newStudy by rememberSaveable { mutableStateOf(false) }
     var newPlan by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(extras) { extras.messages.collect { /* shown through the home snackbar below */ } }
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    var answeredTab by rememberSaveable { mutableStateOf(false) }
+    var adding by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(extras) { extras.messages.collect { snackbar.showSnackbar(it) } }
     LaunchedEffect(extras) {
         extras.open.collect { (kind, id) ->
             when (kind) { "note" -> onOpenNote(extras.cid, id); "study" -> onOpenStudy(extras.cid, id); "plan" -> onOpenPlan(extras.cid, id) }
         }
     }
-    val state by viewModel.state.collectAsStateWithLifecycle()
-    val snackbar = remember { SnackbarHostState() }
-    var answeredTab by rememberSaveable { mutableStateOf(false) }
-    var adding by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(viewModel) { viewModel.messages.collect { snackbar.showSnackbar(it) } }
     val circle = state.circle
     // Removed from the circle (or it was deleted): nothing to show here any more.
@@ -184,6 +189,41 @@ fun CircleHomeScreen(
                 }
             }
 
+            if (sharedBooks.isNotEmpty()) {
+                item { FluidSectionHeader("Shared books") }
+                item {
+                    FluidGroup {
+                        sharedBooks.forEachIndexed { i, b ->
+                            if (i > 0) FluidGroupDivider()
+                            val installed = b.id in installedBookIds
+                            val downloading = downloadingBookId == b.id
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(b.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    val meta = listOfNotNull(
+                                        b.author.takeIf { it.isNotBlank() },
+                                        "${b.sectionCount} ${if (b.sectionCount == 1) "chapter" else "chapters"}",
+                                        "shared by ${b.addedByName}".takeIf { b.addedByName.isNotBlank() },
+                                    ).joinToString(" · ")
+                                    Text(meta, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                if (installed) {
+                                    FilledTonalButton(onClick = { onOpenBook(b.id, 0, 0) }) { Text("Read") }
+                                } else {
+                                    OutlinedButton(onClick = { extras.downloadBook(b) }, enabled = !downloading) {
+                                        Text(if (downloading) "Downloading…" else "Download")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             item { FluidSectionHeader("Studies") }
             item {
                 FluidGroup {
@@ -225,7 +265,7 @@ fun CircleHomeScreen(
                     FluidGroup {
                         state.activity.forEachIndexed { i, a ->
                             if (i > 0) FluidGroupDivider()
-                            ActivityRow(a, state.myUid, names.keys, onReact = { viewModel.react(a, it) })
+                            ActivityRow(a, state.myUid, names.keys, onReact = { viewModel.react(a, it) }, onOpenBook = onOpenBook)
                         }
                     }
                 }
@@ -289,10 +329,46 @@ private fun PrayerRow(p: CirclePrayer, names: Map<String, String>, today: String
 }
 
 @Composable
-private fun ActivityRow(a: Activity, myUid: String?, members: Set<String>, onReact: (String) -> Unit) {
+private fun ActivityRow(
+    a: Activity,
+    myUid: String?,
+    members: Set<String>,
+    onReact: (String) -> Unit,
+    onOpenBook: (bookId: String, section: Int, block: Int) -> Unit,
+) {
+    val bookQuote = a.bookQuote
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (a.verse != null) VerseCard(a, onOpen = null)
-        else {
+        else if (bookQuote != null) {
+            if (a.summary.isNotBlank()) {
+                Text(a.summary, style = MaterialTheme.typography.bodyMedium)
+            }
+            androidx.compose.material3.Surface(
+                onClick = { onOpenBook(bookQuote.bookId, bookQuote.section, bookQuote.start) },
+                shape = MaterialTheme.shapes.medium,
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        "${bookQuote.bookTitle} · §${bookQuote.section}, ¶${bookQuote.start}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    if (bookQuote.quote.isNotBlank()) {
+                        Text(
+                            "“${bookQuote.quote}”",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontStyle = FontStyle.Italic,
+                        )
+                    }
+                    if (bookQuote.comment.isNotBlank()) {
+                        Text(bookQuote.comment, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+            Text(relativeTime(a.at), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
             Text(a.summary, style = MaterialTheme.typography.bodyMedium)
             Text(relativeTime(a.at), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

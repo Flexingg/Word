@@ -18,8 +18,15 @@ object Extras {
 
     /** Where a follower's reader should jump: the leader's verse, else the first verse of the leader's range. */
     fun followTarget(f: FollowState): Triple<Int, Int, Int> {
-        val v = VerseId(f.verse ?: f.range.start)
+        val v = VerseId(f.verse ?: f.range?.start ?: 1_001_001)
         return Triple(v.book, v.chapter, v.verse.coerceAtLeast(1))
+    }
+
+    /** Where a follower's book reader should jump when leading inside an imported book, or null. */
+    fun followBookTarget(f: FollowState): Triple<String, Int, Int>? {
+        val bid = f.bookId?.takeIf { it.isNotBlank() } ?: return null
+        val sec = f.section ?: return null
+        return Triple(bid, sec, f.block ?: 0)
     }
 
     /** One plan day as the contract's `"start-end;start-end"` string, one whole-chapter range per chapter. */
@@ -74,6 +81,20 @@ object Extras {
     fun parseLayerItems(items: Map<String, String>): List<Pair<VerseRange, String>> = items.mapNotNull { (k, color) ->
         val a = k.substringBefore('-').toIntOrNull(); val b = k.substringAfter('-', "").toIntOrNull()
         if (a != null && b != null) VerseRange(a, b) to color else null
+    }
+
+    data class BookLayerSpan(val section: Int, val blockStart: Int, val blockEnd: Int, val color: String)
+
+    /** Encodes `(section, blockStart, blockEnd)` -> colorId as `"section:start-end"` (max 3000 entries). */
+    fun bookLayerItems(ranges: List<Pair<Triple<Int, Int, Int>, String>>): Map<String, String> =
+        ranges.take(LAYER_MAX_ITEMS).associate { (pos, color) -> "${pos.first}:${pos.second}-${pos.third}" to color }
+
+    fun parseBookLayerItems(items: Map<String, String>): List<BookLayerSpan> = items.mapNotNull { (k, color) ->
+        val sec = k.substringBefore(':', "").toIntOrNull() ?: return@mapNotNull null
+        val rest = k.substringAfter(':', "")
+        val a = rest.substringBefore('-', "").toIntOrNull()
+        val b = rest.substringAfter('-', "").toIntOrNull()
+        if (a != null && b != null) BookLayerSpan(sec, a, b, color) else null
     }
 
     /** Margin notes trimmed to the contract caps (280 characters each, 500 entries). */

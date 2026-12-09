@@ -5,12 +5,13 @@
  * ever parsed or injected (no XSS surface).
  */
 import { findReferences, parseReference, parseWikilink, type BibleRef } from '../bible';
+import { parseBookWikilink, type BookWikilinkRef } from '../books/refs';
 
 export type MdSpan =
   | { t: 'text'; text: string; bold: boolean; italic: boolean }
   | { t: 'code'; text: string }
   | { t: 'link'; label: string; url: string }
-  | { t: 'wiki'; target: string; label: string; ref?: BibleRef }
+  | { t: 'wiki'; target: string; label: string; ref?: BibleRef; bookRef?: BookWikilinkRef }
   | { t: 'ref'; text: string; ref: BibleRef; bold: boolean; italic: boolean };
 
 export type MdBlock =
@@ -122,8 +123,9 @@ function inline(s: string, bold: boolean, italic: boolean, resolveRefs: boolean,
     if (m[1] !== undefined) {
       const target = m[1].trim();
       const label = m[2] || target;
-      const ref = resolveRefs ? parseWikilink(target) : undefined;
-      out.push(ref ? { t: 'wiki', target, label, ref } : { t: 'wiki', target, label });
+      const bookRef = resolveRefs ? parseBookWikilink(target) : undefined;
+      const ref = resolveRefs && !bookRef ? parseWikilink(target) : undefined;
+      out.push(bookRef ? { t: 'wiki', target, label, bookRef } : ref ? { t: 'wiki', target, label, ref } : { t: 'wiki', target, label });
     } else if (m[3] !== undefined) out.push({ t: 'link', label: m[3], url: m[4]! });
     else if (m[5] !== undefined) out.push({ t: 'code', text: m[5] });
     else if (m[6] !== undefined) inline(m[6], true, italic, resolveRefs, out);

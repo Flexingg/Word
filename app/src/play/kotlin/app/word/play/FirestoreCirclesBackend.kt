@@ -4,7 +4,10 @@ import android.content.Context
 import android.util.Log
 import app.word.core.circles.Activity
 import app.word.core.circles.Answer
+import app.word.core.circles.CircleBook
+import app.word.core.circles.CircleBookChapter
 import app.word.core.circles.CircleChanges
+import app.word.core.circles.CircleCrossLink
 import app.word.core.circles.CircleNote
 import app.word.core.circles.CirclePlan
 import app.word.core.circles.ContractMore
@@ -316,6 +319,7 @@ internal class FirestoreCirclesBackend @Inject constructor(
             if (members.size <= 1) { deleteCircle(cid); continue }
             quietly { sub(cid, "progress").document(uid).delete().await() }
             quietly { sub(cid, "highlights").document(uid).delete().await() }
+            quietly { for (b in sub(cid, "books").get().await().documents) quietly { b.reference.collection("highlights").document(uid).delete().await() } }
             quietly { for (n in notes(cid).get().await().documents) quietly { n.reference.collection("presence").document(uid).delete().await() } }
             quietly {
                 for (p in sub(cid, "prayers").limit(500).get().await().documents) {
@@ -415,6 +419,74 @@ internal class FirestoreCirclesBackend @Inject constructor(
         commit(sub(cid, "highlights").document(uid).delete())
     }
 
+    // ----- round two+: imported books, book layers & cross-links ------------------------------------------------
+
+    override fun observeBooks(cid: String): Flow<List<CircleBook>> =
+        listen(sub(cid, "books").orderBy("updated", Query.Direction.DESCENDING)) { d -> d.map()?.let { ContractMore.circleBookFromMap(d.id, it) } }
+
+    override suspend fun uploadBook(
+        cid: String,
+        bookId: String,
+        bookFields: Map<String, Any?>,
+        chapters: List<Pair<String, Map<String, Any?>>>,
+    ) {
+        withContext(Dispatchers.IO) {
+            val bookRef = sub(cid, "books").document(bookId)
+            commit(bookRef.set(toFirestore(bookFields)))
+            for (chunk in chapters.chunked(20)) {
+                val batch = fs.batch()
+                for ((chapId, fields) in chunk) {
+                    batch.set(bookRef.collection("chapters").document(chapId), toFirestore(fields))
+                }
+                commit(batch.commit())
+            }
+        }
+    }
+
+    override suspend fun downloadBookChapters(cid: String, bookId: String): List<CircleBookChapter> = withContext(Dispatchers.IO) {
+        sub(cid, "books").document(bookId).collection("chapters").orderBy("idx").get().await().documents
+            .mapNotNull { d -> d.map()?.let { ContractMore.circleBookChapterFromMap(it) } }
+    }
+
+    override suspend fun deleteBook(cid: String, bookId: String) {
+        withContext(Dispatchers.IO) {
+            val bookRef = sub(cid, "books").document(bookId)
+            deleteCollection(bookRef.collection("chapters"), emptyList())
+            deleteCollection(bookRef.collection("highlights"), emptyList())
+            commit(bookRef.delete())
+        }
+    }
+
+    override fun observeBookLayers(cid: String, bookId: String): Flow<List<MemberLayer>> =
+        listen(sub(cid, "books").document(bookId).collection("highlights")) { d -> d.map()?.let { ContractMore.layerFromMap(d.id, it) } }
+
+    override suspend fun writeBookLayer(cid: String, bookId: String, uid: String, fields: Map<String, Any?>) {
+        withContext(Dispatchers.IO) {
+            commit(sub(cid, "books").document(bookId).collection("highlights").document(uid).set(toFirestore(fields)))
+        }
+    }
+
+    override suspend fun deleteBookLayer(cid: String, bookId: String, uid: String) {
+        withContext(Dispatchers.IO) {
+            commit(sub(cid, "books").document(bookId).collection("highlights").document(uid).delete())
+        }
+    }
+
+    override fun observeCrossRefs(cid: String): Flow<List<CircleCrossLink>> =
+        listen(sub(cid, "crossRefs").orderBy("created", Query.Direction.DESCENDING)) { d -> d.map()?.let { ContractMore.crossRefFromMap(d.id, it) } }
+
+    override suspend fun addCrossRef(cid: String, fields: Map<String, Any?>): String = withContext(Dispatchers.IO) {
+        val ref = sub(cid, "crossRefs").document()
+        commit(ref.set(toFirestore(fields)))
+        ref.id
+    }
+
+    override suspend fun deleteCrossRef(cid: String, xrefId: String) {
+        withContext(Dispatchers.IO) {
+            commit(sub(cid, "crossRefs").document(xrefId).delete())
+        }
+    }
+
     // ----- round two: background check --------------------------------------------------------------------------
 
     override suspend fun fetchChanges(cid: String, sinceMs: Long): CircleChanges = withContext(Dispatchers.IO) {
@@ -453,6 +525,8 @@ internal class FirestoreCirclesBackend @Inject constructor(
         /** Every subcollection the contract defines, with the nested ones that go first. */
         val SUBCOLLECTIONS: List<Pair<String, List<String>>> = listOf(
             "activity" to emptyList(), "progress" to emptyList(), "highlights" to emptyList(), "invites" to emptyList(),
+            "crossRefs" to emptyList(),
+            "books" to listOf("chapters", "highlights"),
             "prayers" to listOf("updates"),
             "notes" to listOf("presence"),
             "studies" to listOf("questions"),
@@ -472,6 +546,7 @@ private fun toFirestoreValue(key: String, v: Any?): Any? = when (v) {
     is ArrayUnion -> FieldValue.arrayUnion(*v.values.toTypedArray())
     is ArrayRemove -> FieldValue.arrayRemove(*v.values.toTypedArray())
     is Map<*, *> -> v.entries.associate { (k, x) -> k.toString() to toFirestoreValue(k.toString(), x) }
+    is List<*> -> v.map { toFirestoreValue(key, it) }
     is Long -> if (key == "expires") Timestamp(Date(v)) else v
     else -> v
 }

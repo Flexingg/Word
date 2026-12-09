@@ -43,7 +43,8 @@ import app.word.core.model.ReferenceParser
 
 /**
  * Builds styled text for [spans]; scripture references and wikilinks become tappable via [onRef]. The wiki
- * passes [onWikiLink] (a note or topic link, with its raw `Page#heading` target) and [onTag] (an inline `#tag`).
+ * passes [onWikiLink] (a note or topic link, with its raw `Page#heading` target), [onBookLink] (`[[book:...]]`),
+ * and [onTag] (an inline `#tag`).
  */
 fun spansToAnnotated(
     spans: List<MdSpan>,
@@ -52,6 +53,7 @@ fun spansToAnnotated(
     onRef: (BibleRef) -> Unit,
     onWikiLink: ((target: String) -> Unit)? = null,
     onTag: ((tag: String) -> Unit)? = null,
+    onBookLink: ((WikiSyntax.BookWikiRef) -> Unit)? = null,
 ): AnnotatedString {
     val linkStyle = TextLinkStyles(SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline))
     return buildAnnotatedString {
@@ -76,9 +78,12 @@ fun spansToAnnotated(
             is MdSpan.Link -> withLink(LinkAnnotation.Url(s.url, linkStyle)) { append(s.label) }
             is MdSpan.Wiki -> {
                 val ref = s.ref
+                val bookRef = s.bookRef
                 val shown = if (s.label == s.target) s.label.replace('#', ':') else s.label
                 if (ref != null) withLink(LinkAnnotation.Clickable("ref", linkStyle) { onRef(ref) }) { append(shown) }
-                else if (onWikiLink != null) withLink(LinkAnnotation.Clickable("wiki", linkStyle) { onWikiLink(s.target) }) { append(shown) }
+                else if (bookRef != null && onBookLink != null) {
+                    withLink(LinkAnnotation.Clickable("book", linkStyle) { onBookLink(bookRef) }) { append(shown) }
+                } else if (onWikiLink != null) withLink(LinkAnnotation.Clickable("wiki", linkStyle) { onWikiLink(s.target) }) { append(shown) }
                 else withStyle(SpanStyle(fontStyle = FontStyle.Italic, color = linkColor)) { append(shown) }
             }
             is MdSpan.Ref -> withLink(LinkAnnotation.Clickable("ref", linkStyle) { onRef(s.ref) }) {
@@ -106,20 +111,21 @@ fun MarkdownView(
     onToggleTask: ((line: Int) -> Unit)? = null,
     onWikiLink: ((target: String) -> Unit)? = null,
     onTag: ((tag: String) -> Unit)? = null,
+    onBookLink: ((WikiSyntax.BookWikiRef) -> Unit)? = null,
 ) {
     val blocks = remember(markdown, parser) { MarkdownDoc.parse(markdown, parser) }
     val scheme = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     val link = scheme.primary
     val codeBg = scheme.surfaceContainerHighest
-    fun annotated(spans: List<MdSpan>) = spansToAnnotated(spans, link, codeBg, onRef, onWikiLink, onTag)
+    fun annotated(spans: List<MdSpan>) = spansToAnnotated(spans, link, codeBg, onRef, onWikiLink, onTag, onBookLink)
 
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         blocks.forEach { b ->
             when (b) {
                 // Headings carry no tags: `# Title` is a heading, and a `#word` inside one stays text.
                 is MdBlock.Heading -> Text(
-                    spansToAnnotated(b.spans, link, codeBg, onRef, onWikiLink),
+                    spansToAnnotated(b.spans, link, codeBg, onRef, onWikiLink, onBookLink = onBookLink),
                     style = when (b.level) {
                         1 -> type.headlineSmall
                         2 -> type.titleLarge

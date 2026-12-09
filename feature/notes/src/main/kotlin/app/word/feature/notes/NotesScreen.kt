@@ -101,6 +101,7 @@ fun NotesScreen(
     modifier: Modifier = Modifier,
     /** Opens a wiki page (`home`, `topic`, `tag`, `graph`) with its argument. */
     onOpenWiki: (page: String, arg: String?) -> Unit = { _, _ -> },
+    onOpenBook: (bookId: String, section: Int, block: Int) -> Unit = { _, _, _ -> },
     viewModel: NotesViewModel = hiltViewModel(),
 ) {
     val query by viewModel.query.collectAsStateWithLifecycle()
@@ -195,7 +196,7 @@ fun NotesScreen(
             when (filter) {
                 NotesFilter.BOOKMARKS -> BookmarksList(bookmarks, viewModel, onOpenReader)
                 NotesFilter.HIGHLIGHTS -> HighlightsList(highlights, viewModel, onOpenReader)
-                else -> NotesList(notes, query, parser, viewModel, onOpenNote, openRef, onOpenReader)
+                else -> NotesList(notes, query, parser, viewModel, onOpenNote, openRef, onOpenReader, onOpenBook)
             }
         }
         ExtendedFloatingActionButton(
@@ -224,6 +225,7 @@ private fun NotesList(
     onOpenNote: (String) -> Unit,
     onRef: (BibleRef) -> Unit,
     onOpenReader: (Int, Int, Int?) -> Unit,
+    onOpenBook: (String, Int, Int) -> Unit,
 ) {
     if (notes.isEmpty()) {
         EmptyState(if (query.isBlank()) "No notes yet. Select verses in the reader, or tap New note." else "No notes match “$query”.")
@@ -254,7 +256,7 @@ private fun NotesList(
                     ) { Text("Delete", color = MaterialTheme.colorScheme.onErrorContainer) }
                 },
             ) {
-                NoteCard(note, parser, viewModel, onClick = { onOpenNote(note.id) }, onRef = onRef, onOpenReader = onOpenReader)
+                NoteCard(note, parser, viewModel, onClick = { onOpenNote(note.id) }, onRef = onRef, onOpenReader = onOpenReader, onOpenBook = onOpenBook)
             }
         }
     }
@@ -270,6 +272,7 @@ private fun NoteCard(
     onClick: () -> Unit,
     onRef: (BibleRef) -> Unit,
     onOpenReader: (Int, Int, Int?) -> Unit,
+    onOpenBook: (String, Int, Int) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     Surface(
@@ -285,6 +288,20 @@ private fun NoteCard(
                 if (note.kind.isDated) {
                     // Daily and plan-day notes are filed by date, not by passage.
                     DatedLabel(note)
+                } else if (note.kind == NoteKind.BOOK && !note.bookId.isNullOrBlank()) {
+                    val bookId = note.bookId!!
+                    val sec = note.bookSection ?: 0
+                    val blk = note.bookStart ?: 0
+                    val base = note.bookTitle?.takeIf { it.isNotBlank() } ?: bookId
+                    val suffix = buildString {
+                        append(" · §").append(sec + 1)
+                        if (blk > 0) append(" ¶").append(blk)
+                    }
+                    AssistChip(
+                        onClick = { onOpenBook(bookId, sec, blk) },
+                        label = { Text("$base$suffix") },
+                        leadingIcon = { Icon(Icons.Outlined.MenuBook, null, Modifier.size(18.dp)) },
+                    )
                 } else if (note.kind != NoteKind.FREE && start != null) {
                     val id = VerseId(start)
                     AssistChip(
@@ -310,7 +327,13 @@ private fun NoteCard(
                 val link = scheme.primary
                 val text = remember(preview, parser) {
                     val spans = MarkdownDoc.spans(preview, parser)
-                    spansToAnnotated(spans, link, scheme.surfaceContainerHighest, onRef)
+                    spansToAnnotated(
+                        spans,
+                        link,
+                        scheme.surfaceContainerHighest,
+                        onRef,
+                        onBookLink = { b -> onOpenBook(b.bookId, b.section, b.start) },
+                    )
                 }
                 Text(
                     text,

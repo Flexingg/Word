@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { useAuth } from '../../auth/AuthContext';
-import { overlaps, rangeLabel, scheduleItemFromText, type Study, type StudyItem } from '../../lib/circles/extras';
+import { followBookTarget, followLive, followTarget, overlaps, rangeLabel, scheduleItemFromText, type Study, type StudyItem } from '../../lib/circles/extras';
 import { localDay, timeAgo } from '../../lib/circles/model';
 import { decodeVerseId, readPath } from '../../lib/bible';
 import { toast } from '../../lib/stores';
@@ -10,20 +10,21 @@ import { whoOf, type Who } from './api';
 import * as api2 from './api2';
 import { startFollowing, startLeading } from './follow';
 import { useActivity, useMembers, useMyCircles } from './hooks';
-import { useAnswers, useQuestions, useStudies, useStudyNotes, type Question } from './hooks2';
+import { useAnswers, useCircleBooks, useQuestions, useStudies, useStudyNotes, type Question } from './hooks2';
 import { Passage } from './Passage';
 import { NoteRow } from './SharedNotes';
 import { useNames } from './ui';
 import { VerseActivityCard } from './VerseActivityCard';
-import { followLive } from '../../lib/circles/extras';
 import s from './circles.module.css';
 
 const fail = (what: string) => (e: unknown) => toast(`${what}: ${e instanceof Error ? e.message : String(e)}`, { kind: 'error' });
 
 function StudyForm({ cid, me, study, onClose }: { cid: string; me: Who; study?: Study; onClose: (id?: string) => void }) {
+  const circleBooks = useCircleBooks(cid);
   const [title, setTitle] = useState(study?.title ?? '');
   const [description, setDescription] = useState(study?.description ?? '');
   const [schedule, setSchedule] = useState<StudyItem[]>(study?.schedule ?? []);
+  const [bookId, setBookId] = useState(study?.bookId ?? '');
   const [passage, setPassage] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -37,11 +38,15 @@ function StudyForm({ cid, me, study, onClose }: { cid: string; me: Who; study?: 
   const save = async () => {
     if (!title.trim() || busy) return;
     setBusy(true);
+    const chosenBook = circleBooks.data.find((b) => b.id === bookId);
+    const bookFields = bookId
+      ? { bookId, bookTitle: chosenBook?.title ?? study?.bookTitle ?? '' }
+      : { bookId: null, bookTitle: null };
     try {
       if (study) {
-        await api2.updateStudy(cid, study.id, { title, description, schedule, current: study.current });
+        await api2.updateStudy(cid, study.id, { title, description, schedule, current: study.current, ...bookFields });
         onClose(study.id);
-      } else onClose(await api2.createStudy(cid, me, { title, description, schedule }));
+      } else onClose(await api2.createStudy(cid, me, { title, description, schedule, ...(bookId ? bookFields : {}) }));
     } catch (e) {
       fail('Could not save the study')(e);
     } finally {
@@ -65,6 +70,19 @@ function StudyForm({ cid, me, study, onClose }: { cid: string; me: Who; study?: 
           Description (optional)
           <textarea value={description} maxLength={2000} onChange={(e) => setDescription(e.target.value)} />
         </label>
+        {circleBooks.data.length > 0 && (
+          <label className={s.field}>
+            Companion book (optional)
+            <select value={bookId} onChange={(e) => setBookId(e.target.value)}>
+              <option value="">None</option>
+              {circleBooks.data.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.title}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <h3 className={s.sectionTitle}>Schedule</h3>
         <ol className={s.list}>
           {schedule.map((it, i) => (
@@ -249,6 +267,14 @@ export function StudyPage() {
         </section>
       )}
 
+      {study.bookId && (
+        <div className={s.actions}>
+          <Button size="sm" variant="tonal" icon="read" to={`/books/${study.bookId}/0`}>
+            Open {study.bookTitle || 'book'}
+          </Button>
+        </div>
+      )}
+
       {item && (
         <Card variant="tonal" padding="lg">
           <Passage range={item} />
@@ -273,7 +299,13 @@ export function StudyPage() {
                 icon="eye"
                 onClick={() => {
                   startFollowing({ cid, sid });
-                  navigate(readPath(decodeVerseId(study.follow!.verse ?? study.follow!.start)));
+                  const bookT = followBookTarget(study.follow!);
+                  if (bookT) {
+                    navigate(`/books/${bookT.bookId}/${bookT.section}${bookT.block > 0 ? `?block=${bookT.block}` : ''}`);
+                    return;
+                  }
+                  const bibleT = followTarget(study.follow!);
+                  if (bibleT) navigate(readPath(bibleT));
                 }}
               >
                 Follow {study.follow!.name || 'the leader'}

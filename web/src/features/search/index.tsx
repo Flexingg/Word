@@ -6,13 +6,14 @@ import { isEmpty } from '../../lib/search/merge';
 import { loadRecent, recordRecent, saveRecent } from '../../lib/search/recent';
 import { ALL_SCOPE, type Scope, type SearchDomain } from '../../lib/search/types';
 import { Button, Chip, Icon, IconButton, PageHeader, Spinner, Tabs } from '../../ui';
-import { MarkRow, NoteRow, ReferenceRow, StrongsHeader, VerseRow, WordRow } from './Results';
+import { BookRow, MarkRow, NoteRow, ReferenceRow, StrongsHeader, VerseRow, WordRow } from './Results';
 import { bookOptions, useSearch, useWarmDb } from './useSearch';
 import s from './search.module.css';
 
 const TABS: { value: SearchDomain; label: string }[] = [
   { value: 'all', label: 'All' },
   { value: 'verses', label: 'Verses' },
+  { value: 'books', label: 'Books' },
   { value: 'notes', label: 'Notes' },
   { value: 'marks', label: 'Marks' },
   { value: 'words', label: 'Words' },
@@ -220,6 +221,15 @@ export default function SearchPage() {
             {results.words.map((w) => (
               <li key={w.strongs}>
                 <WordRow hit={w} onPick={(code) => { remember(code); setQuery(code); }} />
+              </li>
+            ))}
+          </Section>
+        )}
+        {results.books.length > 0 && (
+          <Section title="Books" more={results.more.books} onMore={() => setDomain('books')}>
+            {results.books.map((b) => (
+              <li key={`${b.bookId}-${b.sectionIdx}-${b.blockIdx}`}>
+                <BookRow hit={b} onPick={pick} />
               </li>
             ))}
           </Section>

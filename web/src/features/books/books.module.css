@@ -1,0 +1,356 @@
+/* Books library & reader styles using tokens from styles/tokens.css only. */
+
+.page {
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 0 var(--gutter) calc(var(--nav-h) + var(--nav-gap) + var(--mini-h) + 48px);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.dropzone {
+  border: 2px dashed var(--outline-soft);
+  border-radius: var(--radius);
+  padding: 24px 16px;
+  text-align: center;
+  background: var(--surface-1);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  transition: border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);
+}
+
+.dropzoneActive {
+  border-color: var(--primary);
+  background: var(--surface-2);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sectionHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sectionTitle {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin: 0;
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.bookCard {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.bookHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.bookTitle {
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--text);
+  margin: 0;
+}
+
+.muted {
+  color: var(--text-muted);
+  font-size: 0.875rem;
+  margin: 0;
+}
+
+.small {
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+
+.progressTrack {
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+  overflow: hidden;
+}
+
+.progressFill {
+  height: 100%;
+  background: var(--primary);
+  border-radius: var(--radius-pill);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ---- reader ---- */
+
+.readerHeader {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--outline-soft);
+}
+
+.readerTitleWrap {
+  flex: 1;
+  min-width: 0;
+}
+
+.readerBookTitle {
+  font-size: 0.95rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.readerSecTitle {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.prose {
+  font-family: var(--font-scripture);
+  font-size: 1.08rem;
+  line-height: 1.75;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.block {
+  position: relative;
+  padding: 6px 10px;
+  border-radius: var(--radius-xs);
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-out);
+  border-left: 3px solid transparent;
+}
+
+.block:hover {
+  background: var(--surface-2);
+}
+
+.blockSelected {
+  outline: 2px solid var(--primary);
+  background: var(--surface-2);
+}
+
+.blockHeading {
+  font-family: var(--font-ui);
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1.3;
+  margin-top: 8px;
+}
+
+.blockSubheading {
+  font-family: var(--font-ui);
+  font-size: 1.1rem;
+  font-weight: 600;
+  line-height: 1.35;
+  margin-top: 6px;
+}
+
+.blockPoetry {
+  padding-inline-start: 22px;
+  font-style: italic;
+  color: var(--text-muted);
+}
+
+.blockMeta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-inline-end: 8px;
+  vertical-align: baseline;
+  font-family: var(--font-ui);
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  user-select: none;
+}
+
+.circleDots {
+  display: inline-flex;
+  gap: 3px;
+  margin-inline-start: 6px;
+  vertical-align: middle;
+}
+
+.circleDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.smallCaps {
+  font-variant: small-caps;
+}
+
+.refBtn {
+  display: inline;
+  padding: 0 2px;
+  margin: 0;
+  border: 0;
+  background: none;
+  color: var(--primary);
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.refBtn:hover {
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+  border-radius: 4px;
+}
+
+.footerNav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--outline-soft);
+}
+
+/* ---- selection action bar ---- */
+
+.actionBar {
+  position: sticky;
+  bottom: calc(var(--nav-h) + var(--nav-gap) + var(--mini-h) + 8px);
+  z-index: var(--z-header);
+  background: var(--glass-solid);
+  border: 1px solid var(--outline-soft);
+  border-radius: var(--radius);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: 0 8px 24px var(--glass-shadow);
+}
+
+.swatches {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.swatch {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2px solid var(--outline-soft);
+  cursor: pointer;
+  padding: 0;
+}
+
+.swatchActive {
+  border-color: var(--primary);
+  transform: scale(1.1);
+}
+
+/* ---- forms & sheets ---- */
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+
+.field input,
+.field select,
+.field textarea {
+  font: inherit;
+  color: var(--text);
+  background: var(--surface-2);
+  border: 1px solid var(--outline-soft);
+  border-radius: var(--radius-xs);
+  padding: 8px 10px;
+}
+
+.field textarea {
+  min-height: 76px;
+  resize: vertical;
+}
+
+.tocItem {
+  display: flex;
+  width: 100%;
+  text-align: left;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  font: inherit;
+}
+
+.tocItem:hover {
+  background: var(--surface-2);
+}
+
+.tocItemActive {
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+  font-weight: 600;
+}
+
+.error {
+  color: var(--danger);
+  font-size: 0.85rem;
+  margin: 0;
+}
+
+.center {
+  display: flex;
+  justify-content: center;
+  padding: 32px;
+}

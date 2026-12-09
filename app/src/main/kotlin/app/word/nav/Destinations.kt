@@ -35,8 +35,8 @@ import kotlinx.serialization.Serializable
 /** Settings, Library: the sideloaded commentaries, translations and books. */
 @Serializable data object Library
 
-/** A book module (creed, document) from the library, opened at section [section]. */
-@Serializable data class ModuleBook(val moduleId: String, val section: Int = 0)
+/** A book module (book, creed, document) from the library, opened at [section] and scrolled to [block]. */
+@Serializable data class ModuleBook(val moduleId: String, val section: Int = 0, val block: Int = 0)
 
 /** Heatmap, coverage map and milestones. Deep link: `word://progress`. */
 @Serializable data object Progress
@@ -78,10 +78,11 @@ import kotlinx.serialization.Serializable
 @Serializable data class DonkeyAsk(val q: String? = null)
 
 /**
- * The note editor. Open an existing note with [noteId]; start a new one with [kind] (verse, chapter, free) and,
- * for anchored notes, [anchorStart]/[anchorEnd] (VerseId values; chapter notes use verse 0, a run of chapters ends at
- * [app.word.core.model.VerseId.END_OF_CHAPTER]). A daily note is `kind = "day"` with its [day] (ISO date); a plan-day
- * note is `kind = "plan"` with [planId], [planDay] and [day]. [title] pre-fills the title of a new note.
+ * The note editor. Open an existing note with [noteId]; start a new one with [kind] (verse, chapter, free, day, plan,
+ * book) and, for anchored notes, [anchorStart]/[anchorEnd] (VerseId values; chapter notes use verse 0, a run of chapters ends
+ * at [app.word.core.model.VerseId.END_OF_CHAPTER]). A daily note is `kind = "day"` with its [day] (ISO date); a plan-day
+ * note is `kind = "plan"` with [planId], [planDay] and [day]; a book note is `kind = "book"` with [bookId]/[bookSection]/
+ * [bookStart]/[bookEnd]. [title] pre-fills the title of a new note.
  */
 @Serializable data class NoteEditor(
     val noteId: String? = null,
@@ -92,6 +93,12 @@ import kotlinx.serialization.Serializable
     val day: String? = null,
     val planId: String? = null,
     val planDay: Int? = null,
+    val bookId: String? = null,
+    val bookTitle: String? = null,
+    val bookSection: Int? = null,
+    val bookStart: Int? = null,
+    val bookEnd: Int? = null,
+    val bookQuote: String? = null,
 )
 
 /**

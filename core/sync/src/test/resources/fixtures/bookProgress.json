@@ -1,0 +1,21 @@
+[
+  {
+    "id": "confessions-1",
+    "fields": {
+      "section": 1,
+      "block": 4,
+      "scrollOffset": 120,
+      "readSections": [
+        0,
+        1
+      ],
+      "created": {
+        "__ts": 1700000000000
+      },
+      "updated": {
+        "__ts": 1700000000100
+      },
+      "deleted": false
+    }
+  }
+]

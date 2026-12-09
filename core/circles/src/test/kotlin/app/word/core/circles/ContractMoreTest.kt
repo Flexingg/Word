@@ -95,4 +95,78 @@ class ContractMoreTest {
         assertEquals(VerseOfWeek(VerseRange(1, 2), "u", 9L), c.verseOfWeek)
         assertNull(Contract.circleFromMap("c", mapOf("name" to "x")).verseOfWeek)
     }
+
+    @Test fun circleBookAndChapterRoundTripAndRulesCaps() {
+        val metaMap = ContractMore.newCircleBook(
+            title = "Mere Christianity",
+            author = "C. S. Lewis",
+            language = "en",
+            about = "Summary",
+            format = "",
+            contentHash = "h1",
+            sectionCount = 0,
+            toc = listOf(CircleBookTocEntry(0, 0, "Preface"), CircleBookTocEntry(1, 2, "Right & Wrong")),
+            uid = "u1",
+            authorName = "Alice",
+        )
+        assertEquals(setOf("title", "author", "language", "about", "format", "contentHash", "sectionCount", "toc", "addedBy", "addedByName", "created", "updated"), metaMap.keys)
+        assertEquals(1, metaMap["sectionCount"])
+        assertEquals("book", metaMap["format"])
+        @Suppress("UNCHECKED_CAST")
+        val tocList = metaMap["toc"] as List<Map<String, Any?>>
+        assertEquals(1, tocList[0]["level"])
+        val parsedMeta = ContractMore.circleBookFromMap("mere", metaMap + mapOf("created" to 1L, "updated" to 2L))
+        assertEquals("Mere Christianity", parsedMeta.title)
+        assertEquals(1, parsedMeta.toc[0].level)
+
+        val chMap = ContractMore.circleBookChapterToMap(CircleBookChapter(0, 0, "Preface", "Body"))
+        assertEquals(setOf("idx", "level", "title", "text", "updated"), chMap.keys)
+        assertEquals(1, chMap["level"])
+        val parsedCh = ContractMore.circleBookChapterFromMap(chMap)!!
+        assertEquals(1, parsedCh.level)
+        assertEquals("Body", parsedCh.text)
+    }
+
+    @Test fun crossRefAndBookNoteAndBookQuoteMatchRules() {
+        val xrefMap = ContractMore.newCrossRef(
+            sourceKind = "book",
+            sourceBookId = "mere",
+            sourceSection = 0,
+            sourceStart = 1,
+            sourceEnd = 2,
+            targetKind = "bible",
+            targetBookId = null,
+            targetSection = null,
+            targetStart = 43003016,
+            targetEnd = 43003016,
+            sourceLabel = "Mere 1:1",
+            targetLabel = "John 3:16",
+            note = "Parallel",
+            uid = "u1",
+            authorName = "Alice",
+        )
+        assertEquals(17, xrefMap.size)
+        assertNull(xrefMap["targetBookId"])
+        assertNull(xrefMap["targetSection"])
+        val parsedXref = ContractMore.crossRefFromMap("x1", xrefMap)!!
+        assertEquals("mere", parsedXref.sourceBookId)
+        assertEquals(43003016, parsedXref.targetStart)
+
+        val br = BookRef("mere", "Mere", 1, "Ch 1", 2, 3, "Snippet")
+        val noteMap = ContractMore.newNote("On Pride", NoteKinds.NOTE, "u1", bookRef = br)
+        val parsedNote = ContractMore.noteFromMap("n1", noteMap)
+        assertEquals(br, parsedNote.bookRef)
+
+        val actMap = ContractMore.bookQuoteActivity("u1", "Alice", SharedBookQuote("mere", "Mere", 0, "Pref", 1, 1, "Hi", "Nice"), "Alice shared")
+        assertEquals("book", actMap["type"])
+        val parsedAct = Contract.activityFromMap("c1", "a1", actMap)
+        assertEquals("Hi", parsedAct.bookQuote?.quote)
+
+        val followMap = ContractMore.bookFollowWrite("u1", "Alice", "mere", 2, 5)
+        val st = ContractMore.studyFromMap("s1", mapOf("title" to "Book Study", "bookId" to "mere", "bookTitle" to "Mere") + followMap)
+        assertEquals("mere", st.bookId)
+        assertEquals("mere", st.follow?.bookId)
+        assertEquals(2, st.follow?.section)
+        assertEquals(5, st.follow?.block)
+    }
 }

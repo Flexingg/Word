@@ -15,13 +15,21 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.CloudDownload
+import androidx.compose.material.icons.outlined.CloudDone
+import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -34,9 +42,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.word.core.circles.Circle
+import app.word.core.data.BookProgress
 import app.word.core.designsystem.FluidGroup
 import app.word.core.designsystem.FluidGroupDivider
 import app.word.core.designsystem.FluidScaffold
@@ -53,23 +64,32 @@ import app.word.core.designsystem.fluidTopAppBarColors
 import app.word.core.modules.ImportState
 import app.word.core.modules.ModuleInfo
 import app.word.core.modules.ModuleType
+import app.word.core.sync.CloudBookMeta
 
 /**
- * Settings, Library: sideload commentaries, extra translations and documents to read next to the BSB.
- * Nothing is bundled or downloaded; every module comes from a file the user picks.
+ * Settings, Library: sideload books (EPUB/TXT/Markdown), commentaries, and extra translations to read next to the BSB.
+ * Nothing is bundled; every module comes from a file the user picks or the user's own cloud-synced books.
  */
 @Composable
 fun LibraryScreen(
     onBack: () -> Unit,
     onOpenBook: (moduleId: String) -> Unit,
     modifier: Modifier = Modifier,
+    onShareBookToCircle: ((module: ModuleInfo, circleId: String) -> Unit)? = null,
     viewModel: LibraryViewModel = hiltViewModel(),
 ) {
     val modules by viewModel.modules.collectAsStateWithLifecycle()
     val importState by viewModel.importState.collectAsStateWithLifecycle()
+    val account by viewModel.account.collectAsStateWithLifecycle()
+    val cloudBooks by viewModel.cloudBooks.collectAsStateWithLifecycle()
+    val bookProgress by viewModel.bookProgress.collectAsStateWithLifecycle()
+    val busyBookIds by viewModel.busyBookIds.collectAsStateWithLifecycle()
+    val circles by viewModel.circles.collectAsStateWithLifecycle()
+
     val snackbar = remember { SnackbarHostState() }
     var details by remember { mutableStateOf<ModuleInfo?>(null) }
     var confirmDelete by remember { mutableStateOf<ModuleInfo?>(null) }
+    var shareTarget by remember { mutableStateOf<ModuleInfo?>(null) }
     LaunchedEffect(viewModel) { viewModel.messages.collect { snackbar.showSnackbar(it) } }
 
     val pickModule = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(viewModel::importModule) }
@@ -96,20 +116,20 @@ fun LibraryScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                "Add open-format Bible modules from files on your phone and read them next to the BSB: commentaries, other translations and documents such as creeds. Word never downloads or bundles modules; check each one's license in its About.",
+                "Add EPUB books, Markdown/text documents, commentaries, and translations to read alongside the Bible.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
             )
             Text(
-                "Formats: SWORD module (.zip, zText/zCom/RawText/RawCom, KJV verse numbering), USFM (.usfm, .sfm or a .zip of them), OSIS (.xml, .osis), documents (.md, .txt).",
+                "Formats: books (.epub, .txt, .md), SWORD module (.zip), USFM (.usfm, .sfm, .zip), OSIS (.xml, .osis).",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 4.dp),
             )
 
             val running = importState as? ImportState.Running
-            FilledTonalButton(onClick = { pickModule.launch(arrayOf("*/*")) }, enabled = running == null) { Text("Import a module") }
+            FilledTonalButton(onClick = { pickModule.launch(arrayOf("*/*")) }, enabled = running == null) { Text("Import a book or module") }
             if (running != null) {
                 Text("Importing ${running.name}", style = MaterialTheme.typography.labelLarge)
                 LinearProgressIndicator(progress = { running.fraction }, modifier = Modifier.fillMaxWidth())
@@ -119,7 +139,41 @@ fun LibraryScreen(
                 TextButton(onClick = viewModel::dismissImportResult) { Text("Dismiss") }
             }
 
-            for ((type, title) in SECTIONS) {
+            val books = modules.filter { it.type == ModuleType.BOOK }
+            if (books.isNotEmpty()) {
+                FluidSectionHeader("Books")
+                FluidGroup {
+                    books.forEachIndexed { i, m ->
+                        if (i > 0) FluidGroupDivider()
+                        BookLibraryRow(
+                            m = m,
+                            progress = bookProgress[m.id],
+                            onOpen = { onOpenBook(m.id) },
+                            onDetails = { details = m },
+                        )
+                    }
+                }
+            }
+
+            if (account != null) {
+                val installedIds = modules.map { it.id }.toSet()
+                val availableCloud = cloudBooks.filter { it.id !in installedIds }
+                if (availableCloud.isNotEmpty()) {
+                    FluidSectionHeader("Available in your cloud")
+                    FluidGroup {
+                        availableCloud.forEachIndexed { i, cb ->
+                            if (i > 0) FluidGroupDivider()
+                            CloudBookRow(
+                                meta = cb,
+                                busy = cb.id in busyBookIds,
+                                onDownload = { viewModel.downloadCloudBook(cb) },
+                            )
+                        }
+                    }
+                }
+            }
+
+            for ((type, title) in EXTRA_SECTIONS) {
                 val of = modules.filter { it.type == type }
                 if (of.isEmpty()) continue
                 FluidSectionHeader(title)
@@ -154,16 +208,43 @@ fun LibraryScreen(
         }
     }
 
-    // After an import: show the module's license, so it is read before the module is used.
     (importState as? ImportState.Done)?.let { done ->
-        AboutDialog(done.module, title = "Imported: ${done.module.name}", onDismiss = viewModel::dismissImportResult)
+        AboutDialog(
+            m = done.module,
+            title = "Imported: ${done.module.name}",
+            onDismiss = viewModel::dismissImportResult,
+            onOpen = if (done.module.type == ModuleType.BOOK) ({
+                val id = done.module.id
+                viewModel.dismissImportResult()
+                onOpenBook(id)
+            }) else null,
+        )
     }
     details?.let { m ->
+        val current = modules.firstOrNull { it.id == m.id } ?: m
         AboutDialog(
-            m,
+            m = current,
             onDismiss = { details = null },
-            onOpen = if (m.type == ModuleType.BOOK) ({ details = null; onOpenBook(m.id) }) else null,
-            onDelete = { details = null; confirmDelete = m },
+            onOpen = if (current.type == ModuleType.BOOK) ({ details = null; onOpenBook(current.id) }) else null,
+            onDelete = { details = null; confirmDelete = current },
+            canSync = current.type == ModuleType.BOOK && account != null,
+            syncBusy = current.id in busyBookIds,
+            onToggleSync = { enabled -> viewModel.toggleCloudSync(current, enabled) },
+            onShareToCircle = if (current.type == ModuleType.BOOK && circles.isNotEmpty() && (viewModel.circlesAvailable || onShareBookToCircle != null)) ({
+                details = null
+                shareTarget = current
+            }) else null,
+        )
+    }
+    shareTarget?.let { m ->
+        CirclePickerDialog(
+            book = m,
+            circles = circles,
+            onPick = { cid ->
+                shareTarget = null
+                if (onShareBookToCircle != null) onShareBookToCircle(m, cid) else viewModel.shareBookToCircle(m, cid)
+            },
+            onDismiss = { shareTarget = null },
         )
     }
     confirmDelete?.let { m ->
@@ -177,11 +258,84 @@ fun LibraryScreen(
     }
 }
 
-private val SECTIONS = listOf(
+private val EXTRA_SECTIONS = listOf(
     ModuleType.COMMENTARY to "Commentaries",
     ModuleType.BIBLE to "Translations",
-    ModuleType.BOOK to "Books and documents",
 )
+
+@Composable
+private fun BookLibraryRow(
+    m: ModuleInfo,
+    progress: BookProgress?,
+    onOpen: () -> Unit,
+    onDetails: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(m.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val author = m.author.ifBlank { null }
+            val progText = if (progress != null && m.entryCount > 0) "${progress.readSections.size}/${m.entryCount} sections" else null
+            Text(
+                listOfNotNull(author, m.format.uppercase().ifBlank { null }, progText, formatSize(m.sizeBytes)).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (m.synced || m.circleIds.isNotEmpty()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
+                    if (m.synced) {
+                        AssistChip(
+                            onClick = onDetails,
+                            label = { Text("Synced", style = MaterialTheme.typography.labelSmall) },
+                            leadingIcon = { Icon(Icons.Outlined.CloudDone, null, Modifier.width(14.dp)) },
+                        )
+                    }
+                    if (m.circleIds.isNotEmpty()) {
+                        AssistChip(
+                            onClick = onDetails,
+                            label = { Text("Shared", style = MaterialTheme.typography.labelSmall) },
+                            leadingIcon = { Icon(Icons.Outlined.Groups, null, Modifier.width(14.dp)) },
+                        )
+                    }
+                }
+            }
+        }
+        IconButton(onClick = onDetails) {
+            Icon(Icons.Outlined.Info, contentDescription = "Book info and options")
+        }
+    }
+}
+
+@Composable
+private fun CloudBookRow(meta: CloudBookMeta, busy: Boolean, onDownload: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(meta.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(
+                listOfNotNull(
+                    meta.author.ifBlank { null },
+                    meta.format.uppercase().ifBlank { null },
+                    "${meta.sectionCount} sections".takeIf { meta.sectionCount > 0 },
+                ).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        OutlinedButton(onClick = onDownload, enabled = !busy) {
+            Icon(Icons.Outlined.CloudDownload, null, Modifier.width(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(if (busy) "…" else "Download")
+        }
+    }
+}
 
 @Composable
 private fun ModuleRow(m: ModuleInfo, onClick: () -> Unit) {
@@ -203,17 +357,48 @@ private fun AboutDialog(
     title: String = m.name,
     onOpen: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null,
+    canSync: Boolean = false,
+    syncBusy: Boolean = false,
+    onToggleSync: ((Boolean) -> Unit)? = null,
+    onShareToCircle: (() -> Unit)? = null,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (m.author.isNotBlank()) {
+                    Text(m.author, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 Text(
                     listOfNotNull(typeLabel(m.type), m.language.ifBlank { null }, m.format.ifBlank { null }, formatSize(m.sizeBytes)).joinToString(" · "),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary,
                 )
+                if (canSync && onToggleSync != null) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text("Sync across my devices", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "Uploads parsed book chapters privately to your account",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(checked = m.synced, onCheckedChange = onToggleSync, enabled = !syncBusy)
+                    }
+                }
+                if (onShareToCircle != null) {
+                    OutlinedButton(onClick = onShareToCircle, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Outlined.Groups, null, Modifier.width(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Share to Circle…")
+                    }
+                }
                 Text("About and license", style = MaterialTheme.typography.titleSmall)
                 Text(m.about.ifBlank { "No license or about text came with this module." }, style = MaterialTheme.typography.bodyMedium)
             }
@@ -225,6 +410,40 @@ private fun AboutDialog(
             }
         },
         dismissButton = onDelete?.let { del -> { TextButton(onClick = del) { Text("Remove") } } },
+    )
+}
+
+@Composable
+private fun CirclePickerDialog(
+    book: ModuleInfo,
+    circles: List<Circle>,
+    onPick: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Share “${book.name}”") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "Choose a Circle to share this book with. Members can download chapters and share notes, highlights, and cross-links.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                circles.forEach { c ->
+                    val already = c.id in book.circleIds
+                    Row(
+                        Modifier.fillMaxWidth().clickable { onPick(c.id) }.padding(vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(c.name, style = MaterialTheme.typography.titleSmall)
+                        if (already) Text("Shared", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
 

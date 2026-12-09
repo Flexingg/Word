@@ -23,17 +23,28 @@ class MarkdownImporter : ModuleImporter {
         val text = source.file.readText(Charsets.UTF_8).removePrefix("﻿")
         if (text.isBlank()) throw ImportException("This file is empty.")
         val title = source.displayName.substringBeforeLast('.')
-        val sections = split(text, title)
+        val useMarkdown = hasMarkdownHeadings(text)
+        val sections = if (useMarkdown) split(text, title) else splitPlainText(text, title)
         // A document with a single top level heading is named by it, otherwise by its file.
         val topLevel = sections.filter { it.level == 1 }
-        val docTitle = if (text.trimStart().startsWith("#") && topLevel.size == 1) topLevel[0].title else title
+        val docTitle = if (useMarkdown && text.trimStart().startsWith("#") && topLevel.size == 1) topLevel[0].title else title
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        for (s in sections) {
+            digest.update(s.title.toByteArray(Charsets.UTF_8))
+            digest.update('\n'.code.toByte())
+            digest.update(s.body.toByteArray(Charsets.UTF_8))
+            digest.update('\n'.code.toByte())
+        }
+        val contentHash = digest.digest().joinToString("") { "%02x".format(it) }
+        val format = if (source.extension == "txt") "txt" else "markdown"
         sink.begin(
             ModuleMeta(
                 id = title.lowercase().replace(Regex("[^a-z0-9_-]"), "_"),
                 name = docTitle,
                 type = ModuleType.BOOK,
                 about = "Imported from ${source.displayName}. No license text came with this file; check the source for its terms.",
-                format = "markdown",
+                format = format,
+                contentHash = contentHash,
             ),
         )
         sections.forEachIndexed { i, s ->
@@ -46,6 +57,21 @@ class MarkdownImporter : ModuleImporter {
 
     companion object {
         private val HEADING = Regex("^(#{1,6})\\s+(.+?)\\s*#*\\s*$")
+        private val TXT_NAMED_HEADING = Regex(
+            "^(?:(?:CHAPTER|Chapter|BOOK|Book|PART|Part)\\s+(?:[IVXLCDM]+|\\d+)(?:\\s*[:.\\-–—]\\s*.+)?|(?:PROLOGUE|Prologue|EPILOGUE|Epilogue|PREFACE|Preface|INTRODUCTION|Introduction)(?:\\s*[:.\\-–—]\\s*.+)?)$",
+        )
+        private val TXT_ROMAN = Regex("^[IVXLCDM]{1,7}\\.?$")
+        private val SETEXT_H1 = Regex("^={3,}\\s*$")
+        private val SETEXT_H2 = Regex("^-{3,}\\s*$")
+
+        private fun hasMarkdownHeadings(text: String): Boolean {
+            var inFence = false
+            for (line in text.replace("\r\n", "\n").replace('\r', '\n').split('\n')) {
+                if (line.trimStart().startsWith("```")) inFence = !inFence
+                else if (!inFence && HEADING.matches(line.trimEnd())) return true
+            }
+            return false
+        }
 
         /** Splits [text] at headings; text before the first one becomes a section titled [fallbackTitle]. */
         fun split(text: String, fallbackTitle: String): List<Section> {
@@ -71,6 +97,74 @@ class MarkdownImporter : ModuleImporter {
                     started = true
                 } else {
                     body.append(line).append('\n')
+                }
+            }
+            close()
+            return out
+        }
+
+        /** Splits plain `.txt` documents at chapter/book/part/Roman/Setext headings when no `#` headings exist. */
+        fun splitPlainText(text: String, fallbackTitle: String): List<Section> {
+            val lines = text.replace("\r\n", "\n").replace('\r', '\n').split('\n')
+            val out = ArrayList<Section>()
+            var level = 1
+            var title = fallbackTitle
+            var body = StringBuilder()
+            var started = false
+            fun close() {
+                val rendered = render(body.toString())
+                if (started || rendered.isNotBlank()) {
+                    out += Section(out.size, level, title.take(200), rendered)
+                }
+                body = StringBuilder()
+            }
+            var i = 0
+            while (i < lines.size) {
+                val trimmed = lines[i].trim()
+                val prevBlank = i == 0 || lines[i - 1].isBlank()
+                val nextTrimmed = lines.getOrNull(i + 1)?.trim().orEmpty()
+                val nextBlank = i + 1 >= lines.size || nextTrimmed.isEmpty()
+
+                val isSetext1 = prevBlank && trimmed.isNotEmpty() && trimmed.length <= 120 && SETEXT_H1.matches(nextTrimmed) && !RULE.matches(trimmed) && BULLET.find(trimmed) == null
+                val isSetext2 = prevBlank && trimmed.isNotEmpty() && trimmed.length <= 120 && SETEXT_H2.matches(nextTrimmed) && !RULE.matches(trimmed) && BULLET.find(trimmed) == null
+                when {
+                    isSetext1 -> {
+                        close()
+                        level = 1
+                        title = trimmed
+                        started = true
+                        i += 2
+                        continue
+                    }
+                    isSetext2 -> {
+                        close()
+                        level = 2
+                        title = trimmed
+                        started = true
+                        i += 2
+                        continue
+                    }
+                    prevBlank && nextBlank && TXT_NAMED_HEADING.matches(trimmed) -> {
+                        close()
+                        val upper = trimmed.uppercase()
+                        level = if (upper.startsWith("CHAPTER")) 1 else 1
+                        title = trimmed
+                        started = true
+                        i++
+                        continue
+                    }
+                    prevBlank && nextBlank && TXT_ROMAN.matches(trimmed) -> {
+                        close()
+                        level = 1
+                        title = trimmed.trimEnd('.')
+                        started = true
+                        i++
+                        continue
+                    }
+                    else -> {
+                        body.append(lines[i]).append('\n')
+                        i++
+                    }
                 }
             }
             close()

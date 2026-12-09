@@ -24,7 +24,8 @@ enum class NoteKind(val id: String) {
     CHAPTER("chapter"),
     FREE("free"),
     DAY("day"),
-    PLAN("plan");
+    PLAN("plan"),
+    BOOK("book");
 
     /** Notes tied to a date or plan day rather than to a passage. */
     val isDated: Boolean get() = this == DAY || this == PLAN

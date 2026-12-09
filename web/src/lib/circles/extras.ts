@@ -46,9 +46,12 @@ export interface StudyItem extends VerseRange {
 export interface FollowState {
   uid: string;
   name: string;
-  start: number;
-  end: number;
+  start: number | null;
+  end: number | null;
   verse: number | null;
+  bookId: string | null;
+  section: number | null;
+  block: number | null;
   atMs: number | null;
 }
 
@@ -58,6 +61,8 @@ export interface Study {
   description: string;
   schedule: StudyItem[];
   current: number;
+  bookId: string | null;
+  bookTitle: string | null;
   follow: FollowState | null;
   createdBy: string;
 }
@@ -79,9 +84,23 @@ export function readStudy(id: string, d: Record<string, unknown>): Study {
   const f = d.follow as Record<string, unknown> | null | undefined;
   const fs = num(f?.start);
   const fe = num(f?.end);
+  const fBookId = typeof f?.bookId === 'string' && f.bookId ? f.bookId : null;
+  const fSection = num(f?.section);
+  const hasBible = fs !== null && fe !== null;
+  const hasBook = fBookId !== null && fSection !== null;
   const follow: FollowState | null =
-    f && typeof f.uid === 'string' && fs !== null && fe !== null
-      ? { uid: f.uid, name: typeof f.name === 'string' ? f.name : '', start: fs, end: fe, verse: num(f.verse), atMs: toMs(f.at) }
+    f && typeof f.uid === 'string' && (hasBible || hasBook)
+      ? {
+          uid: f.uid,
+          name: typeof f.name === 'string' ? f.name : '',
+          start: fs,
+          end: fe,
+          verse: num(f.verse),
+          bookId: fBookId,
+          section: fSection,
+          block: num(f.block),
+          atMs: toMs(f.at),
+        }
       : null;
   const current = num(d.current) ?? 0;
   return {
@@ -90,6 +109,8 @@ export function readStudy(id: string, d: Record<string, unknown>): Study {
     description: typeof d.description === 'string' ? d.description : '',
     schedule,
     current: Math.max(0, Math.min(current, Math.max(0, schedule.length - 1))),
+    bookId: typeof d.bookId === 'string' && d.bookId ? d.bookId : null,
+    bookTitle: typeof d.bookTitle === 'string' && d.bookTitle ? d.bookTitle : null,
     follow,
     createdBy: typeof d.createdBy === 'string' ? d.createdBy : '',
   };
@@ -112,8 +133,15 @@ export const FOLLOW_THROTTLE_MS = 2000;
 export const followLive = (f: FollowState | null, now = Date.now()): f is FollowState => f !== null && (f.atMs == null || now - f.atMs < FOLLOW_STALE_MS);
 
 /** Where a follower's reader should jump: the leader's verse, else the first verse of the leader's range. */
-export function followTarget(f: FollowState): { book: number; chapter: number; verse: number } {
-  return decodeVerseId(f.verse ?? f.start);
+export function followTarget(f: FollowState): { book: number; chapter: number; verse: number } | null {
+  const id = f.verse ?? f.start;
+  return id !== null ? decodeVerseId(id) : null;
+}
+
+/** Where a follower's book reader should jump when the leader is in a book. */
+export function followBookTarget(f: FollowState): { bookId: string; section: number; block: number } | null {
+  if (!f.bookId || f.section === null) return null;
+  return { bookId: f.bookId, section: f.section, block: f.block ?? 1 };
 }
 
 /** Trailing-edge throttle: `fn` runs at most once per `ms`, always with the latest args. Returns `cancel`. */
@@ -258,6 +286,47 @@ export function layerForChapter(layers: readonly { uid: string; name: string; ra
   for (const v of verses) {
     const who = layers.filter((l) => l.ranges.some((r) => v >= r.start && v <= r.end)).map((l) => l.uid);
     if (who.length) out.set(v, who);
+  }
+  return out;
+}
+
+export interface BookLayerSpan {
+  section: number;
+  start: number;
+  end: number;
+}
+
+/** Compact map `{"<section>:<blockStart>-<blockEnd>": "<color>"}` for a Circle book highlights layer. */
+export function buildBookLayerItems(
+  highlights: readonly { section: number; blockStart: number; blockEnd: number; color: string }[],
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const h of highlights.slice(0, LAYER_MAX_ITEMS)) {
+    out[`${h.section}:${h.blockStart}-${h.blockEnd}`] = h.color;
+  }
+  return out;
+}
+
+export function parseBookLayerItems(items: unknown): BookLayerSpan[] {
+  if (!items || typeof items !== 'object') return [];
+  const out: BookLayerSpan[] = [];
+  for (const k of Object.keys(items)) {
+    const m = /^(\d+):(\d+)-(\d+)$/.exec(k);
+    if (m) out.push({ section: Number(m[1]), start: Number(m[2]), end: Number(m[3]) });
+  }
+  return out;
+}
+
+/** 1-based block index -> member uids who highlighted it in `section`. */
+export function bookLayerForSection(
+  layers: readonly { uid: string; spans: readonly BookLayerSpan[] }[],
+  section: number,
+  blockCount: number,
+): Map<number, string[]> {
+  const out = new Map<number, string[]>();
+  for (let b = 1; b <= blockCount; b++) {
+    const who = layers.filter((l) => l.spans.some((s) => s.section === section && b >= s.start && b <= s.end)).map((l) => l.uid);
+    if (who.length) out.set(b, who);
   }
   return out;
 }

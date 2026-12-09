@@ -136,6 +136,7 @@ member can create one; only the author can edit or delete it.
 | `kind` | `"note"` \| `"meeting"` \| `"journal"` \| `"answer"` | `journal` is the couples devotion (C3), one per day, id `journal-YYYY-MM-DD`; `answer` is not used here (answers live under questions) |
 | `studyId` | string? | |
 | `passage` | map? `{start, end}` VerseIds | |
+| `bookRef` | map? `{bookId, bookTitle, section, sectionTitle, start, end, quote?}` | `bookId` ≤ 128, titles ≤ 200, `section`/`start`/`end` ≥ 0, `quote` ≤ 500 |
 | `day` | `"YYYY-MM-DD"`? | for journal and meeting notes |
 | `created`, `updated` | timestamp | |
 
@@ -162,9 +163,11 @@ older than 60 s counts as gone.
 |---|---|
 | `title` | string ≤ 120 |
 | `description` | string ≤ 2000 |
-| `schedule` | list ≤ 200 of maps `{start: VerseId, end: VerseId, label: string ≤ 80, week: int?}` |
+| `bookId` | string? ≤ 128 |
+| `bookTitle` | string? ≤ 200 |
+| `schedule` | list ≤ 200 of maps `{start: VerseId, end: VerseId, label: string ≤ 80, week: int?, bookId?: string, section?: int}` |
 | `current` | int (index into `schedule`) |
-| `follow` | map? `{uid, name, start: VerseId, end: VerseId, verse: VerseId?, at: timestamp}`; null when nobody is leading |
+| `follow` | map? `{uid, name, start?: VerseId, end?: VerseId, verse?: VerseId?, bookId?: string, section?: int, block?: int, at: timestamp}`; null when nobody is leading |
 | `createdBy` | uid |
 | `created`, `updated` | timestamp |
 
@@ -185,6 +188,62 @@ older than 60 s counts as gone.
 
 `.../questions/{qid}/answers/{aid}` holds `text` (≤ 4000), `author`, `authorName`, `created` and `updated`. Any
 member can create one; only the author can edit or delete it.
+
+## Books (imported EPUB / TXT shared to circle)
+
+`circles/{cid}/books/{bookId}`
+
+| field | type | notes |
+|---|---|---|
+| `title` | string ≤ 200 | |
+| `author` | string ≤ 200 | |
+| `language` | string ≤ 32 | |
+| `about` | string ≤ 4000 | |
+| `format` | string ≤ 32 | `"epub"` \| `"markdown"` \| `"txt"` |
+| `contentHash` | string ≤ 128 | |
+| `sectionCount` | int ≥ 1 | |
+| `toc` | list ≤ 500 of maps `{idx: int, level: int, title: string ≤ 200}` | |
+| `addedBy` | uid | equals the creator |
+| `addedByName` | string ≤ 60 | |
+| `created`, `updated` | timestamp | |
+
+- Any member may read or add a book (`addedBy == me`). Only the creator or an owner may delete a book.
+
+`circles/{cid}/books/{bookId}/chapters/{idx}` (doc id is `string(idx)`):
+
+| field | type | notes |
+|---|---|---|
+| `idx` | int ≥ 0 | |
+| `level` | int ≥ 1 | |
+| `title` | string ≤ 200 | |
+| `text` | string ≤ 200 000 | `Mk`-encoded blocks separated by `\n`, so line `i` (1-based `i+1`) is block `i+1` |
+| `updated` | timestamp | |
+
+`circles/{cid}/books/{bookId}/highlights/{uid}` is written only by `uid == me()`, only while `shares.highlights` is true; size < 900 KB.
+
+| field | type | notes |
+|---|---|---|
+| `items` | map ≤ 3000 `{"<section>:<start>-<end>": "<color>"}` | |
+| `margin` | map ≤ 500 `{"<section>:<block>": "<text ≤ 280>"}` | |
+| `updated` | timestamp | |
+
+## Cross-references
+
+`circles/{cid}/crossRefs/{xrefId}`
+
+| field | type | notes |
+|---|---|---|
+| `sourceKind`, `targetKind` | `"bible"` \| `"book"` | |
+| `sourceBookId`, `targetBookId` | string? ≤ 128 | required when kind is `"book"` |
+| `sourceSection`, `targetSection` | int? ≥ 0 | |
+| `sourceStart`, `sourceEnd`, `targetStart`, `targetEnd` | int ≥ 0 | VerseId or 1-based block index (`0` = chapter) |
+| `sourceLabel`, `targetLabel` | string? ≤ 200 | |
+| `note` | string ≤ 500 | |
+| `author` | uid | equals the creator |
+| `authorName` | string ≤ 60 | |
+| `created`, `updated` | timestamp | |
+
+- Any member may read or create (`author == me`). Only the author or an owner may update/delete.
 
 ## Plans together
 
@@ -209,16 +268,17 @@ one, only with `uid == me`, and it is never edited except for `reactions`.
 
 | field | type |
 |---|---|
-| `type` | `"joined"` \| `"prayer"` \| `"prayerUpdate"` \| `"answered"` \| `"note"` \| `"study"` \| `"follow"` \| `"verse"` \| `"plan"` \| `"reading"` \| `"verseOfWeek"` |
+| `type` | `"joined"` \| `"prayer"` \| `"prayerUpdate"` \| `"answered"` \| `"note"` \| `"study"` \| `"follow"` \| `"verse"` \| `"plan"` \| `"reading"` \| `"verseOfWeek"` \| `"book"` \| `"crossRef"` |
 | `uid`, `name` | the actor |
 | `ref` | string? (the path of the related doc) |
 | `summary` | string ≤ 200 (rendered as is) |
 | `verse` | map? `{start, end, comment ≤ 500}` (for `"verse"`, the S6 share) |
+| `bookQuote` | map? `{bookId, bookTitle, section, sectionTitle, start, end, quote ≤ 500, comment ≤ 500}` |
 | `reactions` | map `{uid: "🙏" \| "❤️" \| "🙌" \| "amen"}`; each member writes only their own key |
 | `at` | timestamp |
 
 - **When to write each type** (both clients must do this, because notifications and the future push are driven by activity):
-  - `joined`, `prayer`, `prayerUpdate`, `answered`, `verse` and `verseOfWeek`: on the action.
+  - `joined`, `prayer`, `prayerUpdate`, `answered`, `verse`, `verseOfWeek`, `book` and `crossRef`: on the action.
   - `note`: when a shared note is created (meeting and journal notes included), and on a member's first save to a note
     after 60 minutes without saving it. `ref` is the note path.
   - `study`: when a study is created. `follow`: when a member starts leading (not on each move). `plan`: when a circle
@@ -231,7 +291,7 @@ one, only with `uid == me`, and it is never edited except for `reactions`.
 ## Account deletion
 
 For each circle the user is in:
-1. Delete their `members`, `progress`, `highlights` and presence docs.
+1. Delete their `members`, `progress`, `highlights`, book `highlights` and presence docs.
 2. Remove their `prayedBy` and `reactions` keys where feasible. These are best-effort.
 3. Leave the circle. If they are the last member, delete the circle and all its subcollections.
 

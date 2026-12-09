@@ -22,10 +22,20 @@ object NoteExporter {
     fun year(ms: Long): Int = Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).year
 
     private fun hasAnchor(n: ExportNote) = n.kind != NoteKind.FREE && n.anchorStart != null
+    private fun hasBookAnchor(n: ExportNote) = n.kind == NoteKind.BOOK && !n.bookId.isNullOrBlank()
 
     /** Reference label of an anchored note, or null for free notes. */
-    fun refLabel(n: ExportNote, ctx: ExportContext): String? =
-        if (hasAnchor(n)) RefText.label(n.anchorStart!!, n.anchorEnd, ctx::bookName) else null
+    fun refLabel(n: ExportNote, ctx: ExportContext): String? = when {
+        hasBookAnchor(n) -> app.word.core.model.BookAnchor(
+            bookId = n.bookId!!,
+            bookTitle = n.bookTitle.orEmpty(),
+            section = n.bookSection ?: 0,
+            start = n.bookStart ?: 0,
+            end = n.bookEnd ?: (n.bookStart ?: 0),
+        ).formatLabel()
+        hasAnchor(n) -> RefText.label(n.anchorStart!!, n.anchorEnd, ctx::bookName)
+        else -> null
+    }
 
     /** Title shown as the file's heading: the title, else the reference, else "Untitled note". */
     fun displayTitle(n: ExportNote, ctx: ExportContext): String =
@@ -51,11 +61,29 @@ object NoteExporter {
         n.day?.let { sb.append("date: ").append(it).append('\n') }
         n.planId?.let { sb.append("plan: ").append(yaml(it)).append('\n') }
         n.planDay?.let { sb.append("plan_day: ").append(it).append('\n') }
+        n.bookId?.let { sb.append("book_id: ").append(yaml(it)).append('\n') }
+        n.bookTitle?.takeIf { it.isNotEmpty() }?.let { sb.append("book_title: ").append(yaml(it)).append('\n') }
+        n.bookSection?.let { sb.append("book_section: ").append(it).append('\n') }
+        n.bookStart?.let { sb.append("book_start: ").append(it).append('\n') }
+        n.bookEnd?.let { sb.append("book_end: ").append(it).append('\n') }
+        n.bookQuote?.takeIf { it.isNotEmpty() }?.let { sb.append("book_quote: ").append(yaml(it)).append('\n') }
         yamlList(sb, "tags", n.tags.map(::tagValue))
         yamlList(sb, "refs", listOfNotNull(ref).map { yaml(it) })
         sb.append("---\n\n")
         sb.append("# ").append(title.replace('\n', ' ')).append("\n\n")
-        if (hasAnchor(n)) {
+        if (hasBookAnchor(n)) {
+            val sec = n.bookSection ?: 0
+            val start = n.bookStart ?: 0
+            val end = n.bookEnd ?: start
+            val target = WikiSyntax.formatBookTarget(n.bookId!!, sec, start, end)
+            sb.append("> [[").append(target).append('|').append(ref).append("]]\n")
+            val quote = n.bookQuote?.trim().orEmpty()
+            if (quote.isNotEmpty()) {
+                sb.append(">\n")
+                quote.lines().forEach { sb.append("> ").append(it).append('\n') }
+            }
+            sb.append('\n')
+        } else if (hasAnchor(n)) {
             val start = n.anchorStart!!
             val link = RefText.wikilink(start, n.anchorEnd, ctx::bookName)
             sb.append("> ").append(link).append('\n')

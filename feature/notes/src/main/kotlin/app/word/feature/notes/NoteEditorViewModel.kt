@@ -13,6 +13,9 @@ import app.word.core.model.BibleRef
 import app.word.core.model.NoteKind
 import app.word.core.model.ReferenceParser
 import app.word.core.model.VerseId
+import app.word.core.modules.ModuleInfo
+import app.word.core.modules.ModuleRepository
+import app.word.core.modules.ModuleType
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -46,6 +49,12 @@ data class EditorUiState(
     val day: String? = null,
     val planId: String? = null,
     val planDay: Int? = null,
+    val bookId: String? = null,
+    val bookTitle: String? = null,
+    val bookSection: Int? = null,
+    val bookStart: Int? = null,
+    val bookEnd: Int? = null,
+    val bookQuote: String? = null,
     val isNew: Boolean = true,
     val preview: Boolean = false,
     val missing: Boolean = false,
@@ -79,9 +88,14 @@ data class RefCandidate(
 class NoteEditorViewModel @Inject constructor(
     private val users: UserRepository,
     private val bible: BibleRepository,
+    private val modules: ModuleRepository,
     private val wiki: WikiSource,
     private val handle: SavedStateHandle,
 ) : ViewModel() {
+
+    val installedBooks: StateFlow<List<ModuleInfo>> = modules.modules
+        .map { l -> l.filter { it.type == ModuleType.BOOK } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private val argId: String? = handle["noteId"]
 
@@ -184,12 +198,20 @@ class NoteEditorViewModel @Inject constructor(
                     loaded = true, kind = existing.kind, title = existing.title, body = existing.body, tags = existing.tags,
                     anchorStart = existing.anchorStart, anchorEnd = existing.anchorEnd, isNew = false,
                     day = existing.day, planId = existing.planId, planDay = existing.planDay,
+                    bookId = existing.bookId, bookTitle = existing.bookTitle, bookSection = existing.bookSection,
+                    bookStart = existing.bookStart, bookEnd = existing.bookEnd, bookQuote = existing.bookQuote,
                 )
             } else {
                 val kind = NoteKind.fromId(handle.get<String>("kind"))
                 val day: String? = handle["day"]
                 val planId: String? = handle["planId"]
                 val planDay: Int? = handle["planDay"]
+                val bookId: String? = handle["bookId"]
+                val bookTitle: String? = handle["bookTitle"]
+                val bookSection: Int? = handle["bookSection"]
+                val bookStart: Int? = handle["bookStart"]
+                val bookEnd: Int? = handle["bookEnd"] ?: bookStart
+                val bookQuote: String? = handle["bookQuote"]
                 // One note per date and one per plan day: opening the same one again continues it, never duplicates it.
                 val already = when {
                     kind == NoteKind.DAY && day != null -> runCatching { users.dayNote(java.time.LocalDate.parse(day)) }.getOrNull()
@@ -203,6 +225,8 @@ class NoteEditorViewModel @Inject constructor(
                     _state.value = EditorUiState(
                         loaded = true, kind = already.kind, title = already.title, body = already.body, tags = already.tags,
                         isNew = false, day = already.day, planId = already.planId, planDay = already.planDay,
+                        bookId = already.bookId, bookTitle = already.bookTitle, bookSection = already.bookSection,
+                        bookStart = already.bookStart, bookEnd = already.bookEnd, bookQuote = already.bookQuote,
                     )
                 } else {
                     val s: Int? = handle["anchorStart"]
@@ -211,6 +235,8 @@ class NoteEditorViewModel @Inject constructor(
                         loaded = true, kind = kind, anchorStart = s, anchorEnd = e,
                         title = handle.get<String>("title") ?: defaultTitle(kind, day),
                         day = day, planId = planId, planDay = planDay,
+                        bookId = bookId, bookTitle = bookTitle, bookSection = bookSection,
+                        bookStart = bookStart, bookEnd = bookEnd, bookQuote = bookQuote,
                     )
                 }
             }
@@ -261,9 +287,21 @@ class NoteEditorViewModel @Inject constructor(
         touch()
     }
 
-    /** Detaches the note from its passage; it becomes a free note (daily and plan notes keep their kind). */
+    /** Detaches the note from its passage or book; it becomes a free note (daily and plan notes keep their kind). */
     fun detach() {
-        _state.update { it.copy(kind = if (it.kind.isDated) it.kind else NoteKind.FREE, anchorStart = null, anchorEnd = null) }
+        _state.update {
+            it.copy(
+                kind = if (it.kind.isDated) it.kind else NoteKind.FREE,
+                anchorStart = null,
+                anchorEnd = null,
+                bookId = null,
+                bookTitle = null,
+                bookSection = null,
+                bookStart = null,
+                bookEnd = null,
+                bookQuote = null,
+            )
+        }
         viewModelScope.launch { describeAnchor() }
         touch()
     }
@@ -305,6 +343,8 @@ class NoteEditorViewModel @Inject constructor(
         return Note(
             noteId, s.kind, s.title.trim(), s.body, s.anchorStart, s.anchorEnd, tags, created, System.currentTimeMillis(),
             day = s.day, planId = s.planId, planDay = s.planDay,
+            bookId = s.bookId, bookTitle = s.bookTitle, bookSection = s.bookSection,
+            bookStart = s.bookStart, bookEnd = s.bookEnd, bookQuote = s.bookQuote,
         )
     }
 

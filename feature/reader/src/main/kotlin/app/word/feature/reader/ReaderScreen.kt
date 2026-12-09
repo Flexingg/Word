@@ -51,6 +51,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Notes
@@ -88,6 +89,7 @@ import app.word.core.designsystem.fluid.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import app.word.core.designsystem.fluid.Surface
 import androidx.compose.material3.Text
+import app.word.core.designsystem.fluid.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -150,8 +152,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.ui.graphics.Color
 import app.word.core.data.Note
+import app.word.core.model.CrossLink
+import app.word.core.model.LinkEndpointKind
+import app.word.core.modules.BookBibleRef
+import app.word.feature.library.CrossLinkDialog
 
 /**
  * Slots through which the app adds Circles to the reader without this module knowing the Circles screens: [menu] adds
@@ -173,12 +180,15 @@ fun ReaderScreen(
     onNewNote: (kind: NoteKind, anchorStart: Int, anchorEnd: Int) -> Unit,
     onAskDonkey: ((passageContext: String) -> Unit)? = null,
     circles: ReaderCircles? = null,
+    onOpenBook: (moduleId: String, section: Int, block: Int) -> Unit = { _, _, _ -> },
+    onOpenLibrary: () -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: ReaderViewModel = hiltViewModel(),
     lexiconViewModel: LexiconViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val importedBooks by viewModel.importedBooks.collectAsStateWithLifecycle()
     val follow by viewModel.followVerse.collectAsStateWithLifecycle()
     val loop by viewModel.loop.collectAsStateWithLifecycle()
     val hiddenMarginNotes by viewModel.hiddenNoteCount.collectAsStateWithLifecycle()
@@ -496,6 +506,9 @@ fun ReaderScreen(
             onPick = { b, c -> showPicker = false; viewModel.jumpTo(b, c) },
             onDismiss = { showPicker = false },
             passage = passage,
+            importedBooks = importedBooks,
+            onOpenImportedBook = { bookId -> showPicker = false; onOpenBook(bookId, 0, 0) },
+            onOpenLibrary = { showPicker = false; onOpenLibrary() },
         )
     }
     if (showBookNotes) {
@@ -532,7 +545,29 @@ fun ReaderScreen(
                 viewModel.dismissCrossRefs()
                 viewModel.jumpTo(id.book, id.chapter, id.verse)
             },
+            onOpenBook = { bookId, section, block ->
+                viewModel.dismissCrossRefs()
+                onOpenBook(bookId, section, block)
+            },
+            onAddLink = viewModel::openAddCrossLinkDialog,
+            onDeleteLink = viewModel::deleteCrossLink,
+            onDeleteCircleLink = viewModel::deleteCircleCrossLink,
         )
+        if (cr.showAddDialog) {
+            CrossLinkDialog(
+                sourceLabel = cr.label,
+                installedBooks = cr.installedBooks,
+                parser = cr.parser,
+                bookNames = cr.bibleBookNames,
+                loadSections = viewModel::loadSections,
+                loadBlocks = viewModel::loadBlocks,
+                loadVersePreview = viewModel::loadVersePreview,
+                onSave = viewModel::createBibleCrossLink,
+                onDismiss = viewModel::dismissAddCrossLinkDialog,
+                initialTab = 1,
+                circles = cr.circles,
+            )
+        }
     }
     LibrarySheetHost(librarySheet, onDismiss = { librarySheet = null })
     LexiconSheet(
@@ -916,30 +951,231 @@ private fun CrossRefSheet(
     state: CrossRefState,
     onDismiss: () -> Unit,
     onClick: (VerseId) -> Unit,
+    onOpenBook: (bookId: String, section: Int, block: Int) -> Unit,
+    onAddLink: () -> Unit,
+    onDeleteLink: (String) -> Unit,
+    onDeleteCircleLink: (cid: String, xrefId: String) -> Unit,
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.navigationBarsPadding()) {
-            Text(
-                "Cross-references for ${state.label}",
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
-            )
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "Cross-references for ${state.label}",
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                TextButton(onClick = onAddLink) { Text("+ Add link") }
+            }
             HorizontalDivider()
+            val nothing = state.myLinks.isEmpty() && state.circleLinks.isEmpty() && state.bookBacklinks.isEmpty() && state.refs.isEmpty()
             when {
                 state.loading -> Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) {
                     LoadingIndicator()
                 }
-                state.refs.isEmpty() -> Text(
-                    "No cross-references for this verse.",
+                nothing -> Text(
+                    "No cross-references, links, or book citations for this verse.",
                     modifier = Modifier.padding(24.dp),
                     style = MaterialTheme.typography.bodyLarge,
                 )
-                else -> LazyColumn {
-                    items(state.refs, key = { "${it.target.start.value}-${it.target.end.value}" }) { ref ->
-                        CrossRefRow(ref, onClick = { onClick(ref.target.start) })
+                else -> LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+                    if (state.myLinks.isNotEmpty()) {
+                        item(key = "hdr-my-links") { CrossRefSectionLabel("My links") }
+                        items(state.myLinks, key = { "my-${it.id}" }) { link ->
+                            MyBibleLinkRow(
+                                link = link,
+                                verseStart = state.verseStart,
+                                verseEnd = state.verseEnd,
+                                bookTitles = state.bookTitles,
+                                onOpenBible = onClick,
+                                onOpenBook = onOpenBook,
+                                onDelete = { onDeleteLink(link.id) },
+                            )
+                        }
+                    }
+                    if (state.circleLinks.isNotEmpty()) {
+                        item(key = "hdr-circle-links") { CrossRefSectionLabel("Circle links") }
+                        items(state.circleLinks, key = { "cxl-${it.first}-${it.third.id}" }) { (cid, circleName, link) ->
+                            CircleBibleLinkRow(
+                                circleName = circleName,
+                                link = link,
+                                verseStart = state.verseStart,
+                                verseEnd = state.verseEnd,
+                                bookTitles = state.bookTitles,
+                                onOpenBible = onClick,
+                                onOpenBook = onOpenBook,
+                                onDelete = { onDeleteCircleLink(cid, link.id) },
+                            )
+                        }
+                    }
+                    if (state.bookBacklinks.isNotEmpty()) {
+                        item(key = "hdr-book-cites") { CrossRefSectionLabel("Cited in your books") }
+                        itemsIndexed(state.bookBacklinks, key = { i, r -> "cite-${r.bookId}-${r.sectionIdx}-${r.blockIdx}-$i" }) { _, ref ->
+                            BookCitationRow(
+                                ref = ref,
+                                title = state.bookTitles[ref.bookId] ?: ref.bookTitle.ifBlank { ref.bookId },
+                                onClick = { onOpenBook(ref.bookId, ref.sectionIdx, ref.blockIdx) },
+                            )
+                        }
+                    }
+                    if (state.refs.isNotEmpty()) {
+                        item(key = "hdr-bible-refs") { CrossRefSectionLabel("Scripture cross-references") }
+                        items(state.refs, key = { "bible-${it.target.start.value}-${it.target.end.value}" }) { ref ->
+                            CrossRefRow(ref, onClick = { onClick(ref.target.start) })
+                        }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun CircleBibleLinkRow(
+    circleName: String,
+    link: app.word.core.circles.CircleCrossLink,
+    verseStart: Int,
+    verseEnd: Int,
+    bookTitles: Map<String, String>,
+    onOpenBible: (VerseId) -> Unit,
+    onOpenBook: (bookId: String, section: Int, block: Int) -> Unit,
+    onDelete: () -> Unit,
+) {
+    val srcIsThisBible = link.sourceKind == "bible" && link.sourceStart <= verseEnd && link.sourceEnd >= verseStart
+    val tgtKind = if (srcIsThisBible) link.targetKind else link.sourceKind
+    val tgtBookId = if (srcIsThisBible) link.targetBookId else link.sourceBookId
+    val tgtSection = if (srcIsThisBible) link.targetSection else link.sourceSection
+    val tgtStart = if (srcIsThisBible) link.targetStart else link.sourceStart
+    val rawLabel = if (srcIsThisBible) link.targetLabel else link.sourceLabel
+    val label = rawLabel.ifBlank {
+        if (tgtKind == "book") {
+            val title = bookTitles[tgtBookId] ?: tgtBookId.orEmpty()
+            "$title · §${(tgtSection ?: 0) + 1}" + if (tgtStart > 0) " ¶$tgtStart" else ""
+        } else {
+            "Verse $tgtStart"
+        }
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable {
+                if (tgtKind == "book" && !tgtBookId.isNullOrBlank()) {
+                    onOpenBook(tgtBookId, tgtSection ?: 0, tgtStart)
+                } else {
+                    onOpenBible(VerseId(tgtStart))
+                }
+            }
+            .padding(start = 24.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                "$circleName · ${link.authorName.ifBlank { "Member" }}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.secondary,
+            )
+            Text(label, style = MaterialTheme.typography.titleSmall)
+            if (link.note.isNotBlank()) {
+                Text(
+                    link.note,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        IconButton(onClick = onDelete) {
+            Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete circle link")
+        }
+    }
+}
+
+@Composable
+private fun CrossRefSectionLabel(title: String) {
+    Text(
+        title,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 4.dp),
+    )
+}
+
+@Composable
+private fun MyBibleLinkRow(
+    link: CrossLink,
+    verseStart: Int,
+    verseEnd: Int,
+    bookTitles: Map<String, String>,
+    onOpenBible: (VerseId) -> Unit,
+    onOpenBook: (bookId: String, section: Int, block: Int) -> Unit,
+    onDelete: () -> Unit,
+) {
+    val srcIsThisBible = link.source.kind == LinkEndpointKind.BIBLE &&
+        link.source.start <= verseEnd && link.source.end >= verseStart
+    val other = if (srcIsThisBible) link.target else link.source
+    val rawLabel = if (srcIsThisBible) link.targetLabel else link.sourceLabel
+    val label = rawLabel.ifBlank {
+        if (other.kind == LinkEndpointKind.BOOK) {
+            val title = bookTitles[other.bookId] ?: other.bookId.orEmpty()
+            "$title · §${(other.section ?: 0) + 1}" + if (other.start > 0) " ¶${other.start}" else ""
+        } else {
+            "Verse ${other.start}"
+        }
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable {
+                if (other.kind == LinkEndpointKind.BOOK && !other.bookId.isNullOrBlank()) {
+                    onOpenBook(other.bookId!!, other.section ?: 0, other.start)
+                } else {
+                    onOpenBible(VerseId(other.start))
+                }
+            }
+            .padding(start = 24.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(label, style = MaterialTheme.typography.titleSmall)
+            if (link.note.isNotBlank()) {
+                Text(
+                    link.note,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        IconButton(onClick = onDelete) {
+            Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete link")
+        }
+    }
+}
+
+@Composable
+private fun BookCitationRow(ref: BookBibleRef, title: String, onClick: () -> Unit) {
+    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 24.dp, vertical = 10.dp)) {
+        val loc = listOfNotNull(
+            title,
+            ref.sectionTitle.ifBlank { "Section ${ref.sectionIdx + 1}" },
+            "¶${ref.blockIdx}".takeIf { ref.blockIdx > 0 },
+        ).joinToString(" · ")
+        Text(loc, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
+        if (ref.excerpt.isNotBlank()) {
+            Text(
+                ref.excerpt,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp),
+            )
         }
     }
 }

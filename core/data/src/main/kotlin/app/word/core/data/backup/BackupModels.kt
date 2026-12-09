@@ -1,7 +1,11 @@
 package app.word.core.data.backup
 
+import app.word.core.database.user.BookBookmarkEntity
+import app.word.core.database.user.BookHighlightEntity
+import app.word.core.database.user.BookProgressEntity
 import app.word.core.database.user.BookmarkEntity
 import app.word.core.database.user.ChapterProgressEntity
+import app.word.core.database.user.CrossLinkEntity
 import app.word.core.database.user.CustomPlanEntity
 import app.word.core.database.user.MemoryCardEntity
 import app.word.core.database.user.MemoryReviewEntity
@@ -37,7 +41,7 @@ data class BackupFile(
 ) {
     companion object {
         const val FORMAT = "word-backup"
-        const val CURRENT_VERSION = 6
+        const val CURRENT_VERSION = 7
     }
 }
 
@@ -65,6 +69,11 @@ data class BackupData(
     /** Added in version 6: memory verses (cards with their schedule, deleted ones included, and the review log). */
     val memoryCards: List<MemoryCardDto> = emptyList(),
     val memoryReviews: List<MemoryReviewDto> = emptyList(),
+    /** Added in version 7: imported book study data and bidirectional cross-links. */
+    val bookHighlights: List<BookHighlightDto> = emptyList(),
+    val bookBookmarks: List<BookBookmarkDto> = emptyList(),
+    val bookProgress: List<BookProgressDto> = emptyList(),
+    val crossLinks: List<CrossLinkDto> = emptyList(),
     /** DataStore name to key to value. */
     val settings: Map<String, Map<String, PrefDto>> = emptyMap(),
 )
@@ -88,6 +97,13 @@ data class NoteDto(
     val day: String? = null,
     val planId: String? = null,
     val planDay: Int? = null,
+    /** Added in version 7: imported book notes. */
+    val bookId: String? = null,
+    val bookTitle: String? = null,
+    val bookSection: Int? = null,
+    val bookStart: Int? = null,
+    val bookEnd: Int? = null,
+    val bookQuote: String? = null,
 )
 
 @Serializable data class SessionDto(val start: Long, val end: Long, val kind: String, val verseStart: Int, val verseEnd: Int, val seconds: Int)
@@ -186,7 +202,12 @@ fun PlanSubscribedDto.toEntity() = PlanSubscribedEntity(planId, startDate, mode)
 fun PlanProgressEntity.toDto() = PlanProgressDto(planId, day, completedAt, via)
 fun PlanProgressDto.toEntity() = PlanProgressEntity(planId, day, completedAt, via)
 
-fun NoteDto.toEntity() = NoteEntity(id, kind, title, bodyMd, anchorStart, anchorEnd, created, updated, deleted, day = day, planId = planId, planDay = planDay)
+fun NoteDto.toEntity() = NoteEntity(
+    id, kind, title, bodyMd, anchorStart, anchorEnd, created, updated, deleted,
+    day = day, planId = planId, planDay = planDay,
+    bookId = bookId, bookTitle = bookTitle, bookSection = bookSection,
+    bookStart = bookStart, bookEnd = bookEnd, bookQuote = bookQuote,
+)
 fun PartnerEntity.toDto() = PartnerDto(partnerId, planId, name, planName, startDate, totalDays, completed, asOf, updated)
 fun PartnerDto.toEntity() = PartnerEntity(partnerId, planId, name, planName, startDate, totalDays, completed, asOf, updated)
 fun NoteDto.tagEntities() = tags.distinct().map { NoteTagEntity(id, it) }
@@ -218,3 +239,86 @@ fun MemoryCardDto.toEntity() = MemoryCardEntity(
 )
 fun MemoryReviewEntity.toDto() = MemoryReviewDto(cardId, reviewedAt, rating, state, elapsedDays, scheduledDays)
 fun MemoryReviewDto.toEntity() = MemoryReviewEntity(0, cardId, reviewedAt, rating, state, elapsedDays, scheduledDays)
+
+@Serializable
+data class BookHighlightDto(
+    val id: Long = 0,
+    val bookId: String,
+    val section: Int,
+    val blockStart: Int,
+    val blockEnd: Int,
+    val color: String,
+    val created: Long,
+    val updated: Long,
+    val uuid: String = "",
+)
+
+@Serializable
+data class BookBookmarkDto(
+    val id: Long = 0,
+    val bookId: String,
+    val section: Int,
+    val block: Int,
+    val label: String = "",
+    val created: Long,
+)
+
+@Serializable
+data class BookProgressDto(
+    val bookId: String,
+    val section: Int = 0,
+    val block: Int = 0,
+    val scrollOffset: Int = 0,
+    val readSections: String = "",
+    val updated: Long = 0,
+)
+
+@Serializable
+data class CrossLinkDto(
+    val id: String,
+    val sourceKind: String,
+    val sourceBookId: String? = null,
+    val sourceSection: Int? = null,
+    val sourceStart: Int,
+    val sourceEnd: Int,
+    val targetKind: String,
+    val targetBookId: String? = null,
+    val targetSection: Int? = null,
+    val targetStart: Int,
+    val targetEnd: Int,
+    val sourceLabel: String = "",
+    val targetLabel: String = "",
+    val note: String = "",
+    val created: Long,
+    val updated: Long,
+)
+
+fun BookHighlightEntity.toDto() = BookHighlightDto(id, bookId, section, blockStart, blockEnd, color, created, updated, uuid)
+fun BookHighlightDto.toEntity() = BookHighlightEntity(
+    id = id,
+    bookId = bookId,
+    section = section,
+    blockStart = blockStart,
+    blockEnd = blockEnd,
+    color = color,
+    created = created,
+    updated = updated,
+    uuid = uuid.ifBlank { java.util.UUID.randomUUID().toString() },
+)
+
+fun BookBookmarkEntity.toDto() = BookBookmarkDto(id, bookId, section, block, label, created)
+fun BookBookmarkDto.toEntity() = BookBookmarkEntity(id = id, bookId = bookId, section = section, block = block, label = label, created = created)
+
+fun BookProgressEntity.toDto() = BookProgressDto(bookId, section, block, scrollOffset, readSections, updated)
+fun BookProgressDto.toEntity() = BookProgressEntity(bookId, section, block, scrollOffset, readSections, updated)
+
+fun CrossLinkEntity.toDto() = CrossLinkDto(
+    id, sourceKind, sourceBookId, sourceSection, sourceStart, sourceEnd,
+    targetKind, targetBookId, targetSection, targetStart, targetEnd,
+    sourceLabel, targetLabel, note, created, updated,
+)
+fun CrossLinkDto.toEntity() = CrossLinkEntity(
+    id, sourceKind, sourceBookId, sourceSection, sourceStart, sourceEnd,
+    targetKind, targetBookId, targetSection, targetStart, targetEnd,
+    sourceLabel, targetLabel, note, created, updated,
+)

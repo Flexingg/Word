@@ -43,7 +43,7 @@ object SyncSchema {
                 "`updated` INTEGER NOT NULL, `deleted` INTEGER NOT NULL, PRIMARY KEY(`collection`, `doc_id`))",
         )
         db.execSQL("CREATE TABLE IF NOT EXISTS `sync_meta` (`key` TEXT NOT NULL, `value` TEXT NOT NULL, PRIMARY KEY(`key`))")
-        createTriggers(db, sources.filter { it !in memorySources })
+        createTriggers(db, baseSources(notesSourceV6))
     }
 
     /**
@@ -60,7 +60,70 @@ object SyncSchema {
         )
     }
 
+    /**
+     * Migration 8 -> 9: book notes columns, book highlights/bookmarks/progress, and bidirectional cross-links.
+     * Recreates `sync_notes_update` to include the new `book_*` columns and installs triggers for the new tables.
+     */
+    fun migrate8To9(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `notes` ADD COLUMN `book_id` TEXT")
+        db.execSQL("ALTER TABLE `notes` ADD COLUMN `book_title` TEXT")
+        db.execSQL("ALTER TABLE `notes` ADD COLUMN `book_section` INTEGER")
+        db.execSQL("ALTER TABLE `notes` ADD COLUMN `book_start` INTEGER")
+        db.execSQL("ALTER TABLE `notes` ADD COLUMN `book_end` INTEGER")
+        db.execSQL("ALTER TABLE `notes` ADD COLUMN `book_quote` TEXT")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_notes_book_id_book_section` ON `notes` (`book_id`, `book_section`)")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `book_highlights` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`book_id` TEXT NOT NULL, `section` INTEGER NOT NULL, `block_start` INTEGER NOT NULL, " +
+                "`block_end` INTEGER NOT NULL, `color` TEXT NOT NULL, `created` INTEGER NOT NULL, " +
+                "`updated` INTEGER NOT NULL, `uuid` TEXT NOT NULL DEFAULT '')",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_book_highlights_book_id_section` ON `book_highlights` (`book_id`, `section`)")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_book_highlights_uuid` ON `book_highlights` (`uuid`)")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `book_bookmarks` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`book_id` TEXT NOT NULL, `section` INTEGER NOT NULL, `block` INTEGER NOT NULL, " +
+                "`label` TEXT NOT NULL, `created` INTEGER NOT NULL)",
+        )
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_book_bookmarks_book_id_section_block` ON `book_bookmarks` (`book_id`, `section`, `block`)")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `book_progress` (`book_id` TEXT NOT NULL, `section` INTEGER NOT NULL, " +
+                "`block` INTEGER NOT NULL, `scroll_offset` INTEGER NOT NULL, `read_sections` TEXT NOT NULL, " +
+                "`updated` INTEGER NOT NULL, PRIMARY KEY(`book_id`))",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `cross_links` (`id` TEXT NOT NULL, `source_kind` TEXT NOT NULL, " +
+                "`source_book_id` TEXT, `source_section` INTEGER, `source_start` INTEGER NOT NULL, " +
+                "`source_end` INTEGER NOT NULL, `target_kind` TEXT NOT NULL, `target_book_id` TEXT, " +
+                "`target_section` INTEGER, `target_start` INTEGER NOT NULL, `target_end` INTEGER NOT NULL, " +
+                "`source_label` TEXT NOT NULL, `target_label` TEXT NOT NULL, `note` TEXT NOT NULL, " +
+                "`created` INTEGER NOT NULL, `updated` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_cross_links_source_kind_source_book_id_source_section_source_start` " +
+                "ON `cross_links` (`source_kind`, `source_book_id`, `source_section`, `source_start`)",
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_cross_links_target_kind_target_book_id_target_section_target_start` " +
+                "ON `cross_links` (`target_kind`, `target_book_id`, `target_section`, `target_start`)",
+        )
+        db.execSQL("DROP TRIGGER IF EXISTS `sync_notes_update`")
+        createTriggers(db, listOf(notesSourceV9) + bookSources)
+    }
+
     private class Source(val table: String, val collection: String, val idExpr: String, val updateOf: String? = null)
+
+    private val notesSourceV6 =
+        Source("notes", "notes", "ROW.id", "kind, title, body_md, anchor_start, anchor_end, created, updated, deleted, day, plan_id, plan_day")
+
+    private val notesSourceV9 =
+        Source(
+            "notes",
+            "notes",
+            "ROW.id",
+            "kind, title, body_md, anchor_start, anchor_end, created, updated, deleted, day, plan_id, plan_day, " +
+                "book_id, book_title, book_section, book_start, book_end, book_quote",
+        )
 
     // idExpr is applied to NEW. (insert/update) or OLD. (delete); it uses the `ROW.` placeholder.
     // Tables added in version 7 (their triggers arrive in migration 7 -> 8; migration 5 -> 6 predates the tables).
@@ -70,8 +133,15 @@ object SyncSchema {
         Source("memory_reviews", "memoryReviews", "(ROW.card_id || '_' || ROW.reviewed_at)"),
     )
 
-    private val sources = listOf(
-        Source("notes", "notes", "ROW.id", "kind, title, body_md, anchor_start, anchor_end, created, updated, deleted, day, plan_id, plan_day"),
+    private val bookSources = listOf(
+        Source("book_highlights", "bookHighlights", "ROW.uuid"),
+        Source("book_bookmarks", "bookBookmarks", "(ROW.book_id || ':' || ROW.section || ':' || ROW.block)"),
+        Source("book_progress", "bookProgress", "ROW.book_id"),
+        Source("cross_links", "crossLinks", "ROW.id"),
+    )
+
+    private fun baseSources(notesSource: Source) = listOf(
+        notesSource,
         Source("note_tags", "notes", "ROW.note_id"),
         Source("highlights", "highlights", "ROW.uuid"),
         Source("bookmarks", "bookmarks", "CAST(ROW.verse_id AS TEXT)"),
@@ -89,7 +159,9 @@ object SyncSchema {
         Source("prayers", "prayers", "ROW.id"),
         Source("prayer_verses", "prayers", "ROW.prayer_id"),
         Source("prayer_reminders", "prayers", "ROW.prayer_id"),
-    ) + memorySources
+    )
+
+    private val sources = baseSources(notesSourceV9) + memorySources + bookSources
 
     /** (Re)creates the change-recording triggers. Idempotent. */
     fun createTriggers(db: SupportSQLiteDatabase) = createTriggers(db, sources)
@@ -129,9 +201,14 @@ object SyncCollections {
     const val PRAYERS = "prayers"
     const val MEMORY_CARDS = "memoryCards"
     const val MEMORY_REVIEWS = "memoryReviews"
+    const val BOOK_HIGHLIGHTS = "bookHighlights"
+    const val BOOK_BOOKMARKS = "bookBookmarks"
+    const val BOOK_PROGRESS = "bookProgress"
+    const val CROSS_LINKS = "crossLinks"
 
     val ALL = listOf(
         NOTES, HIGHLIGHTS, BOOKMARKS, SESSIONS, CHAPTER_PROGRESS, CUSTOM_PLANS, PLANS, MILESTONES, VERSE_FLAGS,
         PRAYER_GROUPS, PRAYER_PEOPLE, PRAYERS, MEMORY_CARDS, MEMORY_REVIEWS,
+        BOOK_HIGHLIGHTS, BOOK_BOOKMARKS, BOOK_PROGRESS, CROSS_LINKS,
     )
 }

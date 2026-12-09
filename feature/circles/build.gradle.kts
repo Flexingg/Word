@@ -22,6 +22,7 @@ dependencies {
     implementation(project(":core:circles"))
     implementation(project(":core:data"))
     implementation(project(":core:sync"))
+    implementation(project(":core:modules"))
     implementation(project(":feature:notes"))
     val bom = platform(libs.androidx.compose.bom)
     implementation(bom)

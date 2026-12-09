@@ -1,12 +1,15 @@
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { useAuth } from '../../auth/AuthContext';
-import { LIMITS, allShared, defaultShares, progressLine, type Circle, type Member, type Shares } from '../../lib/circles/model';
+import { saveBook, useLocalBooks } from '../../lib/books/store';
+import { LIMITS, allShared, defaultShares, progressLine, type Circle, type CircleBook, type Member, type Shares } from '../../lib/circles/model';
 import { toast } from '../../lib/stores';
 import { Button, Card, EmptyState, Icon, IconButton, PageHeader, Sheet, Spinner, SyncBadge } from '../../ui';
 import * as api from './api';
+import { downloadCircleBookChapters } from './api2';
 import { ActivityList } from './Activity';
 import { useMembers, useMyCircles, useProgressDocs } from './hooks';
+import { useCircleBooks } from './hooks2';
 import { InviteSheet } from './InviteSheet';
 import { PrayerForm, PrayerListBody } from './Prayers';
 import { VerseOfWeekCard } from './VerseOfWeek';
@@ -114,13 +117,17 @@ function MemberRow({ circle, m, myUid, owner, progress }: { circle: Circle; m: M
 /** /circles/:cid */
 export default function CircleHome() {
   const { cid } = useParams();
+  const navigate = useNavigate();
   const { user } = useAuth();
   const circles = useMyCircles();
   const members = useMembers(cid);
   const progress = useProgressDocs(cid);
+  const circleBooks = useCircleBooks(cid);
+  const localBooks = useLocalBooks();
   const [inviting, setInviting] = useState(false);
   const [settings, setSettings] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
 
   const circle = circles.data.find((c) => c.id === cid);
   if (circles.loading) {
@@ -136,6 +143,37 @@ export default function CircleHome() {
   const owner = circle.owners.includes(user.uid);
   const mine = members.data.find((m) => m.uid === user.uid);
   const me = api.whoOf(user);
+  const installedIds = new Set(localBooks.books.map((b) => b.id));
+
+  const downloadBook = async (b: CircleBook) => {
+    setDownloadingId(b.id);
+    try {
+      const chapters = await downloadCircleBookChapters(circle.id, b.id);
+      if (chapters.length === 0) throw new Error('No chapters found');
+      await saveBook(
+        {
+          id: b.id,
+          title: b.title,
+          author: b.author,
+          language: b.language,
+          about: b.about,
+          format: b.format,
+          contentHash: b.contentHash,
+          sectionCount: chapters.length,
+          toc: b.toc,
+          importedAt: Date.now(),
+          cloudSynced: false,
+        },
+        chapters,
+      );
+      toast(`Downloaded ${b.title}`, { kind: 'success' });
+      navigate(`/books/${b.id}/0`);
+    } catch (e) {
+      fail('Could not download book')(e);
+    } finally {
+      setDownloadingId(null);
+    }
+  };
 
   return (
     <div className={s.page}>
@@ -191,6 +229,43 @@ export default function CircleHome() {
           </Button>
         </div>
       </section>
+
+      {circleBooks.data.length > 0 && (
+        <section className={s.section} aria-label="Shared books">
+          <div className={s.sectionHead}>
+            <h2 className={s.sectionTitle}>Shared books</h2>
+            <Button size="sm" variant="ghost" to="/books">
+              Library
+            </Button>
+          </div>
+          <ul className={s.list}>
+            {circleBooks.data.map((b) => {
+              const installed = installedIds.has(b.id);
+              return (
+                <li key={b.id}>
+                  <Card variant="surface" className={s.row}>
+                    <span className={s.grow}>
+                      <span className={s.title}>{b.title}</span>
+                      <span className={s.muted} style={{ display: 'block' }}>
+                        {[b.author, `${b.sectionCount} ${b.sectionCount === 1 ? 'section' : 'sections'}`].filter(Boolean).join(' · ')}
+                      </span>
+                    </span>
+                    {installed ? (
+                      <Button size="sm" variant="tonal" icon="read" to={`/books/${b.id}/0`}>
+                        Read
+                      </Button>
+                    ) : (
+                      <Button size="sm" variant="tonal" icon="download" loading={downloadingId === b.id} onClick={() => void downloadBook(b)}>
+                        Download
+                      </Button>
+                    )}
+                  </Card>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
 
       <section className={s.section} aria-label="Prayer list">
         <div className={s.sectionHead}>

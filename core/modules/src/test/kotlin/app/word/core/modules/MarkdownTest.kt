@@ -65,4 +65,24 @@ creator of heaven and earth.
         assertEquals("Nicene", sink.sections[0].title)
         assertEquals(2, StyledText.blocks(sink.sections[0].text).size)
     }
+
+    @Test fun plainTextChapterHeadingsSplitIntoSectionsWithHash() {
+        val txt = """
+CHAPTER I: On Prayer
+
+Prayer lifts the heart (Psalm 23).
+
+Chapter 2: Humility
+
+See John 3:16 and Rom. 8:28.
+
+III
+
+Third part text.
+""".trimStart()
+        val sink = import("Treatise.txt", txt)
+        assertEquals(listOf("CHAPTER I: On Prayer", "Chapter 2: Humility", "III"), sink.sections.map { it.title })
+        assertEquals("txt", sink.meta!!.format)
+        assertEquals(64, sink.meta!!.contentHash.length)
+    }
 }

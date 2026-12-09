@@ -85,7 +85,7 @@ describe('mergeResults', () => {
   it('All: caps secondary sections at three and reports how many more', () => {
     const r = mergeResults(input, 'all');
     expect(r.notes).toHaveLength(3);
-    expect(r.more).toEqual({ words: 0, notes: 2, marks: 0 });
+    expect(r.more).toEqual({ words: 0, books: 0, notes: 2, marks: 0 });
     expect(r.verses).toBe(verses);
     expect(r.reference).toBe('ref');
     expect(r.strongs).toEqual({ code: 'G26', count: 116 });

@@ -26,5 +26,21 @@ export const samples: { [N in CollectionName]: CollectionMap[N] } = {
   },
   prayerPeople: { name: 'Sam', note: 'n', groupIds: ['g1', 'g2'] },
   prayerGroups: { name: 'Family', sort: 2 },
+  bookHighlights: { bookId: 'mere_christianity', section: 2, blockStart: 4, blockEnd: 5, color: 'yellow' },
+  bookBookmarks: { bookId: 'mere_christianity', section: 2, block: 4, label: 'Key quote' },
+  bookProgress: { section: 2, block: 4, scrollOffset: 120, readSections: [0, 1, 2] },
+  crossLinks: {
+    sourceKind: 'book',
+    sourceBookId: 'mere_christianity',
+    sourceSection: 2,
+    sourceStart: 4,
+    sourceEnd: 4,
+    targetKind: 'bible',
+    targetStart: 43003016,
+    targetEnd: 43003016,
+    sourceLabel: 'Mere Christianity · §3, ¶4',
+    targetLabel: 'John 3:16',
+    note: 'Parallel theme',
+  },
 };
 

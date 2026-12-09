@@ -120,6 +120,21 @@ interface CirclesBackend {
     suspend fun writeLayer(cid: String, uid: String, fields: Map<String, Any?>) { unsupported() }
     suspend fun deleteLayer(cid: String, uid: String) { unsupported() }
 
+    // ----- imported books & cross-links -------------------------------------------------------------------------
+
+    fun observeBooks(cid: String): Flow<List<CircleBook>> = flowOf(emptyList())
+    suspend fun uploadBook(cid: String, bookId: String, bookFields: Map<String, Any?>, chapters: List<Pair<String, Map<String, Any?>>>) { unsupported() }
+    suspend fun downloadBookChapters(cid: String, bookId: String): List<CircleBookChapter> { unsupported() }
+    suspend fun deleteBook(cid: String, bookId: String) { unsupported() }
+
+    fun observeBookLayers(cid: String, bookId: String): Flow<List<MemberLayer>> = flowOf(emptyList())
+    suspend fun writeBookLayer(cid: String, bookId: String, uid: String, fields: Map<String, Any?>) { unsupported() }
+    suspend fun deleteBookLayer(cid: String, bookId: String, uid: String) { unsupported() }
+
+    fun observeCrossRefs(cid: String): Flow<List<CircleCrossLink>> = flowOf(emptyList())
+    suspend fun addCrossRef(cid: String, fields: Map<String, Any?>): String { unsupported() }
+    suspend fun deleteCrossRef(cid: String, xrefId: String) { unsupported() }
+
     /** One-shot read of the activity docs written since [sinceMs] (the background notification check). */
     suspend fun fetchChanges(cid: String, sinceMs: Long): CircleChanges { unsupported() }
 }

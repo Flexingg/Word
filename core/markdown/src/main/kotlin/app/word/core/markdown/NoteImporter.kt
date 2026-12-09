@@ -28,6 +28,12 @@ data class ImportedNote(
     val hasFrontMatter: Boolean,
     /** Every front matter key as written (lower-cased) with its raw values; unknown keys such as `aliases` are kept here. */
     val extra: Map<String, List<String>>,
+    val bookId: String? = null,
+    val bookTitle: String? = null,
+    val bookSection: Int? = null,
+    val bookStart: Int? = null,
+    val bookEnd: Int? = null,
+    val bookQuote: String? = null,
 ) {
     /** True for the aggregate files Word writes itself (highlights, bookmarks, README); they are never notes. */
     val isGenerated get() = extra.containsKey(GENERATOR_KEY)
@@ -95,6 +101,12 @@ object NoteImporter {
             planDay = meta["plan_day"]?.firstOrNull()?.trim()?.toIntOrNull(),
             hasFrontMatter = fm != null,
             extra = meta,
+            bookId = meta["book_id"]?.firstOrNull()?.trim()?.ifEmpty { null },
+            bookTitle = meta["book_title"]?.firstOrNull()?.trim()?.ifEmpty { null },
+            bookSection = meta["book_section"]?.firstOrNull()?.trim()?.toIntOrNull(),
+            bookStart = meta["book_start"]?.firstOrNull()?.trim()?.toIntOrNull(),
+            bookEnd = meta["book_end"]?.firstOrNull()?.trim()?.toIntOrNull(),
+            bookQuote = meta["book_quote"]?.firstOrNull()?.ifEmpty { null },
         )
     }
 

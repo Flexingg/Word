@@ -26,8 +26,8 @@ export interface SyncMeta {
 
 // ---- notes ------------------------------------------------------------------------------------------------------------
 
-export type NoteKind = 'free' | 'verse' | 'chapter' | 'plan' | 'day';
-export const NOTE_KINDS: readonly NoteKind[] = ['free', 'verse', 'chapter', 'plan', 'day'];
+export type NoteKind = 'free' | 'verse' | 'chapter' | 'plan' | 'day' | 'book';
+export const NOTE_KINDS: readonly NoteKind[] = ['free', 'verse', 'chapter', 'plan', 'day', 'book'];
 
 /** doc id: uuid. Rules validate this collection strictly (title <= 500, bodyMd <= 200000, tags <= 50). */
 export interface NoteData {
@@ -44,6 +44,13 @@ export interface NoteData {
   /** Plan id and 1-based day of a `plan` note. */
   planId?: string;
   planDay?: number;
+  /** Book note anchor fields (`kind === 'book'`). */
+  bookId?: string;
+  bookTitle?: string;
+  bookSection?: number;
+  bookStart?: number;
+  bookEnd?: number;
+  bookQuote?: string;
 }
 
 // ---- highlights / bookmarks / flags -------------------------------------------------------------------------------------
@@ -170,6 +177,52 @@ export interface PrayerGroupData {
   sort: number;
 }
 
+// ---- imported books study & cross-links ---------------------------------------------------------------------------------
+
+/** doc id: uuid. Paragraph-range highlight inside an imported book section. */
+export interface BookHighlightData {
+  bookId: string;
+  section: number;
+  blockStart: number;
+  blockEnd: number;
+  color: HighlightColorId;
+}
+
+/** doc id: `<bookId>:<section>:<block>`. */
+export interface BookBookmarkData {
+  bookId: string;
+  section: number;
+  block: number;
+  label: string;
+}
+
+/** doc id: `bookId`. */
+export interface BookProgressData {
+  section: number;
+  block: number;
+  scrollOffset: number;
+  readSections: number[];
+}
+
+export type LinkEndpointKind = 'bible' | 'book';
+
+/** doc id: uuid. Bidirectional manual cross-link between Bible and Book or Book and Book. */
+export interface CrossLinkData {
+  sourceKind: LinkEndpointKind;
+  sourceBookId?: string;
+  sourceSection?: number;
+  sourceStart: number;
+  sourceEnd: number;
+  targetKind: LinkEndpointKind;
+  targetBookId?: string;
+  targetSection?: number;
+  targetStart: number;
+  targetEnd: number;
+  sourceLabel: string;
+  targetLabel: string;
+  note: string;
+}
+
 // ---- registry ---------------------------------------------------------------------------------------------------------
 
 export interface CollectionMap {
@@ -185,6 +238,10 @@ export interface CollectionMap {
   prayers: PrayerData;
   prayerPeople: PrayerPersonData;
   prayerGroups: PrayerGroupData;
+  bookHighlights: BookHighlightData;
+  bookBookmarks: BookBookmarkData;
+  bookProgress: BookProgressData;
+  crossLinks: CrossLinkData;
 }
 
 export type CollectionName = keyof CollectionMap;
@@ -202,6 +259,10 @@ export const COLLECTION_NAMES = [
   'prayers',
   'prayerPeople',
   'prayerGroups',
+  'bookHighlights',
+  'bookBookmarks',
+  'bookProgress',
+  'crossLinks',
 ] as const satisfies readonly CollectionName[];
 
 /** A document as the app sees it: the data fields plus sync metadata. */

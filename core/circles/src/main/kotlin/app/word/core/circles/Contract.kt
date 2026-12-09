@@ -220,6 +220,7 @@ object Contract {
                 val a = long(v["start"]); val b = long(v["end"])
                 if (a == null || b == null) null else SharedVerse(VerseRange(a.toInt(), b.toInt()), v["comment"] as? String ?: "")
             },
+            bookQuote = ContractMore.bookQuoteFromMap(m["bookQuote"]),
         )
     }
 

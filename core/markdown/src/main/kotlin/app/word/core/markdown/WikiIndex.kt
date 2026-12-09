@@ -32,6 +32,7 @@ class WikiIndex private constructor(
         data class Note(val id: String) : Target
         data class Topic(val key: String) : Target
         data class Verse(val ref: BibleRef) : Target
+        data class Book(val ref: WikiSyntax.BookWikiRef) : Target
     }
 
     data class Outgoing(val link: WikiSyntax.Link, val target: Target)
@@ -91,7 +92,11 @@ class WikiIndex private constructor(
 
     /** Notes with at least one link to a note or topic, most recently updated first. */
     fun recentlyLinked(limit: Int = 20): List<WikiNote> =
-        notes.filter { n -> outgoing(n.id).any { it.target !is Target.Verse } || backlinks(n.id).isNotEmpty() }.take(limit)
+        notes.filter { n -> outgoing(n.id).any { it.target is Target.Note || it.target is Target.Topic } || backlinks(n.id).isNotEmpty() }.take(limit)
+
+    /** Notes containing `[[book:<bookId>/...]]` links. */
+    fun notesLinkingToBook(bookId: String): List<WikiNote> =
+        notes.filter { n -> outgoing(n.id).any { (it.target as? Target.Book)?.ref?.bookId == bookId } }
 
     /** Note titles and topics matching [query] for `[[` autocomplete: prefix matches first, then substrings. */
     fun suggest(query: String, limit: Int = 8): List<Suggestion> {
@@ -127,7 +132,7 @@ class WikiIndex private constructor(
         val k = key(title)
         if (k.isEmpty()) return emptyList()
         return notes.filter { n ->
-            n.id != exceptId && WikiSyntax.links(n.body, parser).any { !it.isVerse && key(it.page) == k }
+            n.id != exceptId && WikiSyntax.links(n.body, parser).any { !it.isVerse && !it.isBook && key(it.page) == k }
         }
     }
 
@@ -158,6 +163,11 @@ class WikiIndex private constructor(
                 val out = ArrayList<Outgoing>()
                 val refs = ArrayList<BibleRef>()
                 for (l in scan.links) {
+                    val bookRef = l.bookRef
+                    if (bookRef != null) {
+                        out += Outgoing(l, Target.Book(bookRef))
+                        continue
+                    }
                     val ref = l.ref
                     if (ref != null) {
                         out += Outgoing(l, Target.Verse(ref))

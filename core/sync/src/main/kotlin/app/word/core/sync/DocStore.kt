@@ -87,6 +87,10 @@ class DocStore(private val db: UserDatabase) {
         C.PRAYERS -> query("SELECT id, updated AS t FROM prayers")
         C.MEMORY_CARDS -> query("SELECT id, updated AS t FROM memory_cards")
         C.MEMORY_REVIEWS -> query("SELECT card_id || '_' || reviewed_at AS id, reviewed_at AS t FROM memory_reviews")
+        C.BOOK_HIGHLIGHTS -> query("SELECT uuid AS id, updated AS t FROM book_highlights")
+        C.BOOK_BOOKMARKS -> query("SELECT (book_id || ':' || section || ':' || block) AS id, created AS t FROM book_bookmarks")
+        C.BOOK_PROGRESS -> query("SELECT book_id AS id, updated AS t FROM book_progress")
+        C.CROSS_LINKS -> query("SELECT id, updated AS t FROM cross_links")
         else -> emptyList()
     }.map { (it["id"] as String) to ((it["t"] as? Long) ?: 0L) }
 
@@ -101,6 +105,8 @@ class DocStore(private val db: UserDatabase) {
                     "kind" to r["kind"], "title" to r["title"], "bodyMd" to r["body_md"], "tags" to tags,
                     "anchorStart" to r["anchor_start"], "anchorEnd" to r["anchor_end"], "day" to r["day"],
                     "planId" to r["plan_id"], "planDay" to r["plan_day"],
+                    "bookId" to r["book_id"], "bookTitle" to r["book_title"], "bookSection" to r["book_section"],
+                    "bookStart" to r["book_start"], "bookEnd" to r["book_end"], "bookQuote" to r["book_quote"],
                 ),
                 r["created"] as Long, (r["deleted"] as Long) != 0L,
             )
@@ -190,6 +196,44 @@ class DocStore(private val db: UserDatabase) {
                 r["reviewed_at"] as Long, false,
             )
         }
+        C.BOOK_HIGHLIGHTS -> one("SELECT * FROM book_highlights WHERE uuid = ?", id)?.let { r ->
+            BuiltDoc(
+                mapOf(
+                    "bookId" to r["book_id"], "section" to r["section"],
+                    "blockStart" to r["block_start"], "blockEnd" to r["block_end"], "color" to r["color"],
+                ),
+                r["created"] as Long, false,
+            )
+        }
+        C.BOOK_BOOKMARKS -> bookmarkKey(id)?.let { (bookId, section, block) ->
+            one("SELECT * FROM book_bookmarks WHERE book_id = ? AND section = ? AND block = ?", bookId, section, block)
+        }?.let { r ->
+            BuiltDoc(
+                mapOf("bookId" to r["book_id"], "section" to r["section"], "block" to r["block"], "label" to r["label"]),
+                r["created"] as Long, false,
+            )
+        }
+        C.BOOK_PROGRESS -> one("SELECT * FROM book_progress WHERE book_id = ?", id)?.let { r ->
+            BuiltDoc(
+                mapOf(
+                    "section" to r["section"], "block" to r["block"], "scrollOffset" to r["scroll_offset"],
+                    "readSections" to parseReadSections((r["read_sections"] as? String).orEmpty()),
+                ),
+                null, false,
+            )
+        }
+        C.CROSS_LINKS -> one("SELECT * FROM cross_links WHERE id = ?", id)?.let { r ->
+            BuiltDoc(
+                mapOf(
+                    "sourceKind" to r["source_kind"], "sourceBookId" to r["source_book_id"], "sourceSection" to r["source_section"],
+                    "sourceStart" to r["source_start"], "sourceEnd" to r["source_end"],
+                    "targetKind" to r["target_kind"], "targetBookId" to r["target_book_id"], "targetSection" to r["target_section"],
+                    "targetStart" to r["target_start"], "targetEnd" to r["target_end"],
+                    "sourceLabel" to r["source_label"], "targetLabel" to r["target_label"], "note" to r["note"],
+                ),
+                r["created"] as Long, false,
+            )
+        }
         else -> null
     }
 
@@ -199,6 +243,21 @@ class DocStore(private val db: UserDatabase) {
         if (i <= 0) return null
         return id.substring(0, i) to (id.substring(i + 1).toLongOrNull() ?: return null)
     }
+
+    /** A book bookmark document id is `{bookId}:{section}:{block}`; parse from the last two colons. */
+    private fun bookmarkKey(id: String): Triple<String, Int, Int>? {
+        val i2 = id.lastIndexOf(':')
+        if (i2 <= 0) return null
+        val i1 = id.lastIndexOf(':', i2 - 1)
+        if (i1 <= 0) return null
+        val bookId = id.substring(0, i1)
+        val section = id.substring(i1 + 1, i2).toIntOrNull() ?: return null
+        val block = id.substring(i2 + 1).toIntOrNull() ?: return null
+        return Triple(bookId, section, block)
+    }
+
+    private fun parseReadSections(raw: String): List<Int> =
+        raw.split(',').mapNotNull { it.trim().toIntOrNull() }.distinct().sorted()
 
     // ----- document -> Room ------------------------------------------------------------------------------------
 
@@ -224,6 +283,12 @@ class DocStore(private val db: UserDatabase) {
             // Cards are soft-deleted locally (the review log and the "never seen this card" check depend on the row).
             C.MEMORY_CARDS -> exec("UPDATE memory_cards SET deleted = 1 WHERE id = ?", id)
             C.MEMORY_REVIEWS -> reviewKey(id)?.let { (card, at) -> exec("DELETE FROM memory_reviews WHERE card_id = ? AND reviewed_at = ?", card, at) }
+            C.BOOK_HIGHLIGHTS -> exec("DELETE FROM book_highlights WHERE uuid = ?", id)
+            C.BOOK_BOOKMARKS -> bookmarkKey(id)?.let { (bookId, section, block) ->
+                exec("DELETE FROM book_bookmarks WHERE book_id = ? AND section = ? AND block = ?", bookId, section, block)
+            }
+            C.BOOK_PROGRESS -> exec("DELETE FROM book_progress WHERE book_id = ?", id)
+            C.CROSS_LINKS -> exec("DELETE FROM cross_links WHERE id = ?", id)
         }
     }
 
@@ -239,15 +304,19 @@ class DocStore(private val db: UserDatabase) {
                 val kind = NoteKind.fromId(f.str("kind")).id
                 val args = arrayOf<Any?>(
                     kind, f.str("title") ?: "", f.str("bodyMd") ?: "", f.int("anchorStart"), f.int("anchorEnd"), updated,
-                    if (deleted) 1 else 0, f.str("day"), f.str("planId"), f.int("planDay"), id,
+                    if (deleted) 1 else 0, f.str("day"), f.str("planId"), f.int("planDay"),
+                    f.str("bookId"), f.str("bookTitle"), f.int("bookSection"), f.int("bookStart"), f.int("bookEnd"), f.str("bookQuote"),
+                    id,
                 )
                 val n = update(
-                    "UPDATE notes SET kind=?, title=?, body_md=?, anchor_start=?, anchor_end=?, updated=?, deleted=?, day=?, plan_id=?, plan_day=? WHERE id=?",
+                    "UPDATE notes SET kind=?, title=?, body_md=?, anchor_start=?, anchor_end=?, updated=?, deleted=?, day=?, plan_id=?, plan_day=?, " +
+                        "book_id=?, book_title=?, book_section=?, book_start=?, book_end=?, book_quote=? WHERE id=?",
                     *args,
                 )
                 if (n == 0) {
                     update(
-                        "INSERT INTO notes (kind, title, body_md, anchor_start, anchor_end, updated, deleted, day, plan_id, plan_day, id, created) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                        "INSERT INTO notes (kind, title, body_md, anchor_start, anchor_end, updated, deleted, day, plan_id, plan_day, " +
+                            "book_id, book_title, book_section, book_start, book_end, book_quote, id, created) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                         *args, cr,
                     )
                 }
@@ -392,14 +461,67 @@ class DocStore(private val db: UserDatabase) {
                     card, at, f.int("rating") ?: return true, f.int("state") ?: 0, f.double("elapsedDays") ?: 0.0, f.double("scheduledDays") ?: 0.0,
                 )
             }
+            C.BOOK_HIGHLIGHTS -> {
+                val bookId = f.str("bookId") ?: return true
+                val section = f.int("section") ?: return true
+                val blockStart = f.int("blockStart") ?: return true
+                val blockEnd = f.int("blockEnd") ?: return true
+                val color = f.str("color") ?: "yellow"
+                val a = arrayOf<Any?>(bookId, section, blockStart, blockEnd, color, updated)
+                if (update("UPDATE book_highlights SET book_id=?, section=?, block_start=?, block_end=?, color=?, updated=? WHERE uuid=?", *a, id) == 0) {
+                    update("INSERT INTO book_highlights (book_id, section, block_start, block_end, color, updated, uuid, created) VALUES (?,?,?,?,?,?,?,?)", *a, id, cr)
+                }
+            }
+            C.BOOK_BOOKMARKS -> {
+                val key = bookmarkKey(id)
+                val bookId = f.str("bookId") ?: key?.first ?: return true
+                val section = f.int("section") ?: key?.second ?: return true
+                val block = f.int("block") ?: key?.third ?: return true
+                val label = f.str("label") ?: ""
+                if (update("UPDATE book_bookmarks SET label=? WHERE book_id=? AND section=? AND block=?", label, bookId, section, block) == 0) {
+                    update("INSERT INTO book_bookmarks (book_id, section, block, label, created) VALUES (?,?,?,?,?)", bookId, section, block, label, cr)
+                }
+            }
+            C.BOOK_PROGRESS -> {
+                val readSections = (f.list("readSections")?.mapNotNull { (it as? Number)?.toInt() } ?: emptyList())
+                    .distinct().sorted().joinToString(",")
+                exec(
+                    "INSERT OR REPLACE INTO book_progress (book_id, section, block, scroll_offset, read_sections, updated) VALUES (?,?,?,?,?,?)",
+                    id, f.int("section") ?: 0, f.int("block") ?: 0, f.int("scrollOffset") ?: 0, readSections, updated,
+                )
+            }
+            C.CROSS_LINKS -> {
+                val sourceKind = f.str("sourceKind") ?: return true
+                val targetKind = f.str("targetKind") ?: return true
+                val sourceStart = f.int("sourceStart") ?: return true
+                val sourceEnd = f.int("sourceEnd") ?: return true
+                val targetStart = f.int("targetStart") ?: return true
+                val targetEnd = f.int("targetEnd") ?: return true
+                val a = arrayOf<Any?>(
+                    sourceKind, f.str("sourceBookId"), f.int("sourceSection"), sourceStart, sourceEnd,
+                    targetKind, f.str("targetBookId"), f.int("targetSection"), targetStart, targetEnd,
+                    f.str("sourceLabel") ?: "", f.str("targetLabel") ?: "", f.str("note") ?: "", updated,
+                )
+                val set = "source_kind=?, source_book_id=?, source_section=?, source_start=?, source_end=?, " +
+                    "target_kind=?, target_book_id=?, target_section=?, target_start=?, target_end=?, " +
+                    "source_label=?, target_label=?, note=?, updated=?"
+                if (update("UPDATE cross_links SET $set WHERE id=?", *a, id) == 0) {
+                    update(
+                        "INSERT INTO cross_links (source_kind, source_book_id, source_section, source_start, source_end, " +
+                            "target_kind, target_book_id, target_section, target_start, target_end, " +
+                            "source_label, target_label, note, updated, id, created) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                        *a, id, cr,
+                    )
+                }
+            }
         }
         return true
     }
 
     /**
      * First-sign-in union of a local and a remote document that both exist, for collections where last-write-wins
-     * would lose history: chapter progress (newest times, highest counts) and plan subscriptions (every completed
-     * day from either side). Null for the other collections.
+     * would lose history: chapter progress (newest times, highest counts), plan subscriptions (every completed
+     * day from either side), and book progress (union of read sections). Null for the other collections.
      */
     fun mergeInitial(collection: String, id: String, remote: Map<String, Any?>): Map<String, Any?>? {
         val local = build(collection, id)?.fields ?: return null
@@ -423,6 +545,11 @@ class DocStore(private val db: UserDatabase) {
                 }
                 // The remote subscription's start date and override win (it is the account's plan); progress is the union.
                 remote + mapOf("progress" to progress)
+            }
+            C.BOOK_PROGRESS -> {
+                val localRead = local.list("readSections")?.mapNotNull { (it as? Number)?.toInt() }.orEmpty()
+                val remoteRead = remote.list("readSections")?.mapNotNull { (it as? Number)?.toInt() }.orEmpty()
+                remote + mapOf("readSections" to (localRead + remoteRead).distinct().sorted())
             }
             else -> null
         }

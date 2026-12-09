@@ -4,7 +4,7 @@
 export const HL_OPEN = '\u0001';
 export const HL_CLOSE = '\u0002';
 
-export type SearchDomain = 'all' | 'verses' | 'notes' | 'marks' | 'words';
+export type SearchDomain = 'all' | 'verses' | 'books' | 'notes' | 'marks' | 'words';
 
 /** Which part of the Bible a verse search covers. */
 export type Scope = { kind: 'all' } | { kind: 'ot' } | { kind: 'nt' } | { kind: 'book'; book: number };
@@ -15,6 +15,15 @@ export const ALL_SCOPE: Scope = { kind: 'all' };
 export interface VerseHit {
   id: number;
   text: string;
+}
+
+export interface BookHit {
+  bookId: string;
+  bookTitle: string;
+  sectionIdx: number;
+  sectionTitle: string;
+  blockIdx: number;
+  snippet: string;
 }
 
 export interface LexiconHit {

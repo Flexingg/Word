@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.word.core.data.AddMemoryResult
 import app.word.core.data.BibleRepository
+import app.word.core.data.BookStudyRepository
 import app.word.core.data.NotePassageIndex
 import app.word.core.data.PassageIndex
 import app.word.core.data.CrossRefPreview
@@ -22,8 +23,12 @@ import app.word.core.media.ApproxVerseOffset
 import app.word.core.media.AudioCatalog
 import app.word.core.media.PlaybackController
 import app.word.core.media.VerseLoopState
+import app.word.core.model.BibleRef
 import app.word.core.model.Book
 import app.word.core.model.ChapterRef
+import app.word.core.model.CrossLink
+import app.word.core.model.LinkEndpoint
+import app.word.core.model.LinkEndpointKind
 import app.word.core.circles.ReaderBridge
 import app.word.core.circles.ReaderLayer
 import app.word.core.circles.CircleReaderPosition
@@ -35,6 +40,13 @@ import app.word.core.model.NoteKind
 import app.word.core.model.chapterAnchor
 import app.word.core.model.VerseId
 import app.word.core.model.habit.ReadingTracker
+import app.word.core.modules.BookBibleRef
+import app.word.core.modules.BookBlock
+import app.word.core.modules.BookSection
+import app.word.core.modules.ModuleInfo
+import app.word.core.modules.ModuleRepository
+import app.word.core.modules.ModuleType
+import app.word.feature.library.CrossLinkDraft
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -48,6 +60,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -87,7 +100,22 @@ data class ReaderUiState(
 
 data class NotePickerState(val title: String, val notes: List<Note>)
 
-data class CrossRefState(val label: String, val loading: Boolean, val refs: List<CrossRefPreview>)
+data class CrossRefState(
+    val verseStart: Int,
+    val verseEnd: Int,
+    val label: String,
+    val loading: Boolean,
+    val refs: List<CrossRefPreview>,
+    val myLinks: List<CrossLink> = emptyList(),
+    val circleLinks: List<Triple<String, String, app.word.core.circles.CircleCrossLink>> = emptyList(),
+    val bookBacklinks: List<BookBibleRef> = emptyList(),
+    val bookTitles: Map<String, String> = emptyMap(),
+    val circles: List<app.word.core.circles.Circle> = emptyList(),
+    val showAddDialog: Boolean = false,
+    val parser: ReferenceParser? = null,
+    val bibleBookNames: Map<Int, String> = emptyMap(),
+    val installedBooks: List<ModuleInfo> = emptyList(),
+)
 
 sealed interface ReaderEvent {
     data class Copy(val text: String) : ReaderEvent
@@ -111,9 +139,16 @@ class ReaderViewModel @Inject constructor(
     private val users: UserRepository,
     private val habit: HabitRepository,
     private val memory: MemoryRepository,
+    private val bookStudy: BookStudyRepository,
+    private val modules: ModuleRepository,
+    private val circlesRepo: app.word.core.circles.CirclesRepository,
     notePassages: NotePassageIndex,
     private val handle: SavedStateHandle,
     ) : ViewModel(), ReaderBridge {
+
+    val importedBooks: StateFlow<List<ModuleInfo>> = modules.modules
+        .map { list -> list.filter { it.type == ModuleType.BOOK } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private val _state = MutableStateFlow(ReaderUiState())
     val state: StateFlow<ReaderUiState> = _state.asStateFlow()
@@ -523,19 +558,162 @@ class ReaderViewModel @Inject constructor(
     }
 
     fun showCrossRefs() {
-        val verse = _state.value.selection.minByOrNull { it.value } ?: return
+        val sel = _state.value.selection
+        if (sel.isEmpty()) return
+        val start = sel.minOf { it.value }
+        val end = sel.maxOf { it.value }
         crossRefJob?.cancel()
         crossRefJob = viewModelScope.launch {
-            val label = bible.label(verse)
-            _state.update { it.copy(crossRefs = CrossRefState(label, loading = true, refs = emptyList())) }
-            val refs = bible.crossRefPreviews(verse)
-            _state.update { it.copy(crossRefs = CrossRefState(label, loading = false, refs = refs)) }
+            val label = bible.label(VerseId(start), VerseId(end))
+            _state.update {
+                it.copy(
+                    crossRefs = CrossRefState(
+                        verseStart = start,
+                        verseEnd = end,
+                        label = label,
+                        loading = true,
+                        refs = emptyList(),
+                    ),
+                )
+            }
+            val refs = bible.crossRefPreviews(VerseId(start))
+            val myLinks = bookStudy.observeLinksForBible(start, end).first()
+            val circles = if (circlesRepo.available) runCatching { circlesRepo.circles.first() }.getOrDefault(emptyList()) else emptyList()
+            val circleLinks = loadMatchingCircleLinks(circles, start, end)
+            val backlinks = modules.bibleBacklinks(start, end)
+            val parser = runCatching { bible.referenceParser() }.getOrNull()
+            val names = _state.value.books.associate { it.id to it.name }
+            val books = modules.modules.value.filter { it.type == ModuleType.BOOK }
+            val titles = books.associate { it.id to it.name }
+            _state.update {
+                it.copy(
+                    crossRefs = CrossRefState(
+                        verseStart = start,
+                        verseEnd = end,
+                        label = label,
+                        loading = false,
+                        refs = refs,
+                        myLinks = myLinks,
+                        circleLinks = circleLinks,
+                        bookBacklinks = backlinks,
+                        bookTitles = titles,
+                        circles = circles,
+                        parser = parser,
+                        bibleBookNames = names,
+                        installedBooks = books,
+                    ),
+                )
+            }
         }
     }
+
+    private suspend fun loadMatchingCircleLinks(
+        circles: List<app.word.core.circles.Circle>,
+        start: Int,
+        end: Int,
+    ): List<Triple<String, String, app.word.core.circles.CircleCrossLink>> = circles.flatMap { c ->
+        runCatching { circlesRepo.crossRefs(c.id).first() }.getOrDefault(emptyList())
+            .filter { x ->
+                (x.sourceKind == "bible" && x.sourceStart <= end && x.sourceEnd >= start) ||
+                    (x.targetKind == "bible" && x.targetStart <= end && x.targetEnd >= start)
+            }
+            .map { x -> Triple(c.id, c.name, x) }
+    }.sortedByDescending { it.third.created ?: 0L }
 
     fun dismissCrossRefs() {
         crossRefJob?.cancel()
         _state.update { it.copy(crossRefs = null) }
+    }
+
+    fun openAddCrossLinkDialog() {
+        _state.update { s -> s.copy(crossRefs = s.crossRefs?.copy(showAddDialog = true)) }
+    }
+
+    fun dismissAddCrossLinkDialog() {
+        _state.update { s -> s.copy(crossRefs = s.crossRefs?.copy(showAddDialog = false)) }
+    }
+
+    fun createBibleCrossLink(draft: CrossLinkDraft) {
+        val cr = _state.value.crossRefs ?: return
+        viewModelScope.launch {
+            val source = LinkEndpoint(
+                kind = LinkEndpointKind.BIBLE,
+                start = cr.verseStart,
+                end = cr.verseEnd,
+            )
+            val cid = draft.circleId
+            if (cid != null) {
+                circlesRepo.addCrossRef(
+                    cid = cid,
+                    sourceKind = "bible",
+                    sourceBookId = null,
+                    sourceSection = null,
+                    sourceStart = cr.verseStart,
+                    sourceEnd = cr.verseEnd,
+                    targetKind = if (draft.target.kind == LinkEndpointKind.BOOK) "book" else "bible",
+                    targetBookId = draft.target.bookId,
+                    targetSection = draft.target.section,
+                    targetStart = draft.target.start,
+                    targetEnd = draft.target.end,
+                    sourceLabel = cr.label,
+                    targetLabel = draft.targetLabel,
+                    note = draft.note,
+                ).onSuccess {
+                    val updatedCircleLinks = loadMatchingCircleLinks(cr.circles, cr.verseStart, cr.verseEnd)
+                    _state.update { s ->
+                        s.copy(crossRefs = s.crossRefs?.copy(showAddDialog = false, circleLinks = updatedCircleLinks))
+                    }
+                    _events.send(ReaderEvent.Message("Circle cross-link shared"))
+                }.onFailure {
+                    _events.send(ReaderEvent.Message(it.message ?: "Couldn't share cross-link"))
+                }
+            } else {
+                bookStudy.createCrossLink(
+                    source = source,
+                    target = draft.target,
+                    sourceLabel = cr.label,
+                    targetLabel = draft.targetLabel,
+                    note = draft.note,
+                )
+                val updatedLinks = bookStudy.observeLinksForBible(cr.verseStart, cr.verseEnd).first()
+                _state.update { s ->
+                    s.copy(crossRefs = s.crossRefs?.copy(showAddDialog = false, myLinks = updatedLinks))
+                }
+                _events.send(ReaderEvent.Message("Cross-link saved"))
+            }
+        }
+    }
+
+    fun deleteCircleCrossLink(cid: String, xrefId: String) {
+        val cr = _state.value.crossRefs ?: return
+        viewModelScope.launch {
+            circlesRepo.deleteCrossRef(cid, xrefId)
+                .onSuccess {
+                    val updatedCircleLinks = loadMatchingCircleLinks(cr.circles, cr.verseStart, cr.verseEnd)
+                    _state.update { s -> s.copy(crossRefs = s.crossRefs?.copy(circleLinks = updatedCircleLinks)) }
+                    _events.send(ReaderEvent.Message("Circle cross-link removed"))
+                }
+                .onFailure {
+                    _events.send(ReaderEvent.Message(it.message ?: "Couldn't remove cross-link"))
+                }
+        }
+    }
+
+    fun deleteCrossLink(id: String) {
+        val cr = _state.value.crossRefs ?: return
+        viewModelScope.launch {
+            bookStudy.deleteCrossLink(id)
+            val updatedLinks = bookStudy.observeLinksForBible(cr.verseStart, cr.verseEnd).first()
+            _state.update { s -> s.copy(crossRefs = s.crossRefs?.copy(myLinks = updatedLinks)) }
+            _events.send(ReaderEvent.Message("Cross-link removed"))
+        }
+    }
+
+    suspend fun loadSections(bookId: String): List<BookSection> = modules.tableOfContents(bookId)
+    suspend fun loadBlocks(bookId: String, sectionIdx: Int): List<BookBlock> = modules.blocks(bookId, sectionIdx)
+    suspend fun loadVersePreview(ref: BibleRef): String {
+        val end = ref.endId ?: VerseId.of(ref.book, ref.lastChapter, VerseId.END_OF_CHAPTER)
+        return bible.snippet(ref.startId, end).text
     }
 
     // ----- annotations --------------------------------------------------------------------------------------

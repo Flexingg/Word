@@ -220,6 +220,19 @@ function Editor({ cid, nid, me, note, backTo }: { cid: string; nid: string; me: 
       <div className={s.presence} aria-live="polite" data-testid="presence">
         {label}
       </div>
+      {note.bookRef && (
+        <div className={s.actions}>
+          <Button
+            size="sm"
+            variant="tonal"
+            icon="read"
+            to={`/books/${note.bookRef.bookId}/${note.bookRef.section}${note.bookRef.start > 0 ? `?block=${note.bookRef.start}` : ''}`}
+          >
+            {note.bookRef.bookTitle || 'Book'} · §{note.bookRef.section + 1}
+            {note.bookRef.start > 0 ? `, ¶${note.bookRef.start}` : ''}
+          </Button>
+        </div>
+      )}
       {mode === 'edit' ? (
         <textarea
           ref={area}
@@ -276,7 +289,8 @@ export function NoteRow({ cid, n, names }: { cid: string; n: SharedNote; names: 
           <span className={s.grow}>
             <span className={s.title}>{n.title || 'Untitled'}</span>
             <span className={s.muted} style={{ display: 'block' }}>
-              {KIND_LABEL[n.kind] ?? 'Note'} · {names.get(n.updatedBy) ?? 'Former member'} · {timeAgo(n.updatedMs)}
+              {KIND_LABEL[n.kind] ?? 'Note'}
+              {n.bookRef ? ` · ${n.bookRef.bookTitle || 'Book'} §${n.bookRef.section + 1}` : ''} · {names.get(n.updatedBy) ?? 'Former member'} · {timeAgo(n.updatedMs)}
             </span>
           </span>
         </span>

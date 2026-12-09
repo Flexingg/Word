@@ -5,6 +5,8 @@ import {
   doc,
   getDoc,
   getDocs,
+  orderBy,
+  query,
   runTransaction,
   serverTimestamp,
   setDoc,
@@ -14,7 +16,17 @@ import {
 import { db } from '../../firebase';
 import { resolveSave } from '../../lib/circles/merge';
 import { rangeLabel, trimSchedule, type StudyItem } from '../../lib/circles/extras';
-import { LIMITS, clip, ellipsize } from '../../lib/circles/model';
+import {
+  LIMITS,
+  clip,
+  ellipsize,
+  readCircleBookChapter,
+  type BookRef,
+  type CircleBookChapter,
+  type SharedBookQuote,
+} from '../../lib/circles/model';
+import type { LocalBookMeta } from '../../lib/books/store';
+import type { BookChapter } from '../../lib/books/txt';
 
 const reflectionLimit = 2000;
 import type { Who } from './api';
@@ -32,7 +44,20 @@ export interface NewNote {
   body?: string;
   studyId?: string;
   passage?: { start: number; end: number };
+  bookRef?: BookRef;
   day?: string;
+}
+
+function bookRefPayload(r: BookRef) {
+  return {
+    bookId: clip(r.bookId, 128),
+    bookTitle: clip(r.bookTitle, 200),
+    section: Math.max(0, r.section),
+    sectionTitle: clip(r.sectionTitle, 200),
+    start: Math.max(0, r.start),
+    end: Math.max(Math.max(0, r.start), r.end),
+    ...(r.quote && r.quote.trim() ? { quote: clip(r.quote, 500) } : {}),
+  };
 }
 
 function noteActivity(me: Who, path: string, title: string, verb: 'started' | 'edited') {
@@ -80,6 +105,7 @@ export async function ensureNote(cid: string, nid: string, me: Who, n: NewNote):
       kind: n.kind,
       ...(n.studyId ? { studyId: n.studyId } : {}),
       ...(n.passage ? { passage: n.passage } : {}),
+      ...(n.bookRef ? { bookRef: bookRefPayload(n.bookRef) } : {}),
       ...(n.day ? { day: n.day } : {}),
       created: serverTimestamp(),
       updated: serverTimestamp(),
@@ -135,6 +161,8 @@ export interface StudyInput {
   title: string;
   description: string;
   schedule: readonly StudyItem[];
+  bookId?: string | null;
+  bookTitle?: string | null;
 }
 
 export async function createStudy(cid: string, me: Who, s: StudyInput): Promise<string> {
@@ -145,6 +173,8 @@ export async function createStudy(cid: string, me: Who, s: StudyInput): Promise<
     description: clip(s.description, 2000),
     schedule: trimSchedule(s.schedule),
     current: 0,
+    ...(s.bookId ? { bookId: clip(s.bookId, 128) } : {}),
+    ...(s.bookTitle ? { bookTitle: clip(s.bookTitle, 200) } : {}),
     createdBy: me.uid,
     created: serverTimestamp(),
     updated: serverTimestamp(),
@@ -169,6 +199,8 @@ export function updateStudy(cid: string, sid: string, s: StudyInput & { current:
     description: clip(s.description, 2000),
     schedule,
     current: schedule.length === 0 ? 0 : Math.max(0, Math.min(s.current, schedule.length - 1)),
+    ...(s.bookId !== undefined ? { bookId: s.bookId ? clip(s.bookId, 128) : null } : {}),
+    ...(s.bookTitle !== undefined ? { bookTitle: s.bookTitle ? clip(s.bookTitle, 200) : null } : {}),
     updated: serverTimestamp(),
   });
 }
@@ -326,5 +358,175 @@ export async function setVerseOfWeek(cid: string, me: Who, start: number, end: n
     at: serverTimestamp(),
   });
   await batch.commit();
+}
+
+// ---- circle books, book highlights, book quotes, cross-links ----------------------------------------------------------
+
+export const writeBookFollow = (cid: string, sid: string, me: Who, f: { bookId: string; section: number; block: number }) =>
+  updateDoc(doc(db, 'circles', cid, 'studies', sid), {
+    follow: {
+      uid: me.uid,
+      name: me.name,
+      bookId: clip(f.bookId, 128),
+      section: Math.max(0, f.section),
+      block: Math.max(0, f.block),
+      at: serverTimestamp(),
+    },
+    updated: serverTimestamp(),
+  });
+
+const CIRCLE_CHAPTER_BATCH = 20;
+
+/** Shares a local book to a circle: commits parent doc first (exact 12 keys), then chapters <= 20/batch, then activity. */
+export async function shareBookToCircle(
+  cid: string,
+  me: Who,
+  meta: LocalBookMeta,
+  chapters: readonly BookChapter[],
+): Promise<void> {
+  const bookRef = doc(db, 'circles', cid, 'books', meta.id);
+  const tocPayload = meta.toc.slice(0, 500).map((t) => ({
+    idx: Math.max(0, t.idx),
+    level: Math.max(1, t.level),
+    title: clip(t.title, 200),
+  }));
+  await setDoc(bookRef, {
+    title: clip(meta.title || 'Untitled', 200),
+    author: clip(meta.author, 200),
+    language: clip(meta.language || 'en', 32),
+    about: clip(meta.about, 4000),
+    format: clip(meta.format || 'book', 32),
+    contentHash: clip(meta.contentHash, 128),
+    sectionCount: Math.max(1, chapters.length, meta.sectionCount),
+    toc: tocPayload,
+    addedBy: me.uid,
+    addedByName: clip(me.name, LIMITS.displayName),
+    created: serverTimestamp(),
+    updated: serverTimestamp(),
+  });
+
+  for (let i = 0; i < chapters.length; i += CIRCLE_CHAPTER_BATCH) {
+    const batch = writeBatch(db);
+    for (const ch of chapters.slice(i, i + CIRCLE_CHAPTER_BATCH)) {
+      batch.set(doc(collection(bookRef, 'chapters'), String(ch.idx)), {
+        idx: Math.max(0, ch.idx),
+        level: Math.max(1, ch.level),
+        title: clip(ch.title, 200),
+        text: ch.text.slice(0, 200_000),
+        updated: serverTimestamp(),
+      });
+    }
+    await batch.commit();
+  }
+
+  await addActivityRaw(cid, me, 'book', ellipsize(`${me.name} shared the book ${meta.title}`, 200), bookRef.path);
+}
+
+export async function downloadCircleBookChapters(cid: string, bookId: string): Promise<CircleBookChapter[]> {
+  const snap = await getDocs(query(collection(db, 'circles', cid, 'books', bookId, 'chapters'), orderBy('idx', 'asc')));
+  const out: CircleBookChapter[] = [];
+  for (const d of snap.docs) {
+    const parsed = readCircleBookChapter(d.data({ serverTimestamps: 'estimate' }));
+    if (parsed) out.push(parsed);
+  }
+  return out;
+}
+
+export async function deleteCircleBook(cid: string, bookId: string): Promise<void> {
+  const bookRef = doc(db, 'circles', cid, 'books', bookId);
+  for (const subName of ['chapters', 'highlights'] as const) {
+    const snap = await getDocs(collection(bookRef, subName));
+    for (let i = 0; i < snap.docs.length; i += 200) {
+      const batch = writeBatch(db);
+      for (const d of snap.docs.slice(i, i + 200)) batch.delete(d.ref);
+      await batch.commit();
+    }
+  }
+  await deleteDoc(bookRef);
+}
+
+export const writeBookLayer = (cid: string, bookId: string, uid: string, items: Record<string, string>, margin: Record<string, string> = {}) =>
+  setDoc(doc(db, 'circles', cid, 'books', bookId, 'highlights', uid), { items, margin, updated: serverTimestamp() });
+
+export const deleteBookLayer = (cid: string, bookId: string, uid: string) =>
+  deleteDoc(doc(db, 'circles', cid, 'books', bookId, 'highlights', uid));
+
+export interface CircleCrossRefInput {
+  sourceKind: 'bible' | 'book';
+  sourceBookId?: string | null;
+  sourceSection?: number | null;
+  sourceStart: number;
+  sourceEnd: number;
+  targetKind: 'bible' | 'book';
+  targetBookId?: string | null;
+  targetSection?: number | null;
+  targetStart: number;
+  targetEnd: number;
+  sourceLabel: string;
+  targetLabel: string;
+  note: string;
+}
+
+/** Writes all 17 keys required by Firestore rules (explicit null for Bible BookId/Section) + crossRef activity. */
+export async function addCircleCrossRef(cid: string, me: Who, input: CircleCrossRefInput): Promise<string> {
+  const ref = doc(sub(cid, 'crossRefs'));
+  const ss = Math.max(0, input.sourceStart);
+  const ts = Math.max(0, input.targetStart);
+  const batch = writeBatch(db);
+  batch.set(ref, {
+    sourceKind: input.sourceKind,
+    sourceBookId: input.sourceKind === 'book' && input.sourceBookId ? clip(input.sourceBookId, 128) : null,
+    sourceSection: input.sourceKind === 'book' ? Math.max(0, input.sourceSection ?? 0) : null,
+    sourceStart: ss,
+    sourceEnd: Math.max(ss, input.sourceEnd),
+    targetKind: input.targetKind,
+    targetBookId: input.targetKind === 'book' && input.targetBookId ? clip(input.targetBookId, 128) : null,
+    targetSection: input.targetKind === 'book' ? Math.max(0, input.targetSection ?? 0) : null,
+    targetStart: ts,
+    targetEnd: Math.max(ts, input.targetEnd),
+    sourceLabel: clip(input.sourceLabel, 200),
+    targetLabel: clip(input.targetLabel, 200),
+    note: clip(input.note, 500),
+    author: me.uid,
+    authorName: clip(me.name, LIMITS.displayName),
+    created: serverTimestamp(),
+    updated: serverTimestamp(),
+  });
+  batch.set(doc(sub(cid, 'activity')), {
+    type: 'crossRef',
+    uid: me.uid,
+    name: me.name,
+    ref: ref.path,
+    summary: ellipsize(`${me.name} linked ${input.sourceLabel} ↔ ${input.targetLabel}`, 200),
+    reactions: {},
+    at: serverTimestamp(),
+  });
+  await batch.commit();
+  return ref.id;
+}
+
+export const deleteCircleCrossRef = (cid: string, xrefId: string) =>
+  deleteDoc(doc(db, 'circles', cid, 'crossRefs', xrefId));
+
+export function shareBookQuote(cid: string, me: Who, q: SharedBookQuote) {
+  const start = Math.max(0, q.start);
+  return setDoc(doc(sub(cid, 'activity')), {
+    type: 'book',
+    uid: me.uid,
+    name: me.name,
+    summary: ellipsize(`${me.name} shared a quote from ${q.bookTitle}${q.comment.trim() ? `: ${q.comment}` : ''}`, 200),
+    bookQuote: {
+      bookId: clip(q.bookId, 128),
+      bookTitle: clip(q.bookTitle, 200),
+      section: Math.max(0, q.section),
+      sectionTitle: clip(q.sectionTitle, 200),
+      start,
+      end: Math.max(start, q.end),
+      quote: clip(q.quote, 500),
+      comment: clip(q.comment, 500),
+    },
+    reactions: {},
+    at: serverTimestamp(),
+  });
 }
 

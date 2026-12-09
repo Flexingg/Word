@@ -81,6 +81,7 @@ class WikiGraph(val nodes: List<Node>, val edges: List<Edge>) {
                     is Target.Note -> edge(from, noteIndex(t.id), EdgeKind.LINK)
                     is Target.Topic -> edge(from, node("t:${t.key}", Kind.TOPIC, index.topic(t.key)?.name ?: t.key, t.key), EdgeKind.LINK)
                     is Target.Verse -> {}
+                    is Target.Book -> {}
                 }
                 for (tag in index.tagsOf(n.id)) {
                     edge(from, node("g:${WikiSyntax.key(tag)}", Kind.TAG, "#$tag", WikiSyntax.key(tag)), EdgeKind.TAG)

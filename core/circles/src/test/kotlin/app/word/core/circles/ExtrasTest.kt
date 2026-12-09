@@ -124,4 +124,16 @@ class ExtrasTest {
         assertEquals(null, Extras.moveOrder(orders, 3, up = false))
         assertEquals(null, Extras.moveOrder(orders, 9, up = true))
     }
+
+    @Test fun bookLayerItemsAndFollowBookTarget() {
+        val items = Extras.bookLayerItems(listOf(Triple(0, 1, 3) to "yellow", Triple(2, 4, 4) to "blue"))
+        assertEquals(mapOf("0:1-3" to "yellow", "2:4-4" to "blue"), items)
+        assertEquals(
+            listOf(Extras.BookLayerSpan(0, 1, 3, "yellow"), Extras.BookLayerSpan(2, 4, 4, "blue")),
+            Extras.parseBookLayerItems(items),
+        )
+        val bf = FollowState("u", "A", null, null, 1L, bookId = "mere", section = 3, block = 7)
+        assertEquals(Triple("mere", 3, 7), Extras.followBookTarget(bf))
+        assertNull(Extras.followBookTarget(FollowState("u", "A", VerseRange(1, 2), null, 1L)))
+    }
 }

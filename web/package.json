@@ -21,6 +21,7 @@
     "@sqlite.org/sqlite-wasm": "3.53.4-build2",
     "@types/diff-match-patch": "^1.0.36",
     "diff-match-patch": "^1.0.5",
+    "fflate": "^0.8.4",
     "firebase": "^13.4.0",
     "qrcode-generator": "^2.0.4",
     "react": "^19.3.1",

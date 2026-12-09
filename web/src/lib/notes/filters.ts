@@ -12,6 +12,12 @@ export interface ListNote {
   tags: string[];
   anchorStart?: number;
   anchorEnd?: number;
+  bookId?: string;
+  bookTitle?: string;
+  bookSection?: number;
+  bookStart?: number;
+  bookEnd?: number;
+  bookQuote?: string;
   day?: string;
   updated: Date;
 }
@@ -25,12 +31,24 @@ export interface NoteFilter {
 }
 export const NO_FILTER: NoteFilter = { query: '', kind: 'all', tag: null, book: null };
 
-export const KIND_LABELS: Record<NoteKind, string> = { free: 'Free', verse: 'Verse', chapter: 'Chapter', plan: 'Plan', day: 'Day' };
+export const KIND_LABELS: Record<NoteKind, string> = { free: 'Free', verse: 'Verse', chapter: 'Chapter', plan: 'Plan', day: 'Day', book: 'Book' };
 
 export const noteBook = (n: ListNote): number | undefined => (n.anchorStart !== undefined ? decodeVerseId(n.anchorStart).book : undefined);
 
-export function refLabelOf(n: Pick<ListNote, 'anchorStart' | 'anchorEnd'>): string | undefined {
-  return n.anchorStart === undefined ? undefined : RefText.label(n.anchorStart, n.anchorEnd);
+export function refLabelOf(
+  n: Pick<ListNote, 'anchorStart' | 'anchorEnd' | 'bookId' | 'bookTitle' | 'bookSection' | 'bookStart' | 'bookEnd'>,
+): string | undefined {
+  if (n.anchorStart !== undefined) return RefText.label(n.anchorStart, n.anchorEnd);
+  if (n.bookId) {
+    const title = n.bookTitle || n.bookId;
+    const sec = n.bookSection !== undefined ? ` · §${n.bookSection + 1}` : '';
+    const para =
+      n.bookStart !== undefined && n.bookStart > 0
+        ? `, ¶${n.bookEnd !== undefined && n.bookEnd > n.bookStart ? `${n.bookStart}-${n.bookEnd}` : n.bookStart}`
+        : '';
+    return `${title}${sec}${para}`;
+  }
+  return undefined;
 }
 
 /** Title shown in lists: the title, else the reference, else the first line of the body, else "Untitled". */
