@@ -13,7 +13,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -24,7 +26,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -42,6 +46,7 @@ import app.word.feature.notes.MarkdownView
 fun CircleNoteScreen(
     onBack: () -> Unit,
     onOpenReader: (book: Int, chapter: Int, verse: Int?) -> Unit,
+    onOpenBook: (bookId: String, section: Int, block: Int) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier,
     viewModel: CircleNoteEditorViewModel = hiltViewModel(),
 ) {
@@ -65,6 +70,28 @@ fun CircleNoteScreen(
                 Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()).imePadding().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                ui.bookRef?.let { br ->
+                    val loc = buildString {
+                        append(br.bookTitle.ifBlank { br.bookId })
+                        if (br.sectionTitle.isNotBlank()) append(" · ${br.sectionTitle}")
+                        else append(" · §${br.section + 1}")
+                        if (br.start > 0) append(" ¶${br.start}")
+                    }
+                    AssistChip(
+                        onClick = { onOpenBook(br.bookId, br.section, br.start) },
+                        leadingIcon = { Icon(Icons.Outlined.MenuBook, null) },
+                        label = { Text(loc, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    )
+                    if (!br.quote.isNullOrBlank()) {
+                        Text(
+                            br.quote!!,
+                            style = MaterialTheme.typography.bodySmall.copy(fontStyle = FontStyle.Italic),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
                 androidx.compose.material3.OutlinedTextField(
                     value = ui.title, onValueChange = viewModel::onTitle, singleLine = true, label = { Text("Title") },
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences), modifier = Modifier.fillMaxWidth(),

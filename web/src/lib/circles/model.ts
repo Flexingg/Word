@@ -281,8 +281,183 @@ export function sharedPrayerText(title: string, details: string): string {
 
 export const REACTIONS = ['🙏', '❤️', '🙌', 'amen'] as const;
 export type Reaction = (typeof REACTIONS)[number];
-export const ACTIVITY_TYPES = ['joined', 'prayer', 'prayerUpdate', 'answered', 'note', 'study', 'follow', 'verse', 'plan', 'reading', 'verseOfWeek', 'catechism', 'catechismOfWeek'] as const;
+export const ACTIVITY_TYPES = ['joined', 'prayer', 'prayerUpdate', 'answered', 'note', 'study', 'follow', 'verse', 'plan', 'reading', 'verseOfWeek', 'catechism', 'catechismOfWeek', 'book', 'crossRef'] as const;
 export type ActivityType = (typeof ACTIVITY_TYPES)[number];
+
+export interface SharedBookQuote {
+  bookId: string;
+  bookTitle: string;
+  section: number;
+  sectionTitle: string;
+  start: number;
+  end: number;
+  quote: string;
+  comment: string;
+}
+
+export interface BookRef {
+  bookId: string;
+  bookTitle: string;
+  section: number;
+  sectionTitle: string;
+  start: number;
+  end: number;
+  quote?: string;
+}
+
+export interface CircleBookTocEntry {
+  idx: number;
+  level: number;
+  title: string;
+}
+
+export interface CircleBook {
+  id: string;
+  title: string;
+  author: string;
+  language: string;
+  about: string;
+  format: string;
+  contentHash: string;
+  sectionCount: number;
+  toc: CircleBookTocEntry[];
+  addedBy: string;
+  addedByName: string;
+  createdMs: number | null;
+  updatedMs: number | null;
+}
+
+export interface CircleBookChapter {
+  idx: number;
+  level: number;
+  title: string;
+  text: string;
+  updatedMs: number | null;
+}
+
+export interface CircleCrossLink {
+  id: string;
+  sourceKind: 'bible' | 'book';
+  sourceBookId: string | null;
+  sourceSection: number | null;
+  sourceStart: number;
+  sourceEnd: number;
+  targetKind: 'bible' | 'book';
+  targetBookId: string | null;
+  targetSection: number | null;
+  targetStart: number;
+  targetEnd: number;
+  sourceLabel: string;
+  targetLabel: string;
+  note: string;
+  author: string;
+  authorName: string;
+  createdMs: number | null;
+  updatedMs: number | null;
+}
+
+export function readBookQuote(v: unknown): SharedBookQuote | null {
+  const r = v as Record<string, unknown> | null | undefined;
+  if (!r || typeof r.bookId !== 'string' || !r.bookId) return null;
+  return {
+    bookId: r.bookId,
+    bookTitle: typeof r.bookTitle === 'string' ? r.bookTitle : '',
+    section: typeof r.section === 'number' ? r.section : 0,
+    sectionTitle: typeof r.sectionTitle === 'string' ? r.sectionTitle : '',
+    start: typeof r.start === 'number' ? r.start : 0,
+    end: typeof r.end === 'number' ? r.end : 0,
+    quote: typeof r.quote === 'string' ? r.quote : '',
+    comment: typeof r.comment === 'string' ? r.comment : '',
+  };
+}
+
+export function readBookRef(v: unknown): BookRef | null {
+  const r = v as Record<string, unknown> | null | undefined;
+  if (!r || typeof r.bookId !== 'string' || !r.bookId) return null;
+  return {
+    bookId: r.bookId,
+    bookTitle: typeof r.bookTitle === 'string' ? r.bookTitle : '',
+    section: typeof r.section === 'number' ? r.section : 0,
+    sectionTitle: typeof r.sectionTitle === 'string' ? r.sectionTitle : '',
+    start: typeof r.start === 'number' ? r.start : 0,
+    end: typeof r.end === 'number' ? r.end : 0,
+    ...(typeof r.quote === 'string' && r.quote ? { quote: r.quote } : {}),
+  };
+}
+
+export function readCircleBook(id: string, d: Record<string, unknown>): CircleBook {
+  const toc: CircleBookTocEntry[] = [];
+  if (Array.isArray(d.toc)) {
+    for (const raw of d.toc) {
+      if (!raw || typeof raw !== 'object') continue;
+      const r = raw as Record<string, unknown>;
+      if (typeof r.idx !== 'number') continue;
+      toc.push({
+        idx: Math.max(0, Math.floor(r.idx)),
+        level: Math.max(1, typeof r.level === 'number' ? Math.floor(r.level) : 1),
+        title: typeof r.title === 'string' ? r.title : '',
+      });
+    }
+  }
+  return {
+    id,
+    title: typeof d.title === 'string' ? d.title : '',
+    author: typeof d.author === 'string' ? d.author : '',
+    language: typeof d.language === 'string' ? d.language : 'en',
+    about: typeof d.about === 'string' ? d.about : '',
+    format: typeof d.format === 'string' ? d.format : 'epub',
+    contentHash: typeof d.contentHash === 'string' ? d.contentHash : '',
+    sectionCount: typeof d.sectionCount === 'number' ? d.sectionCount : toc.length,
+    toc,
+    addedBy: typeof d.addedBy === 'string' ? d.addedBy : '',
+    addedByName: typeof d.addedByName === 'string' ? d.addedByName : '',
+    createdMs: toMs(d.created),
+    updatedMs: toMs(d.updated),
+  };
+}
+
+export function readCircleBookChapter(d: Record<string, unknown>): CircleBookChapter | null {
+  if (typeof d.idx !== 'number') return null;
+  return {
+    idx: Math.max(0, Math.floor(d.idx)),
+    level: Math.max(1, typeof d.level === 'number' ? Math.floor(d.level) : 1),
+    title: typeof d.title === 'string' ? d.title : '',
+    text: typeof d.text === 'string' ? d.text : '',
+    updatedMs: toMs(d.updated),
+  };
+}
+
+export function readCircleCrossLink(id: string, d: Record<string, unknown>): CircleCrossLink | null {
+  if ((d.sourceKind !== 'bible' && d.sourceKind !== 'book') || (d.targetKind !== 'bible' && d.targetKind !== 'book')) return null;
+  if (
+    typeof d.sourceStart !== 'number' ||
+    typeof d.sourceEnd !== 'number' ||
+    typeof d.targetStart !== 'number' ||
+    typeof d.targetEnd !== 'number'
+  ) {
+    return null;
+  }
+  return {
+    id,
+    sourceKind: d.sourceKind,
+    sourceBookId: typeof d.sourceBookId === 'string' ? d.sourceBookId : null,
+    sourceSection: typeof d.sourceSection === 'number' ? d.sourceSection : null,
+    sourceStart: d.sourceStart,
+    sourceEnd: d.sourceEnd,
+    targetKind: d.targetKind,
+    targetBookId: typeof d.targetBookId === 'string' ? d.targetBookId : null,
+    targetSection: typeof d.targetSection === 'number' ? d.targetSection : null,
+    targetStart: d.targetStart,
+    targetEnd: d.targetEnd,
+    sourceLabel: typeof d.sourceLabel === 'string' ? d.sourceLabel : '',
+    targetLabel: typeof d.targetLabel === 'string' ? d.targetLabel : '',
+    note: typeof d.note === 'string' ? d.note : '',
+    author: typeof d.author === 'string' ? d.author : '',
+    authorName: typeof d.authorName === 'string' ? d.authorName : '',
+    createdMs: toMs(d.created),
+    updatedMs: toMs(d.updated),
+  };
+}
 
 export interface Activity {
   id: string;
@@ -293,6 +468,7 @@ export interface Activity {
   summary: string;
   reactions: Record<string, string>;
   verse: { start: number; end: number; comment: string } | null;
+  bookQuote: SharedBookQuote | null;
   atMs: number | null;
 }
 
@@ -310,6 +486,7 @@ export function readActivity(id: string, d: Record<string, unknown>): Activity {
     summary: typeof d.summary === 'string' ? d.summary : '',
     reactions,
     verse: readVerseShare(d.verse),
+    bookQuote: readBookQuote(d.bookQuote),
     atMs: toMs(d.at),
   };
 }

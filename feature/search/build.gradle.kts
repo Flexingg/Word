@@ -18,6 +18,7 @@ android {
 dependencies {
     implementation(project(":core:designsystem"))
     implementation(project(":core:data"))
+    implementation(project(":core:modules"))
     implementation("com.cor925.donkey:ui")
     val bom = platform(libs.androidx.compose.bom)
     implementation(bom)

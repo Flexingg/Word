@@ -57,6 +57,7 @@ class ModuleRepository(
     private val importers = ModuleImporters(File(root, "tmp"))
     private val lock = Mutex()
     private val readers = HashMap<String, ModuleReader>()
+    private val json = Json { ignoreUnknownKeys = true }
 
     private val _modules = MutableStateFlow<List<ModuleInfo>>(emptyList())
     private val _state = MutableStateFlow<ImportState>(ImportState.Idle)
@@ -128,7 +129,7 @@ class ModuleRepository(
         }
     }
 
-    private fun install(info: ModuleInfo, tmpDb: File, original: File): ModuleInfo {
+    private fun install(info: ModuleInfo, tmpDb: File, original: File?): ModuleInfo {
         readers.remove(info.id)?.close()
         val target = File(root, "${info.id}.db")
         target.delete()
@@ -138,8 +139,16 @@ class ModuleRepository(
         }
         // An older original of the same module may have another extension; keep only the new one.
         srcDir.listFiles { f -> f.name.substringBeforeLast('.') == info.id }?.forEach { it.delete() }
-        original.copyTo(File(srcDir, info.sourceFile), overwrite = true)
-        val stored = info.copy(sizeBytes = target.length())
+        if (original != null && info.sourceFile.isNotEmpty()) {
+            srcDir.mkdirs()
+            original.copyTo(File(srcDir, info.sourceFile), overwrite = true)
+        }
+        val existing = _modules.value.firstOrNull { it.id == info.id }
+        val stored = info.copy(
+            sizeBytes = target.length(),
+            synced = info.synced || (existing?.synced == true),
+            circleIds = (info.circleIds + existing?.circleIds.orEmpty()).distinct(),
+        )
         _modules.update { (it.filter { m -> m.id != info.id } + stored).sorted() }
         registry.save(_modules.value)
         return stored
@@ -196,6 +205,116 @@ class ModuleRepository(
 
     suspend fun section(bookId: String, index: Int): BookSection? = withContext(Dispatchers.IO) { reader(bookId)?.section(index) }
 
+    suspend fun blocks(bookId: String, sectionIdx: Int): List<BookBlock> = withContext(Dispatchers.IO) {
+        reader(bookId)?.blocks(sectionIdx).orEmpty()
+    }
+
+    suspend fun blockExcerpt(bookId: String, sectionIdx: Int, blockIdx: Int, maxChars: Int = 200): String = withContext(Dispatchers.IO) {
+        reader(bookId)?.blockExcerpt(sectionIdx, blockIdx, maxChars).orEmpty()
+    }
+
+    suspend fun refsInSection(bookId: String, sectionIdx: Int): List<BookBibleRef> = withContext(Dispatchers.IO) {
+        val title = module(bookId)?.name.orEmpty()
+        reader(bookId)?.refsInSection(sectionIdx, bookId, title).orEmpty()
+    }
+
+    suspend fun bibleBacklinks(verseStart: Int, verseEnd: Int = verseStart): List<BookBibleRef> = withContext(Dispatchers.IO) {
+        modules.value.filter { it.type == ModuleType.BOOK }.flatMap { m ->
+            reader(m.id)?.refsForVerse(verseStart, verseEnd, m.id, m.name).orEmpty()
+        }
+    }
+
+    suspend fun searchBooks(query: String, bookId: String? = null, limit: Int = 50): List<BookSearchHit> = withContext(Dispatchers.IO) {
+        val books = modules.value.filter { it.type == ModuleType.BOOK && (bookId == null || it.id == bookId) }
+        val out = ArrayList<BookSearchHit>()
+        for (m in books) {
+            val remaining = (limit - out.size).coerceAtLeast(0)
+            if (remaining == 0) break
+            out += reader(m.id)?.searchBlocks(query, m.id, m.name, remaining).orEmpty()
+        }
+        out
+    }
+
+    suspend fun exportChapters(bookId: String): List<BookChapterPayload> = withContext(Dispatchers.IO) {
+        reader(bookId)?.allSections().orEmpty()
+    }
+
+    /** Installs or updates a book module downloaded from personal cloud sync or a Circle without needing the raw EPUB file. */
+    suspend fun installSyncedBook(
+        id: String,
+        title: String,
+        author: String = "",
+        language: String = "",
+        about: String = "",
+        format: String = "epub",
+        contentHash: String = "",
+        chapters: List<BookChapterPayload>,
+        synced: Boolean = false,
+        circleIds: List<String> = emptyList(),
+    ): ModuleInfo = lock.withLock {
+        withContext(Dispatchers.IO) {
+            if (chapters.isEmpty()) throw ImportException("Book has no chapters.")
+            val tmpDb = File(root, "tmp/sync-${System.nanoTime()}.db")
+            val writer = ModuleWriter(tmpDb)
+            try {
+                writer.begin(
+                    ModuleMeta(
+                        id = id,
+                        name = title,
+                        type = ModuleType.BOOK,
+                        language = language,
+                        about = about,
+                        format = format,
+                        author = author,
+                        contentHash = contentHash,
+                    ),
+                )
+                for (c in chapters.sortedBy { it.idx }) {
+                    writer.section(c.level.coerceAtLeast(1), c.title, c.text)
+                }
+                val baseInfo = writer.finish(sourceFile = "", sourceName = title, importedAt = System.currentTimeMillis())
+                val flagged = baseInfo.copy(synced = synced, circleIds = circleIds.distinct())
+                install(flagged, tmpDb, original = null)
+            } catch (e: ImportException) {
+                writer.abort()
+                throw e
+            } catch (e: CancellationException) {
+                writer.abort()
+                throw e
+            } catch (e: Exception) {
+                writer.abort()
+                throw ImportException("Failed to install synced book: ${e.message ?: e.javaClass.simpleName}", e)
+            }
+        }
+    }
+
+    suspend fun updateBookFlags(
+        bookId: String,
+        synced: Boolean? = null,
+        addCircleId: String? = null,
+        removeCircleId: String? = null,
+    ): ModuleInfo? = lock.withLock {
+        withContext(Dispatchers.IO) {
+            var updated: ModuleInfo? = null
+            _modules.update { list ->
+                list.map { m ->
+                    if (m.id != bookId) m
+                    else {
+                        val nextCircles = m.circleIds.toMutableList()
+                        if (addCircleId != null && addCircleId !in nextCircles) nextCircles += addCircleId
+                        if (removeCircleId != null) nextCircles.remove(removeCircleId)
+                        m.copy(
+                            synced = synced ?: m.synced,
+                            circleIds = nextCircles.distinct(),
+                        ).also { updated = it }
+                    }
+                }
+            }
+            if (updated != null) registry.save(_modules.value)
+            updated
+        }
+    }
+
     // ----- export and restore -------------------------------------------------------------------------------
 
     @Serializable
@@ -210,7 +329,7 @@ class ModuleRepository(
         ZipOutputStream(out).use { zip ->
             zip.putNextEntry(ZipEntry(MANIFEST))
             val manifest = Manifest(kept.map { ManifestFile(it.sourceFile, it.sourceName.ifEmpty { it.sourceFile }) })
-            zip.write(Json.encodeToString(manifest).toByteArray())
+            zip.write(json.encodeToString(manifest).toByteArray())
             zip.closeEntry()
             for (m in kept) {
                 zip.putNextEntry(ZipEntry("src/${m.sourceFile}"))
@@ -229,7 +348,7 @@ class ModuleRepository(
             bundle.outputStream().use { input.copyTo(it) }
             ZipFile(bundle).use { zip ->
                 val manifestEntry = zip.getEntry(MANIFEST) ?: throw ImportException("This is not a library export (no $MANIFEST inside).")
-                val manifest = Json { ignoreUnknownKeys = true }.decodeFromString<Manifest>(zip.getInputStream(manifestEntry).use { it.readBytes().decodeToString() })
+                val manifest = json.decodeFromString<Manifest>(zip.getInputStream(manifestEntry).use { it.readBytes().decodeToString() })
                 manifest.files.mapNotNull { f ->
                     val entry = zip.getEntry("src/${f.file}") ?: return@mapNotNull null
                     val tmp = File(srcDir, ".restore-${System.nanoTime()}.${f.file.substringAfterLast('.', "bin")}")

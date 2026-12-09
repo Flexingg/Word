@@ -17,7 +17,9 @@ import androidx.room.RoomDatabase
         CustomPlanEntity::class, PlanOverrideEntity::class, MilestoneEntity::class, VerseFlagEntity::class, PartnerEntity::class,
         PrayerGroupEntity::class, PrayerPersonEntity::class, PrayerPersonGroupEntity::class, PrayerEntity::class,
         PrayerVerseEntity::class, PrayerReminderEntity::class, MemoryCardEntity::class, MemoryReviewEntity::class,
-        SyncOutboxEntity::class, SyncRemoteEntity::class, SyncMetaEntity::class, CatechismEntity::class, CatechismItemEntity::class,
+        SyncOutboxEntity::class, SyncRemoteEntity::class, SyncMetaEntity::class,
+        CatechismEntity::class, CatechismItemEntity::class,
+        BookHighlightEntity::class, BookBookmarkEntity::class, BookProgressEntity::class, CrossLinkEntity::class,
     ],
     version = UserDatabase.VERSION,
     exportSchema = true,
@@ -34,9 +36,10 @@ abstract class UserDatabase : RoomDatabase() {
     abstract fun prayerDao(): PrayerDao
     abstract fun memoryDao(): MemoryDao
     abstract fun catechismDao(): CatechismDao
+    abstract fun bookStudyDao(): BookStudyDao
 
     companion object {
-        const val VERSION = 9
+        const val VERSION = 10
         const val NAME = "user.db"
 
         /** 1 -> 2: custom plans, per-subscription plan overrides (catch-up) and achieved milestones. */
@@ -191,9 +194,14 @@ abstract class UserDatabase : RoomDatabase() {
             override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) = SyncSchema.migrate8To9(db)
         }
 
+        /** 9 -> 10: imported book notes, highlights, bookmarks, progress, and bidirectional cross-links. */
+        val MIGRATION_9_10 = object : androidx.room.migration.Migration(9, 10) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) = SyncSchema.migrate9To10(db)
+        }
+
         /** All migrations, in order. */
         val MIGRATIONS: Array<androidx.room.migration.Migration> =
-            arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
+            arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
 
         fun create(context: Context): UserDatabase = builder(context, NAME).build()
 

@@ -18,18 +18,23 @@ import app.word.core.model.VerseId
  */
 object WikiSyntax {
 
-    /** `[[...]]` at raw offsets [start, end). [page] is the note / topic name (or the whole target for a verse link). */
+    /** Parsed `[[book:<id>/<section>[:<start>[-<end>]]]]` target inside a wikilink. */
+    data class BookWikiRef(val bookId: String, val section: Int, val start: Int = 0, val end: Int = start)
+
+    /** `[[...]]` at raw offsets [start, end). [page] is the note / topic name (or the whole target for a verse/book link). */
     data class Link(
         val start: Int,
         val end: Int,
-        /** The text between the brackets minus the alias, trimmed: `Page#heading` or `John 3:16`. */
+        /** The text between the brackets minus the alias, trimmed: `Page#heading`, `John 3:16`, or `book:id/0:3`. */
         val target: String,
         val page: String,
         val heading: String?,
         val alias: String?,
         val ref: BibleRef?,
+        val bookRef: BookWikiRef? = null,
     ) {
         val isVerse get() = ref != null
+        val isBook get() = bookRef != null
         val label get() = alias ?: target
     }
 
@@ -106,15 +111,35 @@ object WikiSyntax {
             if (code.any { m.range.first in it }) continue
             val raw = m.groupValues[1].trim()
             val alias = m.groupValues[2].trim().ifEmpty { null }
-            val ref = parser?.let { verseRef(it, raw) }
+            val bookRef = parseBookTarget(raw)
+            val ref = if (bookRef == null) parser?.let { verseRef(it, raw) } else null
             val hash = raw.indexOf('#')
-            val page = if (ref != null || hash < 0) raw else raw.substring(0, hash).trim()
-            val heading = if (ref == null && hash >= 0) raw.substring(hash + 1).trim().ifEmpty { null } else null
+            val page = if (bookRef != null || ref != null || hash < 0) raw else raw.substring(0, hash).trim()
+            val heading = if (bookRef == null && ref == null && hash >= 0) raw.substring(hash + 1).trim().ifEmpty { null } else null
             if (page.isEmpty()) continue // `[[#heading]]` points inside the note itself
-            out += Link(at + m.range.first, at + m.range.last + 1, raw, page, heading, alias, ref)
+            out += Link(at + m.range.first, at + m.range.last + 1, raw, page, heading, alias, ref, bookRef)
         }
         return out
     }
+
+    private val BOOK_TARGET = Regex("^book:([^/:#]+)/(0|[1-9]\\d*)(?::(\\d+)(?:-(\\d+))?)?$")
+
+    /** Parses `book:<bookId>/<section>[:<start>[-<end>]]` wikilink targets, or null. */
+    fun parseBookTarget(target: String): BookWikiRef? {
+        val m = BOOK_TARGET.matchEntire(target.trim()) ?: return null
+        val bookId = m.groupValues[1].trim().ifEmpty { return null }
+        val section = m.groupValues[2].toIntOrNull() ?: return null
+        val start = m.groupValues[3].toIntOrNull() ?: 0
+        val end = m.groupValues[4].toIntOrNull()?.takeIf { it >= start } ?: start
+        return BookWikiRef(bookId, section, start, end)
+    }
+
+    fun formatBookTarget(bookId: String, section: Int, start: Int = 0, end: Int = start): String =
+        "book:$bookId/$section" + when {
+            start <= 0 -> ""
+            end > start -> ":$start-$end"
+            else -> ":$start"
+        }
 
     /** The reference a wikilink target names, or null (a note link). Chapters and verses; a bare book name is no verse. */
     fun verseRef(parser: ReferenceParser, target: String): BibleRef? {
@@ -204,7 +229,7 @@ object WikiSyntax {
     /** Rewrites every note link to [oldTitle] (case-insensitive) to point at [newTitle]; headings and aliases stay. */
     fun renameLinks(text: String, oldTitle: String, newTitle: String, parser: ReferenceParser? = null): Rewrite {
         val old = key(oldTitle)
-        val hits = links(text, parser).filter { !it.isVerse && key(it.page) == old }
+        val hits = links(text, parser).filter { !it.isVerse && !it.isBook && key(it.page) == old }
         if (hits.isEmpty()) return Rewrite(text, 0)
         val sb = StringBuilder(text)
         for (l in hits.asReversed()) {

@@ -45,6 +45,12 @@ data class Note(
     /** The plan and 1-based plan day of a plan-day note. */
     val planId: String? = null,
     val planDay: Int? = null,
+    val bookId: String? = null,
+    val bookTitle: String? = null,
+    val bookSection: Int? = null,
+    val bookStart: Int? = null,
+    val bookEnd: Int? = null,
+    val bookQuote: String? = null,
 ) {
     val isBlank get() = title.isBlank() && body.isBlank() && tags.isEmpty()
 
@@ -195,6 +201,45 @@ class UserRepository @Inject constructor(
     suspend fun chapterNotes(book: Int, chapter: Int): List<Note> =
         noteDao.covering(chapterAnchor(book, chapter).value).filter { it.note.kind == NoteKind.CHAPTER.id }.map { it.toNote() }
 
+    fun observeBookSectionNotes(bookId: String, section: Int): Flow<List<Note>> =
+        noteDao.observeBookSectionNotes(bookId, section).map { rows -> rows.map { it.toNote() } }
+
+    fun observeBookNotes(bookId: String): Flow<List<Note>> =
+        noteDao.observeBookNotes(bookId).map { rows -> rows.map { it.toNote() } }
+
+    suspend fun createBookNote(
+        bookId: String,
+        bookTitle: String,
+        section: Int,
+        start: Int = 0,
+        end: Int = start,
+        quote: String? = null,
+        title: String = "",
+        body: String = "",
+        tags: List<String> = emptyList(),
+    ): Note {
+        val now = System.currentTimeMillis()
+        val note = Note(
+            id = newNoteId(),
+            kind = NoteKind.BOOK,
+            title = title,
+            body = body,
+            anchorStart = null,
+            anchorEnd = null,
+            tags = tags,
+            created = now,
+            updated = now,
+            bookId = bookId,
+            bookTitle = bookTitle,
+            bookSection = section,
+            bookStart = start,
+            bookEnd = end,
+            bookQuote = quote,
+        )
+        saveNote(note)
+        return note
+    }
+
     /** Inserts or updates a note. [Note.updated] is set to now. */
     suspend fun saveNote(note: Note) {
         val now = System.currentTimeMillis()
@@ -204,6 +249,8 @@ class UserRepository @Inject constructor(
                 anchorStart = note.anchorStart, anchorEnd = note.anchorEnd ?: note.anchorStart,
                 created = note.created, updated = now,
                 day = note.day, planId = note.planId, planDay = note.planDay,
+                bookId = note.bookId, bookTitle = note.bookTitle, bookSection = note.bookSection,
+                bookStart = note.bookStart, bookEnd = note.bookEnd, bookQuote = note.bookQuote,
             ),
             note.tags.map { it.trim().trimStart('#') }.filter { it.isNotEmpty() }.distinct(),
         )
@@ -242,6 +289,8 @@ class UserRepository @Inject constructor(
             it.note.id, NoteKind.fromId(it.note.kind), it.note.title, it.note.bodyMd, it.note.anchorStart,
             it.note.anchorEnd ?: it.note.anchorStart, it.tagNames, it.note.created, it.note.updated,
             day = it.note.day, planId = it.note.planId, planDay = it.note.planDay,
+            bookId = it.note.bookId, bookTitle = it.note.bookTitle, bookSection = it.note.bookSection,
+            bookStart = it.note.bookStart, bookEnd = it.note.bookEnd, bookQuote = it.note.bookQuote,
         )
     }
 
@@ -252,6 +301,8 @@ class UserRepository @Inject constructor(
                 row.note.id, NoteKind.fromId(row.note.kind), row.note.title, row.note.bodyMd, row.note.anchorStart,
                 row.note.anchorEnd ?: row.note.anchorStart, row.tagNames, row.note.created, row.note.updated,
                 day = row.note.day, planId = row.note.planId, planDay = row.note.planDay,
+                bookId = row.note.bookId, bookTitle = row.note.bookTitle, bookSection = row.note.bookSection,
+                bookStart = row.note.bookStart, bookEnd = row.note.bookEnd, bookQuote = row.note.bookQuote,
             )
         }
 
@@ -414,9 +465,13 @@ internal fun NoteWithTags.toNote() = Note(
     id = note.id, kind = NoteKind.fromId(note.kind), title = note.title, body = note.bodyMd,
     anchorStart = note.anchorStart, anchorEnd = note.anchorEnd, tags = tagNames, created = note.created, updated = note.updated,
     day = note.day, planId = note.planId, planDay = note.planDay,
+    bookId = note.bookId, bookTitle = note.bookTitle, bookSection = note.bookSection,
+    bookStart = note.bookStart, bookEnd = note.bookEnd, bookQuote = note.bookQuote,
 )
 
 internal fun Note.toEntity() = NoteEntity(
     id = id, kind = kind.id, title = title, bodyMd = body, anchorStart = anchorStart, anchorEnd = anchorEnd,
     created = created, updated = updated, day = day, planId = planId, planDay = planDay,
+    bookId = bookId, bookTitle = bookTitle, bookSection = bookSection,
+    bookStart = bookStart, bookEnd = bookEnd, bookQuote = bookQuote,
 )

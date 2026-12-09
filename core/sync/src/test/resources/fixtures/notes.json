@@ -151,5 +151,29 @@
       },
       "deleted": true
     }
+  },
+  {
+    "id": "00000000-0000-4000-8000-000000000009",
+    "fields": {
+      "kind": "book",
+      "title": "Restless heart",
+      "bodyMd": "Compare [[Psalm 42#1]]",
+      "tags": [
+        "augustine"
+      ],
+      "bookId": "confessions-1",
+      "bookTitle": "Confessions",
+      "bookSection": 0,
+      "bookStart": 2,
+      "bookEnd": 3,
+      "bookQuote": "You have made us for yourself",
+      "created": {
+        "__ts": 1700000005500
+      },
+      "updated": {
+        "__ts": 1700000005600
+      },
+      "deleted": false
+    }
   }
 ]

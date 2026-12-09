@@ -22,7 +22,7 @@ import {
 import { buildExportZip, downloadBlob } from './exportVault';
 import s from './notes.module.css';
 
-const KINDS: KindFilter[] = ['all', 'free', 'verse', 'chapter', 'plan', 'day'];
+const KINDS: KindFilter[] = ['all', 'free', 'verse', 'chapter', 'book', 'plan', 'day'];
 
 function when(d: Date): string {
   const now = new Date();

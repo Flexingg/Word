@@ -74,4 +74,57 @@ interface ReaderBridge {
     fun clearAction()
 }
 
+/** One member's highlight over a paragraph range in a shared circle book. */
+data class BookLayerRange(val section: Int, val blockStart: Int, val blockEnd: Int, val color: HighlightColor, val uid: String)
+
+/** Circle overlay highlight data shown inside [BookReaderScreen]. */
+data class BookReaderLayer(
+    val ranges: List<BookLayerRange> = emptyList(),
+    val margin: Map<Int, List<Pair<String, String>>> = emptyMap(),
+)
+
+/** Book paragraph actions routed to the Circles overlay. */
+sealed interface BookAction {
+    val bookId: String
+    val bookTitle: String
+    val section: Int
+    val sectionTitle: String
+    val blockStart: Int
+    val blockEnd: Int
+    val quote: String
+
+    data class ShareQuote(
+        override val bookId: String,
+        override val bookTitle: String,
+        override val section: Int,
+        override val sectionTitle: String,
+        override val blockStart: Int,
+        override val blockEnd: Int,
+        override val quote: String,
+    ) : BookAction
+
+    data class CreateSharedNote(
+        override val bookId: String,
+        override val bookTitle: String,
+        override val section: Int,
+        override val sectionTitle: String,
+        override val blockStart: Int,
+        override val blockEnd: Int,
+        override val quote: String,
+    ) : BookAction
+}
+
+/** Current position in the book reader, used by Circles follow-me & book layers. */
+data class CircleBookPosition(val bookId: String, val section: Int, val block: Int?)
+
+/** Bridge implemented by BookReaderViewModel for Circles overlay interaction. */
+interface BookReaderBridge {
+    val bookPosition: StateFlow<CircleBookPosition>
+    fun followBookTo(section: Int, block: Int)
+    fun setBookCircleLayer(layer: BookReaderLayer)
+    val pendingBookAction: StateFlow<BookAction?>
+    fun requestBookAction(action: BookAction)
+    fun clearBookAction()
+}
+
 internal fun HighlightColor.Companion.orYellow(id: String?): HighlightColor = fromId(id) ?: HighlightColor.YELLOW

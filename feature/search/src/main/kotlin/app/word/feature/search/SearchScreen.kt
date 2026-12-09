@@ -74,7 +74,9 @@ import app.word.core.designsystem.fluid.Surface
 import app.word.core.designsystem.fluidAppear
 import app.word.core.designsystem.glassColors
 import app.word.core.designsystem.rememberAppearState
+import app.word.core.model.BookAnchor
 import app.word.core.model.NoteKind
+import app.word.core.modules.BookSearchHit
 
 @Composable
 fun SearchScreen(
@@ -82,6 +84,7 @@ fun SearchScreen(
     onGoToPassage: (book: Int, chapter: Int, verse: Int?) -> Unit,
     onOpenLexicon: (String) -> Unit,
     onOpenNote: (noteId: String) -> Unit = {},
+    onOpenBook: (bookId: String, section: Int, block: Int) -> Unit = { _, _, _ -> },
     onAskDonkey: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier,
     viewModel: SearchViewModel = hiltViewModel(),
@@ -110,7 +113,7 @@ fun SearchScreen(
                     },
                     expanded = false,
                     onExpandedChange = {},
-                    placeholder = { Text("Search verses, notes, marks, Greek/Hebrew") },
+                    placeholder = { Text("Search verses, books, notes, marks, words") },
                     leadingIcon = {
                         IconButton(onClick = onBack) {
                             Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
@@ -317,6 +320,30 @@ fun SearchScreen(
                                     }
                                 }
                             }
+                            if (state.bookHits.isNotEmpty()) {
+                                item(key = "hdr_books") {
+                                    SectionHeader(
+                                        title = "Books",
+                                        onSeeAll = { viewModel.setDomain(SearchDomain.BOOKS) },
+                                    )
+                                }
+                                itemsIndexed(state.bookHits, key = { i, it -> "book-${it.bookId}-${it.sectionIdx}-${it.blockIdx}-$i" }) { i, hit ->
+                                    Column(
+                                        Modifier
+                                            .animateItem(FluidSpring.gentle(), FluidSpring.morph(), FluidSpring.calm())
+                                            .fluidAppear(appear, "book-${hit.bookId}-${hit.sectionIdx}-${hit.blockIdx}", i),
+                                    ) {
+                                        BookHitItem(hit, onClick = {
+                                            viewModel.recordSearch(state.query)
+                                            onOpenBook(hit.bookId, hit.sectionIdx, hit.blockIdx)
+                                        })
+                                        HorizontalDivider(
+                                            Modifier.padding(horizontal = 24.dp),
+                                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                                        )
+                                    }
+                                }
+                            }
                             if (state.results.isNotEmpty()) {
                                 item(key = "hdr_verses") {
                                     SectionHeader("Verses")
@@ -340,7 +367,7 @@ fun SearchScreen(
                             }
                             if (state.searched && !state.loading && state.results.isEmpty() &&
                                 state.lexiconHits.isEmpty() && state.noteHits.isEmpty() && state.markHits.isEmpty() &&
-                                state.reference == null && state.strongs == null
+                                state.bookHits.isEmpty() && state.reference == null && state.strongs == null
                             ) {
                                 item(key = "empty_all") {
                                     Text(
@@ -491,6 +518,34 @@ fun SearchScreen(
                                 item(key = "empty_marks") {
                                     Text(
                                         "No highlights or bookmarks match “${state.query.trim()}”.",
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(24.dp),
+                                    )
+                                }
+                            }
+                        }
+                        SearchDomain.BOOKS -> {
+                            itemsIndexed(state.bookHits, key = { i, it -> "books-${it.bookId}-${it.sectionIdx}-${it.blockIdx}-$i" }) { i, hit ->
+                                Column(
+                                    Modifier
+                                        .animateItem(FluidSpring.gentle(), FluidSpring.morph(), FluidSpring.calm())
+                                        .fluidAppear(appear, "books-${hit.bookId}-${hit.sectionIdx}-${hit.blockIdx}", i),
+                                ) {
+                                    BookHitItem(hit, onClick = {
+                                        viewModel.recordSearch(state.query)
+                                        onOpenBook(hit.bookId, hit.sectionIdx, hit.blockIdx)
+                                    })
+                                    HorizontalDivider(
+                                        Modifier.padding(horizontal = 24.dp),
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                                    )
+                                }
+                            }
+                            if (state.searched && !state.loading && state.bookHits.isEmpty()) {
+                                item(key = "empty_books") {
+                                    Text(
+                                        "No imported books match “${state.query.trim()}”.",
                                         style = MaterialTheme.typography.bodyLarge,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.padding(24.dp),
@@ -685,6 +740,7 @@ private fun NoteItem(
                     val kindLabel = when (note.kind) {
                         NoteKind.VERSE -> "Verse"
                         NoteKind.CHAPTER -> "Chapter"
+                        NoteKind.BOOK -> "Book"
                         NoteKind.FREE -> "Note"
                         NoteKind.DAY -> "Daily"
                         NoteKind.PLAN -> "Plan"
@@ -715,6 +771,61 @@ private fun NoteItem(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun BookHitItem(
+    hit: BookSearchHit,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val primary = MaterialTheme.colorScheme.primary
+    val highlight = remember(primary) { SpanStyle(fontWeight = FontWeight.Bold, color = primary) }
+    val excerpt = remember(hit, highlight) {
+        buildAnnotatedString {
+            append(hit.text)
+            for (r in hit.ranges) {
+                val start = r.first.coerceIn(0, hit.text.length)
+                val end = (r.last + 1).coerceIn(start, hit.text.length)
+                if (end > start) addStyle(highlight, start, end)
+            }
+        }
+    }
+    Surface(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surface,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            val header = BookAnchor(
+                bookId = hit.bookId,
+                bookTitle = hit.bookTitle,
+                section = hit.sectionIdx,
+                sectionTitle = hit.sectionTitle,
+                start = hit.blockIdx,
+                end = hit.blockIdx,
+            ).formatLabel()
+            Text(
+                header,
+                style = MaterialTheme.typography.labelLarge,
+                color = primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                excerpt,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

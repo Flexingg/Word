@@ -21,6 +21,7 @@ const Settings = lazy(() => import('../features/settings'));
 const Circles = lazy(() => import('../features/circles'));
 const Catechism = lazy(() => import('../features/catechism'));
 const JoinCircle = lazy(() => import('../features/circles/JoinPage'));
+const Books = lazy(() => import('../features/books'));
 
 /** The five tabs of the nav island, in order. */
 export const TABS: readonly NavTab[] = [
@@ -33,6 +34,7 @@ export const TABS: readonly NavTab[] = [
 
 /** Entries of the account menu in the header (Search also has its own header button). */
 export const MENU: readonly MenuItem[] = [
+  { to: '/books', label: 'Books', icon: 'read' },
   { to: '/circles', label: 'Circles', icon: 'user' },
   { to: '/catechism', label: 'Catechisms', icon: 'read' },
   { to: '/prayer', label: 'Prayer', icon: 'prayer' },
@@ -56,6 +58,7 @@ export function AppRoutes() {
         <Route path="settings/*" element={<Settings />} />
         <Route path="catechism/*" element={<Catechism />} />
         <Route path="circles/*" element={<Circles />} />
+        <Route path="books/*" element={<Books />} />
         <Route path="j/:cid/:token" element={<JoinCircle />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

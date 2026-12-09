@@ -29,6 +29,14 @@ function Spans({ spans }: { spans: MdSpan[] }) {
               </Link>
             );
           case 'wiki':
+            if (sp.bookRef) {
+              const to = `/books/${sp.bookRef.bookId}/${sp.bookRef.section}${sp.bookRef.start !== undefined && sp.bookRef.start > 0 ? `?block=${sp.bookRef.start}` : ''}`;
+              return (
+                <Link key={i} to={to} className={s.refLink} data-testid="book-ref-link">
+                  {sp.label}
+                </Link>
+              );
+            }
             return sp.ref ? (
               <Link key={i} to={refPath(sp.ref)} className={s.refLink} data-testid="ref-link">
                 {sp.label}

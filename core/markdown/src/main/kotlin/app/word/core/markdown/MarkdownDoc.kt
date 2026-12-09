@@ -9,8 +9,13 @@ sealed interface MdSpan {
     data class Code(val text: String) : MdSpan
     data class Link(val label: String, val url: String) : MdSpan
 
-    /** `[[John 3#16]]`; [ref] is null when the target is not scripture (or no parser was supplied). */
-    data class Wiki(val target: String, val label: String, val ref: BibleRef?) : MdSpan
+    /** `[[John 3#16]]` or `[[book:id/0:3]]`; [ref] / [bookRef] is non-null when resolved. */
+    data class Wiki(
+        val target: String,
+        val label: String,
+        val ref: BibleRef?,
+        val bookRef: WikiSyntax.BookWikiRef? = null,
+    ) : MdSpan
 
     /** A reference found in plain text, e.g. "John 3:16". */
     data class Ref(val text: String, val ref: BibleRef, val bold: Boolean = false, val italic: Boolean = false) : MdSpan
@@ -130,7 +135,9 @@ object MarkdownDoc {
                 g[1] != null -> {
                     val target = m.groupValues[1].trim()
                     val label = m.groupValues[2].ifEmpty { target }
-                    out += MdSpan.Wiki(target, label, parser?.parseWikilink(target))
+                    val bookRef = WikiSyntax.parseBookTarget(target)
+                    val bibleRef = if (bookRef == null) parser?.parseWikilink(target) else null
+                    out += MdSpan.Wiki(target, label, bibleRef, bookRef)
                 }
                 g[3] != null -> out += MdSpan.Link(m.groupValues[3], m.groupValues[4])
                 g[5] != null -> out += MdSpan.Code(m.groupValues[5])

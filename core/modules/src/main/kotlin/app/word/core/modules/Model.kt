@@ -19,6 +19,8 @@ data class ModuleMeta(
     val versification: String = "",
     /** The format of the original: "sword", "usfm", "osis" or "markdown". */
     val format: String = "",
+    val author: String = "",
+    val contentHash: String = "",
 )
 
 /** An installed module as listed in the library; persisted in the registry. */
@@ -39,6 +41,53 @@ data class ModuleInfo(
     val sourceFile: String = "",
     /** The name the file had when it was imported (importers read ids and languages from it). */
     val sourceName: String = "",
+    val author: String = "",
+    val contentHash: String = "",
+    val synced: Boolean = false,
+    val circleIds: List<String> = emptyList(),
+)
+
+/** One 1-based paragraph/heading/poetry block inside a book module section. */
+data class BookBlock(
+    val sectionIdx: Int,
+    val blockIdx: Int,
+    val kind: BlockKind,
+    val text: String,
+    val spans: List<StyleSpan>,
+)
+
+/** Auto-detected Scripture citation inside an imported book paragraph. */
+data class BookBibleRef(
+    val bookId: String,
+    val bookTitle: String,
+    val sectionIdx: Int,
+    val sectionTitle: String = "",
+    val blockIdx: Int,
+    val startOffset: Int,
+    val endOffset: Int,
+    val verseStart: Int,
+    val verseEnd: Int,
+    val excerpt: String = "",
+)
+
+/** Full-text search match inside an imported book module. */
+data class BookSearchHit(
+    val bookId: String,
+    val bookTitle: String,
+    val sectionIdx: Int,
+    val sectionTitle: String,
+    val blockIdx: Int,
+    val text: String,
+    val ranges: List<IntRange>,
+)
+
+/** Exportable section payload for personal sync and Circle book uploads. */
+@kotlinx.serialization.Serializable
+data class BookChapterPayload(
+    val idx: Int,
+    val level: Int,
+    val title: String,
+    val text: String,
 )
 
 /** One verse or verse range of a Bible or commentary. A verse number of 0 is a chapter introduction. */

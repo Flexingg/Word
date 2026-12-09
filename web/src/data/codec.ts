@@ -59,6 +59,16 @@ export const f = {
       default: [],
     };
   },
+  ints(): Field<number[]> {
+    return {
+      parse: (v) =>
+        Array.isArray(v)
+          ? v.filter((x): x is number => typeof x === 'number' && Number.isFinite(x)).map((x) => Math.trunc(x))
+          : undefined,
+      encode: (v) => [...new Set(v.map((x) => Math.trunc(x)))].sort((a, b) => a - b),
+      default: [],
+    };
+  },
   oneOf<T extends string>(values: readonly T[], def: T): Field<T> {
     return { parse: (v) => (typeof v === 'string' && (values as readonly string[]).includes(v) ? (v as T) : undefined), encode: (v) => v, default: def };
   },
@@ -201,6 +211,12 @@ export const codecs: { [N in CollectionName]: Codec<CollectionMap[N]> } = {
     day: f.optString(),
     planId: f.optString(),
     planDay: f.optInt(),
+    bookId: f.optString(),
+    bookTitle: f.optString(),
+    bookSection: f.optInt(),
+    bookStart: f.optInt(),
+    bookEnd: f.optInt(),
+    bookQuote: f.optString(),
   }),
   highlights: defineCodec<CollectionMap['highlights']>({
     verseStart: f.requiredInt(),
@@ -251,6 +267,40 @@ export const codecs: { [N in CollectionName]: Codec<CollectionMap[N]> } = {
   }),
   prayerPeople: defineCodec<CollectionMap['prayerPeople']>({ name: f.requiredString(), note: f.string(), groupIds: f.strings() }),
   prayerGroups: defineCodec<CollectionMap['prayerGroups']>({ name: f.requiredString(), sort: f.int() }),
+  bookHighlights: defineCodec<CollectionMap['bookHighlights']>({
+    bookId: f.requiredString(),
+    section: f.requiredInt(),
+    blockStart: f.requiredInt(),
+    blockEnd: f.requiredInt(),
+    color: f.oneOf(HIGHLIGHT_COLORS, 'yellow'),
+  }),
+  bookBookmarks: defineCodec<CollectionMap['bookBookmarks']>({
+    bookId: f.requiredString(),
+    section: f.requiredInt(),
+    block: f.requiredInt(),
+    label: f.string(),
+  }),
+  bookProgress: defineCodec<CollectionMap['bookProgress']>({
+    section: f.int(0),
+    block: f.int(0),
+    scrollOffset: f.int(0),
+    readSections: f.ints(),
+  }),
+  crossLinks: defineCodec<CollectionMap['crossLinks']>({
+    sourceKind: f.requiredOneOf(['bible', 'book'] as const),
+    sourceBookId: f.optString(),
+    sourceSection: f.optInt(),
+    sourceStart: f.requiredInt(),
+    sourceEnd: f.requiredInt(),
+    targetKind: f.requiredOneOf(['bible', 'book'] as const),
+    targetBookId: f.optString(),
+    targetSection: f.optInt(),
+    targetStart: f.requiredInt(),
+    targetEnd: f.requiredInt(),
+    sourceLabel: f.string(),
+    targetLabel: f.string(),
+    note: f.string(),
+  }),
   catechisms: defineCodec<CollectionMap['catechisms']>({
     title: f.requiredString(),
     description: f.string(),

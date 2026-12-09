@@ -17,6 +17,8 @@ import app.word.core.model.ReferenceFormatter
 import app.word.core.model.ReferenceParser
 import app.word.core.model.StrongsCode
 import app.word.core.model.VerseId
+import app.word.core.modules.BookSearchHit
+import app.word.core.modules.ModuleRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
@@ -37,6 +39,7 @@ enum class ScopeFilter { ALL, OT, NT, BOOK }
 enum class SearchDomain(val label: String) {
     ALL("All"),
     VERSES("Verses"),
+    BOOKS("Books"),
     NOTES("Notes"),
     MARKS("Marks"),
     WORDS("Words"),
@@ -60,6 +63,7 @@ data class SearchUiState(
     val lexiconHits: List<LexiconHit> = emptyList(),
     val noteHits: List<Note> = emptyList(),
     val markHits: List<MarkHit> = emptyList(),
+    val bookHits: List<BookSearchHit> = emptyList(),
     val recentSearches: List<String> = emptyList(),
     val loading: Boolean = false,
     val endReached: Boolean = false,
@@ -74,6 +78,7 @@ class SearchViewModel @Inject constructor(
     private val lexiconSearchIndex: LexiconSearchIndex,
     private val recentSearchesRepo: RecentSearchesRepository,
     private val userRepo: UserRepository,
+    private val modules: ModuleRepository,
     handle: SavedStateHandle,
 ) : ViewModel() {
     private val _state = MutableStateFlow(SearchUiState(query = handle.get<String>("query").orEmpty()))
@@ -166,6 +171,7 @@ class SearchViewModel @Inject constructor(
                     lexiconHits = emptyList(),
                     noteHits = emptyList(),
                     markHits = emptyList(),
+                    bookHits = emptyList(),
                     recentSearches = recents,
                     strongs = null,
                     loading = false,
@@ -180,6 +186,7 @@ class SearchViewModel @Inject constructor(
         pageJob = null
 
         val runVerses = domain == SearchDomain.ALL || domain == SearchDomain.VERSES
+        val runBooks = domain == SearchDomain.ALL || domain == SearchDomain.BOOKS
         val runWords = domain == SearchDomain.ALL || domain == SearchDomain.WORDS
         val runNotes = domain == SearchDomain.ALL || domain == SearchDomain.NOTES
         val runMarks = domain == SearchDomain.ALL || domain == SearchDomain.MARKS
@@ -198,6 +205,12 @@ class SearchViewModel @Inject constructor(
             }
         } else {
             null to emptyList()
+        }
+
+        val bookHits = if (runBooks) {
+            modules.searchBooks(q, limit = if (domain == SearchDomain.ALL) 3 else 50)
+        } else {
+            emptyList()
         }
 
         var lexiconHits = if (runWords) {
@@ -231,6 +244,7 @@ class SearchViewModel @Inject constructor(
                 lexiconHits = lexiconHits,
                 noteHits = noteHits,
                 markHits = markHits,
+                bookHits = bookHits,
                 loading = false,
                 endReached = verseResults.size < PAGE,
                 searched = true,

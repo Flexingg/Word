@@ -143,6 +143,20 @@ abstract class NoteDao {
     @Query("UPDATE notes SET deleted = :deleted WHERE id = :id")
     abstract suspend fun setDeleted(id: String, deleted: Boolean)
 
+    @Transaction
+    @Query(
+        "SELECT * FROM notes WHERE deleted = 0 AND kind = 'book' AND book_id = :bookId AND book_section = :section " +
+            "ORDER BY COALESCE(book_start, 0), updated DESC",
+    )
+    abstract fun observeBookSectionNotes(bookId: String, section: Int): Flow<List<NoteWithTags>>
+
+    @Transaction
+    @Query(
+        "SELECT * FROM notes WHERE deleted = 0 AND kind = 'book' AND book_id = :bookId " +
+            "ORDER BY COALESCE(book_section, 0), COALESCE(book_start, 0), updated DESC",
+    )
+    abstract fun observeBookNotes(bookId: String): Flow<List<NoteWithTags>>
+
     @Query("UPDATE notes SET export_path = :path, export_hash = :hash WHERE id = :id")
     abstract suspend fun markExported(id: String, path: String?, hash: String?)
 
@@ -529,4 +543,127 @@ abstract class CatechismDao {
     abstract suspend fun setSource(id: String, circle: String?, sourceId: String?, rev: Int?, now: Long)
 
     @Query("DELETE FROM catechisms") abstract suspend fun clear()
+}
+
+// ----- schema v9 ---------------------------------------------------------------------------------------------------
+
+@Dao
+abstract class BookStudyDao {
+    // highlights
+    @Query("SELECT * FROM book_highlights WHERE book_id = :bookId ORDER BY section, block_start")
+    abstract fun observeHighlights(bookId: String): Flow<List<BookHighlightEntity>>
+
+    @Query("SELECT * FROM book_highlights WHERE book_id = :bookId AND section = :section ORDER BY block_start")
+    abstract fun observeSectionHighlights(bookId: String, section: Int): Flow<List<BookHighlightEntity>>
+
+    @Query("SELECT * FROM book_highlights ORDER BY book_id, section, block_start")
+    abstract fun observeAllHighlights(): Flow<List<BookHighlightEntity>>
+
+    @Query("SELECT * FROM book_highlights ORDER BY book_id, section, block_start")
+    abstract suspend fun allHighlights(): List<BookHighlightEntity>
+
+    @Query(
+        "SELECT * FROM book_highlights WHERE book_id = :bookId AND section = :section " +
+            "AND block_end >= :start AND block_start <= :end ORDER BY block_start",
+    )
+    abstract suspend fun overlappingHighlights(bookId: String, section: Int, start: Int, end: Int): List<BookHighlightEntity>
+
+    @Insert abstract suspend fun insertHighlight(h: BookHighlightEntity): Long
+    @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun insertHighlights(l: List<BookHighlightEntity>)
+    @Query("DELETE FROM book_highlights WHERE id = :id") abstract suspend fun deleteHighlight(id: Long)
+    @Query("DELETE FROM book_highlights") abstract suspend fun clearHighlights()
+
+    @Transaction
+    open suspend fun applyHighlightColor(bookId: String, section: Int, start: Int, end: Int, color: String?, now: Long) {
+        val change = BookHighlightMath.apply(overlappingHighlights(bookId, section, start, end), bookId, section, start, end, color, now)
+        change.deleteIds.forEach { deleteHighlight(it) }
+        change.insert.forEach { insertHighlight(it) }
+    }
+
+    // bookmarks
+    @Query("SELECT * FROM book_bookmarks WHERE book_id = :bookId ORDER BY section, block")
+    abstract fun observeBookmarks(bookId: String): Flow<List<BookBookmarkEntity>>
+
+    @Query("SELECT * FROM book_bookmarks WHERE book_id = :bookId AND section = :section ORDER BY block")
+    abstract fun observeSectionBookmarks(bookId: String, section: Int): Flow<List<BookBookmarkEntity>>
+
+    @Query("SELECT * FROM book_bookmarks ORDER BY book_id, section, block")
+    abstract suspend fun allBookmarks(): List<BookBookmarkEntity>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insertBookmark(b: BookBookmarkEntity): Long
+    @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insertBookmarks(l: List<BookBookmarkEntity>)
+
+    @Query("SELECT * FROM book_bookmarks WHERE book_id = :bookId AND section = :section AND block = :block LIMIT 1")
+    abstract suspend fun getBookmark(bookId: String, section: Int, block: Int): BookBookmarkEntity?
+
+    @Query("DELETE FROM book_bookmarks WHERE book_id = :bookId AND section = :section AND block = :block")
+    abstract suspend fun deleteBookmark(bookId: String, section: Int, block: Int)
+
+    @Query("UPDATE book_bookmarks SET label = :label WHERE book_id = :bookId AND section = :section AND block = :block")
+    abstract suspend fun setBookmarkLabel(bookId: String, section: Int, block: Int, label: String)
+
+    @Query("DELETE FROM book_bookmarks") abstract suspend fun clearBookmarks()
+
+    @Transaction
+    open suspend fun toggleBookmark(bookId: String, section: Int, block: Int, now: Long): Boolean =
+        if (getBookmark(bookId, section, block) != null) {
+            deleteBookmark(bookId, section, block)
+            false
+        } else {
+            insertBookmark(BookBookmarkEntity(bookId = bookId, section = section, block = block, created = now))
+            true
+        }
+
+    // progress
+    @Query("SELECT * FROM book_progress ORDER BY updated DESC")
+    abstract fun observeAllProgress(): Flow<List<BookProgressEntity>>
+
+    @Query("SELECT * FROM book_progress WHERE book_id = :bookId")
+    abstract fun observeProgress(bookId: String): Flow<BookProgressEntity?>
+
+    @Query("SELECT * FROM book_progress ORDER BY book_id")
+    abstract suspend fun allProgress(): List<BookProgressEntity>
+
+    @Query("SELECT * FROM book_progress WHERE book_id = :bookId")
+    abstract suspend fun getProgress(bookId: String): BookProgressEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun upsertProgress(p: BookProgressEntity)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun upsertAllProgress(l: List<BookProgressEntity>)
+    @Query("DELETE FROM book_progress") abstract suspend fun clearProgress()
+
+    // cross-links
+    @Query("SELECT * FROM cross_links ORDER BY updated DESC")
+    abstract fun observeAllCrossLinks(): Flow<List<CrossLinkEntity>>
+
+    @Query("SELECT * FROM cross_links ORDER BY created, id")
+    abstract suspend fun allCrossLinks(): List<CrossLinkEntity>
+
+    @Query(
+        "SELECT * FROM cross_links WHERE " +
+            "(source_kind = 'bible' AND source_start <= :verseEnd AND source_end >= :verseStart) OR " +
+            "(target_kind = 'bible' AND target_start <= :verseEnd AND target_end >= :verseStart) " +
+            "ORDER BY updated DESC",
+    )
+    abstract fun observeLinksForBible(verseStart: Int, verseEnd: Int): Flow<List<CrossLinkEntity>>
+
+    @Query(
+        "SELECT * FROM cross_links WHERE " +
+            "(source_kind = 'book' AND source_book_id = :bookId AND source_section = :section) OR " +
+            "(target_kind = 'book' AND target_book_id = :bookId AND target_section = :section) " +
+            "ORDER BY updated DESC",
+    )
+    abstract fun observeLinksForBookSection(bookId: String, section: Int): Flow<List<CrossLinkEntity>>
+
+    @Query(
+        "SELECT * FROM cross_links WHERE " +
+            "(source_kind = 'book' AND source_book_id = :bookId) OR " +
+            "(target_kind = 'book' AND target_book_id = :bookId) " +
+            "ORDER BY updated DESC",
+    )
+    abstract fun observeLinksForBook(bookId: String): Flow<List<CrossLinkEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun upsertCrossLink(link: CrossLinkEntity)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun insertCrossLinks(l: List<CrossLinkEntity>)
+    @Query("DELETE FROM cross_links WHERE id = :id") abstract suspend fun deleteCrossLink(id: String)
+    @Query("DELETE FROM cross_links") abstract suspend fun clearCrossLinks()
 }

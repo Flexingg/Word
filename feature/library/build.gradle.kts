@@ -18,6 +18,8 @@ android {
 dependencies {
     implementation(project(":core:designsystem"))
     implementation(project(":core:data"))
+    implementation(project(":core:sync"))
+    implementation(project(":core:circles"))
     api(project(":core:modules"))
     val bom = platform(libs.androidx.compose.bom)
     implementation(bom)

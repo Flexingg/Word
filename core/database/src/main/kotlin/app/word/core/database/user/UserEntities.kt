@@ -33,7 +33,13 @@ data class BookmarkEntity(
  * A note. [kind] is a NoteKind id (verse, chapter, free). Chapter notes anchor to verse 0 of the chapter.
  * [deleted] is a soft delete so the exported file can be removed before the row is purged.
  */
-@Entity(tableName = "notes", indices = [Index("updated"), Index("anchor_start"), Index("day"), Index("plan_id", "plan_day")])
+@Entity(
+    tableName = "notes",
+    indices = [
+        Index("updated"), Index("anchor_start"), Index("day"), Index("plan_id", "plan_day"),
+        Index("book_id", "book_section"),
+    ],
+)
 data class NoteEntity(
     @PrimaryKey val id: String,
     val kind: String,
@@ -51,6 +57,12 @@ data class NoteEntity(
     /** The plan and 1-based plan day of a plan-day note. */
     @ColumnInfo(name = "plan_id") val planId: String? = null,
     @ColumnInfo(name = "plan_day") val planDay: Int? = null,
+    @ColumnInfo(name = "book_id") val bookId: String? = null,
+    @ColumnInfo(name = "book_title") val bookTitle: String? = null,
+    @ColumnInfo(name = "book_section") val bookSection: Int? = null,
+    @ColumnInfo(name = "book_start") val bookStart: Int? = null,
+    @ColumnInfo(name = "book_end") val bookEnd: Int? = null,
+    @ColumnInfo(name = "book_quote") val bookQuote: String? = null,
 )
 
 @Entity(
@@ -387,6 +399,72 @@ data class MemoryReviewEntity(
     @ColumnInfo(name = "scheduled_days") val scheduledDays: Double,
 )
 
+// ----- schema v9 (imported books study & cross-links) -------------------------------------------------------------
+
+@Entity(
+    tableName = "book_highlights",
+    indices = [Index("book_id", "section"), Index("uuid", unique = true)],
+)
+data class BookHighlightEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    @ColumnInfo(name = "book_id") val bookId: String,
+    val section: Int,
+    @ColumnInfo(name = "block_start") val blockStart: Int,
+    @ColumnInfo(name = "block_end") val blockEnd: Int,
+    val color: String,
+    val created: Long,
+    val updated: Long,
+    @ColumnInfo(defaultValue = "''") val uuid: String = java.util.UUID.randomUUID().toString(),
+)
+
+@Entity(
+    tableName = "book_bookmarks",
+    indices = [Index(value = ["book_id", "section", "block"], unique = true)],
+)
+data class BookBookmarkEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    @ColumnInfo(name = "book_id") val bookId: String,
+    val section: Int,
+    val block: Int,
+    val label: String = "",
+    val created: Long,
+)
+
+@Entity(tableName = "book_progress")
+data class BookProgressEntity(
+    @PrimaryKey @ColumnInfo(name = "book_id") val bookId: String,
+    val section: Int = 0,
+    val block: Int = 0,
+    @ColumnInfo(name = "scroll_offset") val scrollOffset: Int = 0,
+    @ColumnInfo(name = "read_sections") val readSections: String = "",
+    val updated: Long = 0,
+)
+
+@Entity(
+    tableName = "cross_links",
+    indices = [
+        Index("source_kind", "source_book_id", "source_section", "source_start"),
+        Index("target_kind", "target_book_id", "target_section", "target_start"),
+    ],
+)
+data class CrossLinkEntity(
+    @PrimaryKey val id: String,
+    @ColumnInfo(name = "source_kind") val sourceKind: String,
+    @ColumnInfo(name = "source_book_id") val sourceBookId: String? = null,
+    @ColumnInfo(name = "source_section") val sourceSection: Int? = null,
+    @ColumnInfo(name = "source_start") val sourceStart: Int,
+    @ColumnInfo(name = "source_end") val sourceEnd: Int,
+    @ColumnInfo(name = "target_kind") val targetKind: String,
+    @ColumnInfo(name = "target_book_id") val targetBookId: String? = null,
+    @ColumnInfo(name = "target_section") val targetSection: Int? = null,
+    @ColumnInfo(name = "target_start") val targetStart: Int,
+    @ColumnInfo(name = "target_end") val targetEnd: Int,
+    @ColumnInfo(name = "source_label") val sourceLabel: String = "",
+    @ColumnInfo(name = "target_label") val targetLabel: String = "",
+    val note: String = "",
+    val created: Long,
+    val updated: Long,
+)
 // ----- schema v9 (catechisms) -------------------------------------------------------------------------------------
 
 /**

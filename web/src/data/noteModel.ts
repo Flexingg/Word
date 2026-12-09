@@ -19,6 +19,12 @@ export interface NoteInput {
   tags?: string[];
   anchorStart?: number;
   anchorEnd?: number;
+  bookId?: string;
+  bookTitle?: string;
+  bookSection?: number;
+  bookStart?: number;
+  bookEnd?: number;
+  bookQuote?: string;
 }
 
 /** Splits "a, b  c" style input into unique, trimmed tags. */
@@ -43,7 +49,7 @@ export function validateNoteInput(input: NoteInput): string[] {
   if (!input.title.trim() && !input.bodyMd.trim()) errors.push('Add a title or some text.');
   if (input.kind !== undefined && !NOTE_KINDS.includes(input.kind)) errors.push('Unknown note kind.');
   if ((input.tags?.length ?? 0) > TAGS_MAX) errors.push(`At most ${TAGS_MAX} tags.`);
-  for (const a of [input.anchorStart, input.anchorEnd]) {
+  for (const a of [input.anchorStart, input.anchorEnd, input.bookSection, input.bookStart, input.bookEnd]) {
     if (a !== undefined && !Number.isInteger(a)) errors.push('Anchors must be whole numbers.');
   }
   return errors;
@@ -59,6 +65,12 @@ export function noteCreateFields(input: NoteInput): NoteData {
   };
   if (input.anchorStart !== undefined) fields.anchorStart = input.anchorStart;
   if (input.anchorEnd !== undefined) fields.anchorEnd = input.anchorEnd;
+  if (input.bookId !== undefined) fields.bookId = input.bookId;
+  if (input.bookTitle !== undefined) fields.bookTitle = input.bookTitle;
+  if (input.bookSection !== undefined) fields.bookSection = input.bookSection;
+  if (input.bookStart !== undefined) fields.bookStart = input.bookStart;
+  if (input.bookEnd !== undefined) fields.bookEnd = input.bookEnd;
+  if (input.bookQuote !== undefined) fields.bookQuote = input.bookQuote;
   return fields;
 }
 

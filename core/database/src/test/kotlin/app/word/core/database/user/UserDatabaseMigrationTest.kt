@@ -235,6 +235,54 @@ class UserDatabaseMigrationTest {
         }
     }
 
+    @Test fun migration9To10AddsBookColumnsTablesAndTriggers() {
+        helper.createDatabase("migration-test-11", 9).use { db ->
+            db.execSQL("INSERT INTO notes (id, kind, title, body_md, created, updated, deleted) VALUES ('v9n','free','Old','body',1,1,0)")
+        }
+        helper.runMigrationsAndValidate("migration-test-11", 10, true, UserDatabase.MIGRATION_9_10).use { db ->
+            fun outbox(collection: String) =
+                db.query("SELECT doc_id FROM sync_outbox WHERE collection = '$collection'").use { c -> generateSequence { if (c.moveToNext()) c.getString(0) else null }.toList() }
+
+            db.query("SELECT title, book_id, book_section FROM notes WHERE id = 'v9n'").use {
+                assertEquals(true, it.moveToFirst())
+                assertEquals("Old", it.getString(0))
+                assertEquals(true, it.isNull(1))
+                assertEquals(true, it.isNull(2))
+            }
+            db.execSQL(
+                "INSERT INTO notes (id, kind, title, body_md, created, updated, deleted, book_id, book_title, book_section, book_start, book_end, book_quote) " +
+                    "VALUES ('bn1','book','Ch 1 note','body',2,2,0,'confessions','Confessions',0,3,3,'quote')",
+            )
+            db.execSQL(
+                "INSERT INTO book_highlights (book_id, section, block_start, block_end, color, created, updated, uuid) " +
+                    "VALUES ('confessions', 0, 1, 2, 'yellow', 1, 1, 'hl-uuid-1')",
+            )
+            db.execSQL(
+                "INSERT INTO book_bookmarks (book_id, section, block, label, created) " +
+                    "VALUES ('confessions', 0, 4, 'Key para', 1)",
+            )
+            db.execSQL(
+                "INSERT INTO book_progress (book_id, section, block, scroll_offset, read_sections, updated) " +
+                    "VALUES ('confessions', 0, 4, 120, '0', 5)",
+            )
+            db.execSQL(
+                "INSERT INTO cross_links (id, source_kind, source_book_id, source_section, source_start, source_end, " +
+                    "target_kind, target_book_id, target_section, target_start, target_end, source_label, target_label, note, created, updated) " +
+                    "VALUES ('xl1','book','confessions',0,1,1,'bible',NULL,NULL,43003016,43003016,'Confessions ¶1','John 3:16','great',1,1)",
+            )
+            assertEquals(listOf("bn1"), outbox("notes"))
+            assertEquals(listOf("hl-uuid-1"), outbox("bookHighlights"))
+            assertEquals(listOf("confessions:0:4"), outbox("bookBookmarks"))
+            assertEquals(listOf("confessions"), outbox("bookProgress"))
+            assertEquals(listOf("xl1"), outbox("crossLinks"))
+
+            // Updating a book column on notes also triggers sync_outbox.
+            db.execSQL("DELETE FROM sync_outbox")
+            db.execSQL("UPDATE notes SET book_quote = 'edited quote' WHERE id = 'bn1'")
+            assertEquals(listOf("bn1"), outbox("notes"))
+        }
+    }
+
     @Test fun migrateAll() {
         helper.createDatabase("migration-test-2", 1).close()
         helper.runMigrationsAndValidate("migration-test-2", UserDatabase.VERSION, true, *UserDatabase.MIGRATIONS).close()

@@ -26,21 +26,39 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.outlined.AutoStories
 import app.word.core.designsystem.FluidRadius
 import app.word.core.designsystem.GlassLevel
 import app.word.core.designsystem.GlassSurface
 import app.word.core.designsystem.fluid.Surface
 import app.word.core.designsystem.fluid.TextButton
 import app.word.core.markdown.WikiIndex
+import app.word.core.modules.ModuleInfo
 
 /** One thing the `[[` or `#` autocomplete can insert. */
 internal data class WikiPick(val label: String, val kind: Kind, val insert: String) {
-    enum class Kind { NOTE, TOPIC, VERSE, TAG }
+    enum class Kind { NOTE, TOPIC, VERSE, TAG, BOOK }
 }
 
-/** Picks for the text typed after `[[`: note titles, existing topics, and a Bible reference once one parses. */
-internal fun linkPicks(index: WikiIndex, query: String, verse: RefCandidate?): List<WikiPick> =
-    listOfNotNull(verse?.let { WikiPick(it.label, WikiPick.Kind.VERSE, it.wikilink) }) +
+/** Picks for the text typed after `[[`: note titles, existing topics, imported books, and a Bible reference once one parses. */
+internal fun linkPicks(
+    index: WikiIndex,
+    query: String,
+    verse: RefCandidate?,
+    books: List<ModuleInfo> = emptyList(),
+): List<WikiPick> {
+    val q = query.trim()
+    val bookQuery = if (q.startsWith("book:", ignoreCase = true)) q.substringAfter(':').trim() else q
+    val bookPicks = if (books.isEmpty()) emptyList() else {
+        books.filter {
+            q.startsWith("book:", ignoreCase = true) ||
+                (q.isNotEmpty() && (it.name.contains(bookQuery, ignoreCase = true) || it.id.contains(bookQuery, ignoreCase = true)))
+        }.take(6).map { b ->
+            WikiPick(b.name, WikiPick.Kind.BOOK, "[[book:${b.id}|${b.name}]]")
+        }
+    }
+    return listOfNotNull(verse?.let { WikiPick(it.label, WikiPick.Kind.VERSE, it.wikilink) }) +
+        bookPicks +
         index.suggest(query).map {
             WikiPick(
                 it.text,
@@ -48,6 +66,7 @@ internal fun linkPicks(index: WikiIndex, query: String, verse: RefCandidate?): L
                 "[[${it.text}]]",
             )
         }
+}
 
 /** Picks for the text typed after `#`: existing tags, most used first. */
 internal fun tagPicks(index: WikiIndex, query: String): List<WikiPick> =
@@ -88,6 +107,7 @@ private fun WikiPick.Kind.icon(): ImageVector = when (this) {
     WikiPick.Kind.TOPIC -> Icons.Outlined.Lightbulb
     WikiPick.Kind.VERSE -> Icons.Outlined.MenuBook
     WikiPick.Kind.TAG -> Icons.Outlined.Tag
+    WikiPick.Kind.BOOK -> Icons.Outlined.AutoStories
 }
 
 /** "N notes link to “Old”: Update N links" shown under the title after a rename. */

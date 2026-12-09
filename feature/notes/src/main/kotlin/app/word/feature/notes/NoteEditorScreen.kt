@@ -163,12 +163,14 @@ fun NoteEditorScreen(
     /** Open another note, or a wiki page (`topic`, `tag`, `graph`) with its argument. */
     onOpenNote: (String) -> Unit = {},
     onOpenWiki: (page: String, arg: String?) -> Unit = { _, _ -> },
+    onOpenBook: (bookId: String, section: Int, block: Int) -> Unit = { _, _, _ -> },
     viewModel: NoteEditorViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val index by viewModel.wikiIndex.collectAsStateWithLifecycle()
     val renameOffer by viewModel.renameOffer.collectAsStateWithLifecycle()
     val noteLinks by viewModel.links.collectAsStateWithLifecycle()
+    val installedBooks by viewModel.installedBooks.collectAsStateWithLifecycle()
     var menu by remember { mutableStateOf(false) }
     val parser by viewModel.parser.collectAsStateWithLifecycle()
     val suggestions by viewModel.suggestions.collectAsStateWithLifecycle()
@@ -193,6 +195,7 @@ fun NoteEditorScreen(
                             when (state.kind) {
                                 NoteKind.VERSE -> "Verse note"
                                 NoteKind.CHAPTER -> "Chapter note"
+                                NoteKind.BOOK -> "Book note"
                                 NoteKind.FREE -> "Note"
                                 NoteKind.DAY -> "Daily note"
                                 NoteKind.PLAN -> "Plan note"
@@ -264,12 +267,13 @@ fun NoteEditorScreen(
             if (id != null) onOpenNote(id) else onOpenWiki("topic", page)
         }
         EditorBody(
-            state, parser, suggestions, viewModel, openRef, onOpenReader,
+            state, parser, suggestions, viewModel, openRef, onOpenReader, onOpenBook, installedBooks,
             wiki = WikiEditor(
                 index, noteLinks, renameOffer,
                 onLink = openLink,
                 onTag = { viewModel.flush(); onOpenWiki("tag", it) },
                 onOpenNote = { viewModel.flush(); onOpenNote(it) },
+                onBookLink = { b -> viewModel.flush(); onOpenBook(b.bookId, b.section, b.start) },
             ),
             topInset = padding.calculateTopPadding(),
             modifier = Modifier.padding(bottom = padding.calculateBottomPadding()),
@@ -285,6 +289,7 @@ internal class WikiEditor(
     val onLink: (target: String) -> Unit,
     val onTag: (String) -> Unit,
     val onOpenNote: (String) -> Unit,
+    val onBookLink: (app.word.core.markdown.WikiSyntax.BookWikiRef) -> Unit,
 )
 
 /** Space kept clear under the body so the last lines can scroll above the floating format bar. */
@@ -298,6 +303,8 @@ private fun EditorBody(
     viewModel: NoteEditorViewModel,
     openRef: (BibleRef) -> Unit,
     onOpenReader: (Int, Int, Int?) -> Unit,
+    onOpenBook: (String, Int, Int) -> Unit,
+    installedBooks: List<app.word.core.modules.ModuleInfo>,
     wiki: WikiEditor,
     topInset: Dp,
     modifier: Modifier = Modifier,
@@ -411,7 +418,7 @@ private fun EditorBody(
         value = if (verseQuery == null) null else { delay(150); viewModel.resolve(verseQuery) }
     }
     val picks = when {
-        openLink != null -> linkPicks(index, openLink.query, verseCandidate)
+        openLink != null -> linkPicks(index, openLink.query, verseCandidate, installedBooks)
         openTag != null -> tagPicks(index, openTag.query)
         else -> emptyList()
     }
@@ -450,7 +457,7 @@ private fun EditorBody(
                 .padding(bottom = TOOLBAR_CLEARANCE + if (showTranscriptDrawer) 180.dp else 0.dp),
         ) {
             NoteHeader(
-                state, suggestions, viewModel, onOpenReader,
+                state, suggestions, viewModel, onOpenReader, onOpenBook,
                 onTitleDone = { runCatching { focus.requestFocus() } },
                 onEditPassage = { showPassage = true },
             )
@@ -472,6 +479,7 @@ private fun EditorBody(
                         onRef = openRef,
                         onWikiLink = wiki.onLink,
                         onTag = wiki.onTag,
+                        onBookLink = wiki.onBookLink,
                         onToggleTask = { line ->
                             val toggled = MarkdownDoc.toggleTask(state.body, line)
                             viewModel.onBody(toggled)
@@ -653,13 +661,29 @@ private fun NoteHeader(
     suggestions: List<String>,
     viewModel: NoteEditorViewModel,
     onOpenReader: (Int, Int, Int?) -> Unit,
+    onOpenBook: (String, Int, Int) -> Unit,
     onTitleDone: () -> Unit,
     onEditPassage: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         DatedChips(state)
-        if (state.refLabel != null) {
+        if (state.kind == NoteKind.BOOK && !state.bookId.isNullOrBlank()) {
+            val bookId = state.bookId!!
+            val sec = state.bookSection ?: 0
+            val blk = state.bookStart ?: 0
+            val base = state.bookTitle?.takeIf { it.isNotBlank() } ?: bookId
+            val label = buildString {
+                append(base).append(" · §").append(sec + 1)
+                if (blk > 0) append(" ¶").append(blk)
+            }
+            AssistChip(
+                onClick = { onOpenBook(bookId, sec, blk) },
+                label = { Text(label, style = MaterialTheme.typography.labelMedium) },
+                leadingIcon = { Icon(Icons.Outlined.MenuBook, null, Modifier.size(16.dp)) },
+            )
+            if (!state.bookQuote.isNullOrBlank()) QuoteBlock(state.bookQuote)
+        } else if (state.refLabel != null) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 AssistChip(
                     onClick = {

@@ -57,10 +57,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.word.core.designsystem.fluid.OutlinedButton
 import app.word.core.model.Book
 import app.word.core.model.Testament
+import app.word.core.modules.ModuleInfo
 
-/** Expressive bottom sheet: OT/NT tabs, a book grid, then a chapter grid. */
+/** Expressive bottom sheet: OT/NT/Books tabs, a book grid, then a chapter grid. */
 @Composable
 fun BookPickerSheet(
     books: List<Book>,
@@ -70,11 +72,15 @@ fun BookPickerSheet(
     onDismiss: () -> Unit,
     /** Notes by chapter; chapters and books that have notes get a dot. */
     passage: PassageIndex = PassageIndex.EMPTY,
+    importedBooks: List<ModuleInfo> = emptyList(),
+    onOpenImportedBook: ((String) -> Unit)? = null,
+    onOpenLibrary: (() -> Unit)? = null,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var testament by rememberSaveable { mutableIntStateOf(if (currentBook > 39) 1 else 0) }
+    var tab by rememberSaveable { mutableIntStateOf(if (currentBook > 39) 1 else 0) }
     var chosenBook by rememberSaveable { mutableStateOf<Int?>(null) }
     val chosen = books.firstOrNull { it.id == chosenBook }
+    val showBooksTab = onOpenImportedBook != null
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(Modifier.navigationBarsPadding().heightIn(min = 420.dp)) {
@@ -90,13 +96,22 @@ fun BookPickerSheet(
             ) { book ->
                 if (book == null) {
                     Column {
+                        val tabs = if (showBooksTab) listOf("OT", "NT", "Books") else listOf("Old Testament", "New Testament")
                         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-                            listOf("Old Testament", "New Testament").forEachIndexed { i, label ->
-                                SegmentedButton(selected = testament == i, onClick = { testament = i }, shape = CircleShape) { Text(label) }
+                            tabs.forEachIndexed { i, label ->
+                                SegmentedButton(selected = tab == i, onClick = { tab = i }, shape = CircleShape) { Text(label) }
                             }
                         }
-                        val list = books.filter { (it.testament == Testament.NT) == (testament == 1) }
-                        BookGrid(list, currentBook, passage) { chosenBook = it.id }
+                        if (tab == 2 && showBooksTab) {
+                            ImportedBookGrid(
+                                books = importedBooks,
+                                onOpenBook = onOpenImportedBook!!,
+                                onOpenLibrary = onOpenLibrary,
+                            )
+                        } else {
+                            val list = books.filter { (it.testament == Testament.NT) == (tab == 1) }
+                            BookGrid(list, currentBook, passage) { chosenBook = it.id }
+                        }
                     }
                 } else {
                     ChapterGrid(
@@ -107,6 +122,58 @@ fun BookPickerSheet(
                         onPick = { onPick(book.id, it) },
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ImportedBookGrid(
+    books: List<ModuleInfo>,
+    onOpenBook: (String) -> Unit,
+    onOpenLibrary: (() -> Unit)?,
+) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (books.isEmpty()) {
+            Text(
+                "No imported books yet. Add .epub, .txt, or .md files in Library.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = 12.dp),
+            )
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(140.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
+            ) {
+                items(books, key = { it.id }) { b ->
+                    Surface(
+                        onClick = { onOpenBook(b.id) },
+                        shape = MaterialTheme.shapes.large,
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    ) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(b.name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            if (b.author.isNotBlank()) {
+                                Text(
+                                    b.author,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (onOpenLibrary != null) {
+            OutlinedButton(onClick = onOpenLibrary, modifier = Modifier.fillMaxWidth()) {
+                Text("Manage Library & Import")
             }
         }
     }

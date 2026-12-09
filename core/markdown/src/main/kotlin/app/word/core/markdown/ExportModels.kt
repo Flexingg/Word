@@ -17,6 +17,12 @@ data class ExportNote(
     val day: String? = null,
     val planId: String? = null,
     val planDay: Int? = null,
+    val bookId: String? = null,
+    val bookTitle: String? = null,
+    val bookSection: Int? = null,
+    val bookStart: Int? = null,
+    val bookEnd: Int? = null,
+    val bookQuote: String? = null,
 )
 
 /** A highlighted whole-verse range ([start]..[end] are VerseId values) with a [colorId] such as "yellow". */

@@ -1,0 +1,34 @@
+[
+  {
+    "id": "confessions-1:0:2",
+    "fields": {
+      "bookId": "confessions-1",
+      "section": 0,
+      "block": 2,
+      "label": "Opening prayer",
+      "created": {
+        "__ts": 1700000000000
+      },
+      "updated": {
+        "__ts": 1700000000100
+      },
+      "deleted": false
+    }
+  },
+  {
+    "id": "confessions-1:1:0",
+    "fields": {
+      "bookId": "confessions-1",
+      "section": 1,
+      "block": 0,
+      "label": "",
+      "created": {
+        "__ts": 1700000000001
+      },
+      "updated": {
+        "__ts": 1700000000101
+      },
+      "deleted": true
+    }
+  }
+]

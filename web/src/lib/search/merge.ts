@@ -1,6 +1,6 @@
 /** Pure result merging: client side matching of notes and marks, and assembling the unified result sections. */
 import { matchTerms } from './query';
-import { HL_CLOSE, HL_OPEN, type LexiconHit, type MarkHit, type NoteHit, type SearchDomain, type VerseHit } from './types';
+import { HL_CLOSE, HL_OPEN, type BookHit, type LexiconHit, type MarkHit, type NoteHit, type SearchDomain, type VerseHit } from './types';
 
 /** Caps used by the "All" tab (same as Android): a few of each secondary kind, the full verse list. */
 export const ALL_LIMIT = 3;
@@ -148,6 +148,7 @@ export interface ResultSections<R> {
   reference?: R;
   strongs?: { code: string; count: number };
   words: LexiconHit[];
+  books: BookHit[];
   notes: NoteHit[];
   marks: MarkHit[];
   verses: VerseHit[];
@@ -157,6 +158,7 @@ export interface MergeInput<R> {
   reference?: R | undefined;
   strongs?: { code: string; count: number } | undefined;
   words: LexiconHit[];
+  books?: BookHit[];
   notes: NoteHit[];
   marks: MarkHit[];
   verses: VerseHit[];
@@ -164,12 +166,12 @@ export interface MergeInput<R> {
 
 export interface MergedResults<R> extends ResultSections<R> {
   /** Sections cut short on the All tab: how many more exist (to render "See all N"). */
-  more: { words: number; notes: number; marks: number };
+  more: { words: number; books: number; notes: number; marks: number };
 }
 
 /**
  * Applies the tab to raw results. The reference jump and Strong's header always lead (All and Verses tab; the jump also
- * on the others), the All tab shows the first few notes, marks and words with a "more" count, a specific tab shows only
+ * on the others), the All tab shows the first few books, notes, marks and words with a "more" count, a specific tab shows only
  * its own kind.
  */
 export function mergeResults<R>(input: MergeInput<R>, domain: SearchDomain): MergedResults<R> {
@@ -180,6 +182,7 @@ export function mergeResults<R>(input: MergeInput<R>, domain: SearchDomain): Mer
     return { items: items.slice(0, ALL_LIMIT), more: Math.max(0, items.length - ALL_LIMIT) };
   };
   const words = cut(input.words, 'words');
+  const books = cut(input.books ?? [], 'books');
   const notes = cut(input.notes, 'notes');
   const marks = cut(input.marks, 'marks');
   const verses = all || domain === 'verses';
@@ -187,13 +190,14 @@ export function mergeResults<R>(input: MergeInput<R>, domain: SearchDomain): Mer
     ...(input.reference !== undefined ? { reference: input.reference } : {}),
     ...(verses && input.strongs ? { strongs: input.strongs } : {}),
     words: words.items,
+    books: books.items,
     notes: notes.items,
     marks: marks.items,
     verses: verses ? input.verses : [],
-    more: { words: words.more, notes: notes.more, marks: marks.more },
+    more: { words: words.more, books: books.more, notes: notes.more, marks: marks.more },
   };
 }
 
 export function isEmpty<R>(r: MergedResults<R>): boolean {
-  return !r.reference && !r.strongs && r.words.length + r.notes.length + r.marks.length + r.verses.length === 0;
+  return !r.reference && !r.strongs && r.words.length + r.books.length + r.notes.length + r.marks.length + r.verses.length === 0;
 }

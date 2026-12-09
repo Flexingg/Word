@@ -104,6 +104,53 @@ class BackupTest {
         assertEquals(1, f.data.bookmarks.size)
     }
 
+    @Test fun backupsFromV6DecodeWithEmptyBookData() {
+        val v6 = "{\"format\":\"word-backup\",\"version\":6,\"createdAt\":\"x\",\"data\":{\"notes\":[{\"id\":\"n1\",\"kind\":\"free\",\"title\":\"t\",\"bodyMd\":\"b\",\"created\":1,\"updated\":1}]}}"
+        val f = BackupCodec.decode(v6)
+        assertTrue(f.data.bookHighlights.isEmpty())
+        assertTrue(f.data.bookBookmarks.isEmpty())
+        assertTrue(f.data.bookProgress.isEmpty())
+        assertTrue(f.data.crossLinks.isEmpty())
+        val n = f.data.notes.single()
+        assertNull(n.bookId); assertNull(n.bookTitle); assertNull(n.bookSection)
+    }
+
+    @Test fun v7BookStudyRoundTripsLosslessly() {
+        val base = sample()
+        val withBooks = base.copy(
+            data = base.data.copy(
+                notes = base.data.notes + NoteDto(
+                    id = "n-book", kind = "book", title = "On Prayer", bodyMd = "See [[John 3#16]]",
+                    anchorStart = null, anchorEnd = null, tags = listOf("prayer"), created = 15, updated = 25,
+                    bookId = "book-1", bookTitle = "Confessions", bookSection = 2, bookStart = 4, bookEnd = 5,
+                    bookQuote = "Our heart is restless",
+                ),
+                bookHighlights = listOf(BookHighlightDto(1, "book-1", 2, 4, 5, "blue", 10, 20, "bh-uuid-1")),
+                bookBookmarks = listOf(BookBookmarkDto(2, "book-1", 2, 4, "Favorite quote", 11)),
+                bookProgress = listOf(BookProgressDto("book-1", 2, 4, 120, "0,1,2", 30)),
+                crossLinks = listOf(
+                    CrossLinkDto(
+                        id = "xl-1", sourceKind = "book", sourceBookId = "book-1", sourceSection = 2,
+                        sourceStart = 4, sourceEnd = 5, targetKind = "bible",
+                        targetStart = 19042001, targetEnd = 19042002,
+                        sourceLabel = "Confessions II.4", targetLabel = "Psalm 42:1-2", note = "Parallel longing",
+                        created = 12, updated = 22,
+                    ),
+                ),
+            ),
+        )
+        val encoded = BackupCodec.encode(withBooks)
+        val decoded = BackupCodec.decode(encoded)
+        assertEquals(withBooks, decoded)
+        assertEquals(decoded.data.bookHighlights[0].toEntity().toDto(), decoded.data.bookHighlights[0])
+        assertEquals(decoded.data.bookBookmarks[0].toEntity().toDto(), decoded.data.bookBookmarks[0])
+        assertEquals(decoded.data.bookProgress[0].toEntity().toDto(), decoded.data.bookProgress[0])
+        assertEquals(decoded.data.crossLinks[0].toEntity().toDto(), decoded.data.crossLinks[0])
+        val noteEntity = decoded.data.notes.last().toEntity()
+        assertEquals("book-1", noteEntity.bookId)
+        assertEquals(2, noteEntity.bookSection)
+    }
+
     @Test fun memoryDtoToleratesMissingOptionalFields() {
         val f = BackupCodec.decode(
             "{\"format\":\"word-backup\",\"version\":6,\"createdAt\":\"x\",\"data\":{\"memoryCards\":[" +

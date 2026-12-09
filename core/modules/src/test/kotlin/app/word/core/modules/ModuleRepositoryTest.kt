@@ -132,4 +132,65 @@ class ModuleRepositoryTest {
             assertTrue(e.message!!.contains("library"))
         }
     }
+
+    @Test fun bookFtsSearchBibleBacklinksAndSyncedBookWork() = runBlocking {
+        val r = repo()
+        val md = """
+# Prayer & Grace
+
+Faith—even “great faith”—trusts John 3:16 and Rom. 8:28 completely.
+
+Second paragraph about hope.
+""".trimStart()
+        val info = r.importStream("grace.md", ByteArrayInputStream(md.toByteArray(Charsets.UTF_8)))
+        assertEquals(ModuleType.BOOK, info.type)
+        assertTrue(info.contentHash.length == 64)
+
+        val blocks = r.blocks(info.id, 0)
+        assertEquals(2, blocks.size)
+        assertEquals(1, blocks[0].blockIdx)
+        assertTrue(r.blockExcerpt(info.id, 0, 1, 30).endsWith("…"))
+
+        val refs = r.refsInSection(info.id, 0)
+        assertEquals(2, refs.size)
+
+        val backlinks = r.bibleBacklinks(v(43, 3, 16).value)
+        assertEquals(1, backlinks.size)
+        assertEquals("Prayer & Grace", backlinks[0].sectionTitle)
+
+        val hits = r.searchBooks("great faith")
+        assertEquals(1, hits.size)
+        assertEquals(1, hits[0].blockIdx)
+        assertTrue(hits[0].ranges.isNotEmpty())
+
+        val chapters = r.exportChapters(info.id)
+        assertEquals(1, chapters.size)
+
+        val dir2 = File(tmp.root, "second")
+        val r2 = repo(dir2)
+        val synced = r2.installSyncedBook(
+            id = "synced_book",
+            title = "Synced Classic",
+            author = "A. Author",
+            chapters = chapters,
+            synced = true,
+            circleIds = listOf("circle1"),
+        )
+        assertEquals(true, synced.synced)
+        assertEquals(listOf("circle1"), synced.circleIds)
+        r2.updateBookFlags("synced_book", addCircleId = "circle2")
+        val reloaded = repo(dir2).module("synced_book")!!
+        assertEquals(listOf("circle1", "circle2"), reloaded.circleIds)
+        assertEquals(2, repo(dir2).blocks("synced_book", 0).size)
+    }
+
+    @Test fun oversizedSectionSplitsCleanlyAtNewlinesBelowLimit() {
+        val para = "Word ".repeat(40).trim() // 199 chars
+        val huge = List(1000) { para }.joinToString("\n") // ~200_000 chars
+        val parts = ModuleWriter.splitLargeSection("Long Chapter", huge, limit = 180_000)
+        assertTrue(parts.size >= 2)
+        assertEquals("Long Chapter", parts[0].first)
+        assertEquals("Long Chapter (2)", parts[1].first)
+        assertTrue(parts.all { it.second.length <= 180_000 })
+    }
 }

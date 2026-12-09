@@ -2,10 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useCollection } from '../../data';
 import { books, formatReference, formatVerseId, type BibleRef } from '../../lib/bible';
 import { getLexiconEntry, getOccurrences, type LexiconEntry } from '../../lib/content';
+import { searchLocalBooks } from '../../lib/books/store';
 import { dbLexicon, dbTexts, dbVerses, initSearchDb } from '../../lib/search/client';
 import { mergeResults, matchMarks, matchNotes, type MergedResults } from '../../lib/search/merge';
 import { classifyQuery, referenceOf, scopeRange } from '../../lib/search/query';
-import type { LexiconHit, MarkHit, Scope, SearchDomain, VerseHit } from '../../lib/search/types';
+import type { BookHit, LexiconHit, MarkHit, Scope, SearchDomain, VerseHit } from '../../lib/search/types';
 
 export const PAGE = 40;
 export const DEBOUNCE_MS = 250;
@@ -184,6 +185,26 @@ export function useSearch(query: string, domain: SearchDomain, scope: Scope): Se
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settled, wantMarks, code, hl.docs, bm.docs, scopeKey]);
 
+  // Books: local IndexedDB full-text search.
+  const wantBooks = domain === 'all' || domain === 'books';
+  const [bookHits, setBookHits] = useState<BookHit[]>([]);
+  const [booksFor, setBooksFor] = useState<string | null>(null);
+  useEffect(() => {
+    if (!settled || !wantBooks || code) {
+      setBookHits([]);
+      setBooksFor(settled || null);
+      return;
+    }
+    let live = true;
+    setBooksFor(null);
+    searchLocalBooks(settled, domain === 'books' ? 50 : 8)
+      .then((hits) => live && (setBookHits(hits), setBooksFor(settled)))
+      .catch(() => live && (setBookHits([]), setBooksFor(settled)));
+    return () => {
+      live = false;
+    };
+  }, [settled, wantBooks, code, domain]);
+
   // The reference jump follows the raw text instantly: it needs no database.
   const reference = useMemo<RefSuggestion | undefined>(() => {
     const ref = referenceOf(query);
@@ -193,15 +214,18 @@ export function useSearch(query: string, domain: SearchDomain, scope: Scope): Se
   const results = useMemo(
     () =>
       mergeResults<RefSuggestion>(
-        { reference, strongs: code ? { code, count: strongsCount } : undefined, words, notes, marks, verses },
+        { reference, strongs: code ? { code, count: strongsCount } : undefined, words, books: bookHits, notes, marks, verses },
         domain,
       ),
-    [reference, code, strongsCount, words, notes, marks, verses, domain],
+    [reference, code, strongsCount, words, bookHits, notes, marks, verses, domain],
   );
 
   const busy =
     Boolean(settled) &&
-    ((wantVerses && versesFor !== settled) || (wantWords && wordsFor !== settled) || (wantMarks && !code && marksFor !== settled));
+    ((wantVerses && versesFor !== settled) ||
+      (wantBooks && !code && booksFor !== settled) ||
+      (wantWords && wordsFor !== settled) ||
+      (wantMarks && !code && marksFor !== settled));
   return {
     settled,
     results,
