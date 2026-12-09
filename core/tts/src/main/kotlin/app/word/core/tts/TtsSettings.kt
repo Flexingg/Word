@@ -20,7 +20,7 @@ private val Context.ttsDataStore: DataStore<Preferences> by preferencesDataStore
 enum class TtsEngineKind(val id: String, val label: String, val subtitle: String) {
     OFFLINE_KOKORO("kokoro", "Offline AI (Kokoro-82M)", "Natural neural voice, 100% offline, ~98 MB one-time download"),
     OPENAI("openai", "OpenAI API", "Bring your own OpenAI (or compatible) API key, pay-per-use"),
-    GOOGLE_CLOUD("google", "Google Cloud TTS", "Bring your own Google Cloud API key (Journey & Neural2)"),
+    GOOGLE_CLOUD("google", "Google Gemini TTS", "Bring your own Gemini API key (Google AI Studio — free tier & pay-as-you-go)"),
     SYSTEM_TTS("system", "Device TTS", "Built-in Android speech engine, zero download"),
     ;
 
@@ -66,13 +66,21 @@ object TtsVoiceCatalog {
         VoiceOption("shimmer", "Shimmer (Soft female)"),
     )
 
+    val googleModels: List<VoiceOption> = listOf(
+        VoiceOption("gemini-3.8-flash-lite-tts", "Gemini 3.8 Flash-Lite TTS (Fast & economical)"),
+        VoiceOption("gemini-3.8-flash-tts", "Gemini 3.8 Flash TTS (Studio audiobook quality)"),
+    )
+
     val googleVoices: List<VoiceOption> = listOf(
-        VoiceOption("en-US-Journey-F", "Journey F (US Female · Expressive)"),
-        VoiceOption("en-US-Journey-D", "Journey D (US Male · Expressive)"),
-        VoiceOption("en-US-Neural2-F", "Neural2 F (US Female)"),
-        VoiceOption("en-US-Neural2-D", "Neural2 D (US Male)"),
-        VoiceOption("en-GB-Neural2-B", "Neural2 B (UK Male)"),
-        VoiceOption("en-GB-Neural2-C", "Neural2 C (UK Female)"),
+        VoiceOption("Kore", "Kore (Clear, steady female)"),
+        VoiceOption("Aoede", "Aoede (Warm, natural female)"),
+        VoiceOption("Leda", "Leda (Expressive female)"),
+        VoiceOption("Zephyr", "Zephyr (Bright female)"),
+        VoiceOption("Charon", "Charon (Calm, steady male)"),
+        VoiceOption("Orus", "Orus (Firm, resonant male)"),
+        VoiceOption("Fenrir", "Fenrir (Deep storyteller male)"),
+        VoiceOption("Puck", "Puck (Lively male)"),
+        VoiceOption("Sadaltager", "Sadaltager (Scholarly narrator)"),
     )
 
     fun kokoroVoiceName(id: Int): String =
@@ -87,19 +95,22 @@ data class TtsSettings(
     val openAiVoice: String = "sage",
     val openAiBaseUrl: String = DEFAULT_OPENAI_BASE_URL,
     val googleApiKey: String = "",
-    val googleVoice: String = "en-US-Journey-F",
+    val googleModel: String = DEFAULT_GOOGLE_MODEL,
+    val googleVoice: String = DEFAULT_GOOGLE_VOICE,
     val speechRate: Float = 1.0f,
 ) {
     val activeVoiceLabel: String
         get() = when (engine) {
             TtsEngineKind.OFFLINE_KOKORO -> "Kokoro · ${TtsVoiceCatalog.kokoroVoiceName(kokoroVoiceId)}"
             TtsEngineKind.OPENAI -> "OpenAI · $openAiVoice ($openAiModel)"
-            TtsEngineKind.GOOGLE_CLOUD -> "Google · $googleVoice"
+            TtsEngineKind.GOOGLE_CLOUD -> "Gemini · $googleVoice"
             TtsEngineKind.SYSTEM_TTS -> "Device TTS"
         }
 
     companion object {
         const val DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1"
+        const val DEFAULT_GOOGLE_MODEL = "gemini-3.8-flash-lite-tts"
+        const val DEFAULT_GOOGLE_VOICE = "Kore"
         val SPEED_RANGE = 0.6f..2.0f
     }
 }
@@ -116,11 +127,19 @@ class TtsSettingsStore @Inject constructor(
         val OPENAI_VOICE = stringPreferencesKey("openai_voice")
         val OPENAI_BASE_URL = stringPreferencesKey("openai_base_url")
         val GOOGLE_KEY = stringPreferencesKey("google_api_key")
+        val GOOGLE_MODEL = stringPreferencesKey("google_model")
         val GOOGLE_VOICE = stringPreferencesKey("google_voice")
         val SPEECH_RATE = floatPreferencesKey("speech_rate")
     }
 
     val settings: Flow<TtsSettings> = context.ttsDataStore.data.map { p ->
+        val rawGoogleVoice = p[Keys.GOOGLE_VOICE].orEmpty()
+        // Migrate legacy Cloud TTS voice names (e.g. en-US-Journey-F) to Gemini prebuilt voice
+        val validGoogleVoice = if (rawGoogleVoice.isNotBlank() && !rawGoogleVoice.contains('-')) {
+            rawGoogleVoice
+        } else {
+            TtsSettings.DEFAULT_GOOGLE_VOICE
+        }
         TtsSettings(
             engine = TtsEngineKind.fromId(p[Keys.ENGINE]),
             kokoroVoiceId = (p[Keys.KOKORO_VOICE] ?: 0).coerceIn(0, 10),
@@ -130,7 +149,9 @@ class TtsSettingsStore @Inject constructor(
             openAiBaseUrl = p[Keys.OPENAI_BASE_URL]?.ifBlank { TtsSettings.DEFAULT_OPENAI_BASE_URL }
                 ?: TtsSettings.DEFAULT_OPENAI_BASE_URL,
             googleApiKey = p[Keys.GOOGLE_KEY].orEmpty(),
-            googleVoice = p[Keys.GOOGLE_VOICE]?.ifBlank { "en-US-Journey-F" } ?: "en-US-Journey-F",
+            googleModel = p[Keys.GOOGLE_MODEL]?.ifBlank { TtsSettings.DEFAULT_GOOGLE_MODEL }
+                ?: TtsSettings.DEFAULT_GOOGLE_MODEL,
+            googleVoice = validGoogleVoice,
             speechRate = (p[Keys.SPEECH_RATE] ?: 1.0f).coerceIn(TtsSettings.SPEED_RANGE.start, TtsSettings.SPEED_RANGE.endInclusive),
         )
     }
@@ -154,10 +175,11 @@ class TtsSettingsStore @Inject constructor(
         }
     }
 
-    suspend fun setGoogleConfig(apiKey: String, voice: String) {
+    suspend fun setGoogleConfig(apiKey: String, model: String, voice: String) {
         context.ttsDataStore.edit {
             it[Keys.GOOGLE_KEY] = apiKey.trim()
-            it[Keys.GOOGLE_VOICE] = voice.trim().ifBlank { "en-US-Journey-F" }
+            it[Keys.GOOGLE_MODEL] = model.trim().ifBlank { TtsSettings.DEFAULT_GOOGLE_MODEL }
+            it[Keys.GOOGLE_VOICE] = voice.trim().ifBlank { TtsSettings.DEFAULT_GOOGLE_VOICE }
         }
     }
 

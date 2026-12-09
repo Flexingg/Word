@@ -197,7 +197,7 @@ class BookAudioGenerator @Inject constructor(
         }
         val baseName = "sec_%04d".format(sectionIdx)
         try {
-            if (cfg.engine == TtsEngineKind.OFFLINE_KOKORO) {
+            if (cfg.engine == TtsEngineKind.OFFLINE_KOKORO || cfg.engine == TtsEngineKind.GOOGLE_CLOUD) {
                 val pcmPieces = ArrayList<FloatArray>(paragraphs.size)
                 val timings = ArrayList<ParagraphTiming>(paragraphs.size)
                 var sampleRate = 24_000
@@ -206,7 +206,12 @@ class BookAudioGenerator @Inject constructor(
                 paragraphs.forEachIndexed { idx, paraText ->
                     coroutineContext.ensureActive()
                     onParagraph(idx + 1)
-                    val pcm = engine.synthesizeKokoroPcm(paraText, cfg.kokoroVoiceId, cfg.speechRate)
+                    if (paraText.isBlank()) return@forEachIndexed
+                    val pcm = if (cfg.engine == TtsEngineKind.OFFLINE_KOKORO) {
+                        engine.synthesizeKokoroPcm(paraText, cfg.kokoroVoiceId, cfg.speechRate)
+                    } else {
+                        engine.synthesizeGeminiPcm(paraText, cfg)
+                    }
                     sampleRate = pcm.sampleRate
                     val pauseSamples = (sampleRate * 0.35f).toInt()
                     val startMs = totalSamples * 1000L / sampleRate

@@ -129,10 +129,10 @@ class BookAudioSettingsViewModel @Inject constructor(
         }
     }
 
-    fun saveGoogle(apiKey: String, voice: String) {
+    fun saveGoogle(apiKey: String, model: String, voice: String) {
         viewModelScope.launch {
-            settingsStore.setGoogleConfig(apiKey, voice)
-            _messages.tryEmit("Google Cloud voice settings saved")
+            settingsStore.setGoogleConfig(apiKey, model, voice)
+            _messages.tryEmit("Google Gemini TTS settings saved")
         }
     }
 
@@ -179,6 +179,7 @@ fun BookAudioSettingsScreen(
     var showOpenAiKey by remember { mutableStateOf(false) }
 
     var googleKey by remember(settings.googleApiKey) { mutableStateOf(settings.googleApiKey) }
+    var googleModel by remember(settings.googleModel) { mutableStateOf(settings.googleModel) }
     var googleVoice by remember(settings.googleVoice) { mutableStateOf(settings.googleVoice) }
     var showGoogleKey by remember { mutableStateOf(false) }
 
@@ -413,13 +414,15 @@ fun BookAudioSettingsScreen(
                 }
 
                 TtsEngineKind.GOOGLE_CLOUD -> {
-                    FluidSectionHeader("Google Cloud Text-to-Speech")
+                    FluidSectionHeader("Google Gemini TTS (AI Studio)")
                     FluidGroup {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             OutlinedTextField(
                                 value = googleKey,
                                 onValueChange = { googleKey = it },
-                                label = { Text("Google Cloud API key") },
+                                label = { Text("Gemini API key") },
+                                placeholder = { Text("AIza...") },
+                                supportingText = { Text("Create a key at aistudio.google.com/apikey (free tier & pay-as-you-go)") },
                                 singleLine = true,
                                 visualTransformation = if (showGoogleKey) VisualTransformation.None else PasswordVisualTransformation(),
                                 trailingIcon = {
@@ -432,6 +435,20 @@ fun BookAudioSettingsScreen(
                                 },
                                 modifier = Modifier.fillMaxWidth(),
                             )
+
+                            Text("Model", style = MaterialTheme.typography.titleSmall)
+                            Row(
+                                Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                TtsVoiceCatalog.googleModels.forEach { opt ->
+                                    FilterChip(
+                                        selected = googleModel == opt.id,
+                                        onClick = { googleModel = opt.id },
+                                        label = { Text(opt.label) },
+                                    )
+                                }
+                            }
 
                             Text("Voice", style = MaterialTheme.typography.titleSmall)
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -454,8 +471,8 @@ fun BookAudioSettingsScreen(
                             }
 
                             FilledTonalButton(
-                                onClick = { viewModel.saveGoogle(googleKey, googleVoice) },
-                            ) { Text("Save Google settings") }
+                                onClick = { viewModel.saveGoogle(googleKey, googleModel, googleVoice) },
+                            ) { Text("Save Gemini TTS settings") }
                             Text(
                                 "Stored locally on this device only — never synced to Firestore.",
                                 style = MaterialTheme.typography.bodySmall,
@@ -498,7 +515,7 @@ fun BookAudioSettingsScreen(
                             // Auto-save API fields before testing if user edited them
                             when (settings.engine) {
                                 TtsEngineKind.OPENAI -> viewModel.saveOpenAi(openAiKey, openAiModel, openAiVoice, openAiBaseUrl)
-                                TtsEngineKind.GOOGLE_CLOUD -> viewModel.saveGoogle(googleKey, googleVoice)
+                                TtsEngineKind.GOOGLE_CLOUD -> viewModel.saveGoogle(googleKey, googleModel, googleVoice)
                                 else -> {}
                             }
                             viewModel.testVoice()

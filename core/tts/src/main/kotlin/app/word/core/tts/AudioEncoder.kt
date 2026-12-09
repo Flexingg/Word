@@ -153,6 +153,51 @@ object AudioEncoder {
     }
 
     /**
+     * Decodes a mono 16-bit PCM WAV byte array (or headerless 16-bit LE PCM) into normalized float samples
+     * plus its sample rate. Used for Gemini TTS (`audio/wav` or `audio/L16;rate=24000`) responses.
+     */
+    fun decodeWavOrPcm16Le(bytes: ByteArray, defaultSampleRate: Int = 24_000): PcmAudio {
+        if (bytes.size < 2) return PcmAudio(FloatArray(0), defaultSampleRate)
+        var sampleRate = defaultSampleRate
+        var dataOffset = 0
+        var dataLength = bytes.size
+
+        if (bytes.size >= 44 &&
+            bytes[0] == 'R'.code.toByte() && bytes[1] == 'I'.code.toByte() &&
+            bytes[2] == 'F'.code.toByte() && bytes[3] == 'F'.code.toByte() &&
+            bytes[8] == 'W'.code.toByte() && bytes[9] == 'A'.code.toByte() &&
+            bytes[10] == 'V'.code.toByte() && bytes[11] == 'E'.code.toByte()
+        ) {
+            val bb = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+            var pos = 12
+            while (pos + 8 <= bytes.size) {
+                val id = String(bytes, pos, 4, Charsets.US_ASCII)
+                val chunkSize = bb.getInt(pos + 4).coerceAtLeast(0)
+                val bodyStart = pos + 8
+                if (id == "fmt " && bodyStart + 12 <= bytes.size) {
+                    val sr = bb.getInt(bodyStart + 4)
+                    if (sr in 8_000..96_000) sampleRate = sr
+                } else if (id == "data") {
+                    dataOffset = bodyStart
+                    dataLength = minOf(chunkSize, bytes.size - bodyStart)
+                    break
+                }
+                pos = bodyStart + chunkSize + (chunkSize and 1)
+            }
+        }
+
+        val sampleCount = (dataLength / 2).coerceAtLeast(0)
+        val floats = FloatArray(sampleCount)
+        for (i in 0 until sampleCount) {
+            val lo = bytes[dataOffset + i * 2].toInt() and 0xFF
+            val hi = bytes[dataOffset + i * 2 + 1].toInt()
+            val s = (hi shl 8) or lo
+            floats[i] = (s / 32768f).coerceIn(-1f, 1f)
+        }
+        return PcmAudio(floats, sampleRate)
+    }
+
+    /**
      * Concatenates multiple MP3 files into one continuous MP3 file, stripping ID3v2 headers
      * from parts after the first so ExoPlayer seeks smoothly across the full chapter.
      */

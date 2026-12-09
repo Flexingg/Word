@@ -286,7 +286,8 @@ class BookAudioPlayer @Inject constructor(
                         positionMs = 0L,
                     )
                 }
-                playClipAndAwait(clip.file, speed = 1.0f) // speed already baked into TTS synthesis
+                val liveSpeed = if (settingsStore.current().engine == TtsEngineKind.GOOGLE_CLOUD) _state.value.speed else 1.0f
+                playClipAndAwait(clip.file, speed = liveSpeed)
                 clip.file.delete()
             }
             advanceToNextSection(bookId, sectionIdx)

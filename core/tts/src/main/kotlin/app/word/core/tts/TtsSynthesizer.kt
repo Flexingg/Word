@@ -17,7 +17,10 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -165,9 +168,10 @@ class TtsEngine @Inject constructor(
                 ClipResult(out, AudioEncoder.measureDurationMs(out))
             }
             TtsEngineKind.GOOGLE_CLOUD -> {
-                val out = File(outDir, "$baseName.mp3")
-                synthesizeGoogleCloud(text, cfg, out)
-                ClipResult(out, AudioEncoder.measureDurationMs(out))
+                val pcm = synthesizeGeminiPcm(text, cfg)
+                val out = File(outDir, "$baseName.wav")
+                AudioEncoder.writeWav(pcm.samples, pcm.sampleRate, out)
+                ClipResult(out, pcm.durationMs)
             }
             TtsEngineKind.SYSTEM_TTS -> {
                 val out = File(outDir, "$baseName.wav")
@@ -270,51 +274,67 @@ class TtsEngine @Inject constructor(
         }
     }
 
-    private suspend fun synthesizeGoogleCloud(text: String, cfg: TtsSettings, outFile: File) {
+    /** Synthesizes text via Google Gemini TTS (AI Studio API key) into mono float PCM. */
+    suspend fun synthesizeGeminiPcm(text: String, cfg: TtsSettings): PcmAudio = withContext(Dispatchers.IO) {
         val key = cfg.googleApiKey.trim()
-        if (key.isEmpty()) throw IllegalStateException("Add your Google Cloud API key in Audiobook & TTS Settings.")
-        val chunks = TextChunker.splitSentences(text, maxChars = 4_000)
-        if (chunks.isEmpty()) {
-            outFile.writeBytes(ByteArray(0))
-            return
-        }
-        val langCode = cfg.googleVoice.split('-').take(2).joinToString("-").ifBlank { "en-US" }
-        if (chunks.size == 1) {
-            fetchGoogleMp3(key, langCode, cfg.googleVoice, cfg.speechRate, chunks[0], outFile)
-            return
-        }
-        val tempParts = ArrayList<File>(chunks.size)
-        try {
-            chunks.forEachIndexed { idx, chunk ->
-                coroutineContext.ensureActive()
-                val part = File(outFile.parentFile, "${outFile.nameWithoutExtension}_g$idx.mp3")
-                fetchGoogleMp3(key, langCode, cfg.googleVoice, cfg.speechRate, chunk, part)
-                tempParts += part
+        if (key.isEmpty()) throw IllegalStateException("Add your Gemini API key (Google AI Studio) in Audiobook & TTS Settings.")
+        val chunks = TextChunker.splitSentences(text, maxChars = 2_400)
+        if (chunks.isEmpty()) return@withContext PcmAudio(FloatArray(0), 24_000)
+
+        val model = cfg.googleModel.trim().ifBlank { TtsSettings.DEFAULT_GOOGLE_MODEL }
+        val voice = cfg.googleVoice.trim().ifBlank { TtsSettings.DEFAULT_GOOGLE_VOICE }
+        val pieces = ArrayList<FloatArray>(chunks.size)
+        var sampleRate = 24_000
+        var total = 0
+        for (i in chunks.indices) {
+            coroutineContext.ensureActive()
+            val pcm = fetchGeminiTtsPcm(key, model, voice, chunks[i])
+            sampleRate = pcm.sampleRate
+            if (pcm.samples.isNotEmpty()) {
+                val pauseSamples = (sampleRate * 0.15f).toInt()
+                pieces += pcm.samples
+                total += pcm.samples.size
+                if (i < chunks.lastIndex) total += pauseSamples
             }
-            AudioEncoder.concatMp3Files(tempParts, outFile)
-        } finally {
-            tempParts.forEach { it.delete() }
         }
+        if (total == 0) throw IllegalStateException("Gemini TTS returned empty audio.")
+        val pauseSamples = (sampleRate * 0.15f).toInt()
+        val combined = FloatArray(total)
+        var pos = 0
+        for (i in pieces.indices) {
+            val p = pieces[i]
+            System.arraycopy(p, 0, combined, pos, p.size)
+            pos += p.size
+            if (i < pieces.lastIndex) pos += pauseSamples
+        }
+        PcmAudio(combined, sampleRate)
     }
 
-    private fun fetchGoogleMp3(
+    private fun fetchGeminiTtsPcm(
         apiKey: String,
-        languageCode: String,
+        model: String,
         voiceName: String,
-        speed: Float,
         text: String,
-        outFile: File,
-    ) {
-        val endpoint = "https://texttospeech.googleapis.com/v1/text:synthesize?key=$apiKey"
+    ): PcmAudio {
+        val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
         val payload = buildJsonObject {
-            put("input", buildJsonObject { put("text", text) })
-            put("voice", buildJsonObject {
-                put("languageCode", languageCode)
-                put("name", voiceName)
+            put("contents", buildJsonArray {
+                add(buildJsonObject {
+                    put("role", "user")
+                    put("parts", buildJsonArray {
+                        add(buildJsonObject { put("text", text) })
+                    })
+                })
             })
-            put("audioConfig", buildJsonObject {
-                put("audioEncoding", "MP3")
-                put("speakingRate", speed.coerceIn(0.25f, 4.0f).toDouble())
+            put("generationConfig", buildJsonObject {
+                put("responseModalities", buildJsonArray { add("AUDIO") })
+                put("speechConfig", buildJsonObject {
+                    put("voiceConfig", buildJsonObject {
+                        put("prebuiltVoiceConfig", buildJsonObject {
+                            put("voiceName", voiceName)
+                        })
+                    })
+                })
             })
         }.toString()
 
@@ -324,19 +344,31 @@ class TtsEngine @Inject constructor(
             readTimeout = 90_000
             doOutput = true
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            setRequestProperty("x-goog-api-key", apiKey)
         }
         try {
             conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
             val code = conn.responseCode
             if (code !in 200..299) {
-                val err = runCatching { conn.errorStream?.bufferedReader()?.readText() }.getOrNull().orEmpty().take(300)
-                throw IllegalStateException("Google Cloud TTS failed (HTTP $code): ${err.ifBlank { "check your API key & Text-to-Speech API" }}")
+                val err = runCatching { conn.errorStream?.bufferedReader()?.readText() }.getOrNull().orEmpty().take(350)
+                throw IllegalStateException("Gemini TTS failed (HTTP $code): ${err.ifBlank { "check your Gemini API key & quota" }}")
             }
             val body = conn.inputStream.bufferedReader().use { it.readText() }
-            val b64 = json.parseToJsonElement(body).jsonObject["audioContent"]?.jsonPrimitive?.content
-                ?: throw IllegalStateException("Google Cloud TTS returned empty audio")
-            val mp3Bytes = Base64.decode(b64, Base64.DEFAULT)
-            outFile.writeBytes(mp3Bytes)
+            val root = json.parseToJsonElement(body).jsonObject
+            val parts = root["candidates"]?.jsonArray?.firstOrNull()
+                ?.jsonObject?.get("content")
+                ?.jsonObject?.get("parts")
+                ?.jsonArray
+            val inlineData = parts
+                ?.firstOrNull { it.jsonObject["inlineData"] != null }
+                ?.jsonObject?.get("inlineData")?.jsonObject
+                ?: throw IllegalStateException("Gemini TTS returned no audio data.")
+            val b64 = inlineData["data"]?.jsonPrimitive?.content
+                ?: throw IllegalStateException("Gemini TTS returned empty audio.")
+            val mime = inlineData["mimeType"]?.jsonPrimitive?.content.orEmpty()
+            val rateFromMime = Regex("rate=(\\d+)").find(mime)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 24_000
+            val rawBytes = Base64.decode(b64, Base64.DEFAULT)
+            return AudioEncoder.decodeWavOrPcm16Le(rawBytes, defaultSampleRate = rateFromMime)
         } finally {
             conn.disconnect()
         }
