@@ -23,6 +23,9 @@ import app.word.core.sync.BookCloudSync
 import app.word.core.sync.CloudBookChapter
 import app.word.core.sync.CloudBookMeta
 import app.word.core.sync.CloudBookTocEntry
+import app.word.core.tts.BookAudioManifest
+import app.word.core.tts.BookAudioPackager
+import app.word.core.tts.BookAudioStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -45,6 +48,8 @@ class LibraryViewModel @Inject constructor(
     accountManager: AccountManager,
     bookStudy: BookStudyRepository,
     private val circlesRepo: CirclesRepository,
+    audioStore: BookAudioStore,
+    private val audioPackager: BookAudioPackager,
 ) : ViewModel() {
     val modules: StateFlow<List<ModuleInfo>> = repository.modules
     val importState: StateFlow<ImportState> = repository.importState
@@ -56,6 +61,8 @@ class LibraryViewModel @Inject constructor(
     val bookProgress: StateFlow<Map<String, BookProgress>> = bookStudy.observeAllProgress()
         .map { list -> list.associateBy { it.bookId } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    val audioManifests: StateFlow<Map<String, BookAudioManifest>> = audioStore.manifests
 
     private val _cloudBooks = MutableStateFlow<List<CloudBookMeta>>(emptyList())
     val cloudBooks: StateFlow<List<CloudBookMeta>> = _cloudBooks.asStateFlow()
@@ -219,6 +226,24 @@ class LibraryViewModel @Inject constructor(
                 result.fold(
                     { "Restored ${it.size} module${if (it.size == 1) "" else "s"}" },
                     { if (it is ImportException) it.message.orEmpty() else "Restore failed: ${it.message}" },
+                ),
+            )
+        }
+    }
+
+    fun importAudioPack(uri: Uri) {
+        viewModelScope.launch {
+            val result = runCatching {
+                val input = context.contentResolver.openInputStream(uri) ?: error("Could not open that file.")
+                input.use { audioPackager.importPack(it, repository.modules.value) }
+            }
+            _messages.tryEmit(
+                result.fold(
+                    { r ->
+                        val suffix = if (r.matchedInstalledBook) "" else " (import the book file to play it)"
+                        "Imported ${r.chapterCount} audio chapter${if (r.chapterCount == 1) "" else "s"} for ${r.bookTitle}$suffix"
+                    },
+                    { e -> "Audio import failed: ${e.message ?: "error"}" },
                 ),
             )
         }

@@ -22,6 +22,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -83,6 +84,7 @@ fun LibraryScreen(
     val account by viewModel.account.collectAsStateWithLifecycle()
     val cloudBooks by viewModel.cloudBooks.collectAsStateWithLifecycle()
     val bookProgress by viewModel.bookProgress.collectAsStateWithLifecycle()
+    val audioManifests by viewModel.audioManifests.collectAsStateWithLifecycle()
     val busyBookIds by viewModel.busyBookIds.collectAsStateWithLifecycle()
     val circles by viewModel.circles.collectAsStateWithLifecycle()
 
@@ -93,6 +95,7 @@ fun LibraryScreen(
     LaunchedEffect(viewModel) { viewModel.messages.collect { snackbar.showSnackbar(it) } }
 
     val pickModule = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(viewModel::importModule) }
+    val pickAudioPack = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(viewModel::importAudioPack) }
     val pickLibrary = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(viewModel::importLibrary) }
     val exportLibrary = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri -> uri?.let(viewModel::exportLibrary) }
 
@@ -122,14 +125,23 @@ fun LibraryScreen(
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
             )
             Text(
-                "Formats: books (.epub, .txt, .md), SWORD module (.zip), USFM (.usfm, .sfm, .zip), OSIS (.xml, .osis).",
+                "Formats: books (.epub, .txt, .md), audiobook packs (.wordaudio.zip), SWORD (.zip), USFM, OSIS.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 4.dp),
             )
 
             val running = importState as? ImportState.Running
-            FilledTonalButton(onClick = { pickModule.launch(arrayOf("*/*")) }, enabled = running == null) { Text("Import a book or module") }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilledTonalButton(onClick = { pickModule.launch(arrayOf("*/*")) }, enabled = running == null) { Text("Import book / module") }
+                OutlinedButton(
+                    onClick = { pickAudioPack.launch(arrayOf("application/zip", "application/x-zip-compressed", "*/*")) },
+                ) {
+                    Icon(Icons.Outlined.Headphones, null, Modifier.width(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Import audio")
+                }
+            }
             if (running != null) {
                 Text("Importing ${running.name}", style = MaterialTheme.typography.labelLarge)
                 LinearProgressIndicator(progress = { running.fraction }, modifier = Modifier.fillMaxWidth())
@@ -148,6 +160,7 @@ fun LibraryScreen(
                         BookLibraryRow(
                             m = m,
                             progress = bookProgress[m.id],
+                            audioChapters = audioManifests[m.id]?.chapters?.size ?: 0,
                             onOpen = { onOpenBook(m.id) },
                             onDetails = { details = m },
                         )
@@ -267,6 +280,7 @@ private val EXTRA_SECTIONS = listOf(
 private fun BookLibraryRow(
     m: ModuleInfo,
     progress: BookProgress?,
+    audioChapters: Int,
     onOpen: () -> Unit,
     onDetails: () -> Unit,
 ) {
@@ -285,8 +299,15 @@ private fun BookLibraryRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (m.synced || m.circleIds.isNotEmpty()) {
+            if (m.synced || m.circleIds.isNotEmpty() || audioChapters > 0) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
+                    if (audioChapters > 0) {
+                        AssistChip(
+                            onClick = onOpen,
+                            label = { Text("$audioChapters ch audio", style = MaterialTheme.typography.labelSmall) },
+                            leadingIcon = { Icon(Icons.Outlined.Headphones, null, Modifier.width(14.dp)) },
+                        )
+                    }
                     if (m.synced) {
                         AssistChip(
                             onClick = onDetails,

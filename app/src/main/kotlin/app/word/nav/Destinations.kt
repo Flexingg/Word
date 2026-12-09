@@ -53,6 +53,9 @@ import kotlinx.serialization.Serializable
 /** A book module (book, creed, document) from the library, opened at [section] and scrolled to [block]. */
 @Serializable data class ModuleBook(val moduleId: String, val section: Int = 0, val block: Int = 0)
 
+/** Settings for book audiobooks & TTS (offline Kokoro-82M, OpenAI / Google API keys, speech rate). */
+@Serializable data object BookAudioSettings
+
 /** Heatmap, coverage map and milestones. Deep link: `word://progress`. */
 @Serializable data object Progress
 

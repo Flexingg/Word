@@ -5,6 +5,8 @@ package app.word.feature.library
 import android.content.ClipData
 import android.content.Intent
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -49,12 +51,22 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.FileUpload
 import androidx.compose.material.icons.outlined.FormatQuote
 import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.NoteAdd
+import androidx.compose.material.icons.outlined.Pause
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.SkipNext
+import androidx.compose.material.icons.outlined.SkipPrevious
+import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -112,6 +124,7 @@ import app.word.core.designsystem.container
 import app.word.core.designsystem.fluid.DropdownMenu
 import app.word.core.designsystem.fluid.FilledTonalButton
 import app.word.core.designsystem.fluid.IconButton
+import app.word.core.designsystem.fluid.LinearProgressIndicator
 import app.word.core.designsystem.fluid.ModalBottomSheet
 import app.word.core.designsystem.fluid.OutlinedButton
 import app.word.core.designsystem.fluid.SnackbarHost
@@ -127,12 +140,17 @@ import app.word.core.modules.BlockKind
 import app.word.core.modules.BookBibleRef
 import app.word.core.modules.BookBlock
 import app.word.core.modules.Style
+import app.word.core.tts.BookAudioManifest
+import app.word.core.tts.BookAudioPackager
+import app.word.core.tts.BookAudioState
+import app.word.core.tts.GenerationProgress
+import app.word.core.tts.TtsSettings
 import kotlinx.coroutines.launch
 
 /**
  * Full study reader for imported EPUB / TXT / Markdown books: paragraph highlights, bookmarks,
  * auto-detected clickable Bible reference previews, manual cross-links, chapter/paragraph notes,
- * and independent section reading progress.
+ * offline/cloud TTS audiobooks, and independent section reading progress.
  */
 @Composable
 fun BookReaderScreen(
@@ -142,11 +160,16 @@ fun BookReaderScreen(
     onOpenNote: (noteId: String) -> Unit,
     onNewBookNote: (bookId: String, bookTitle: String, section: Int, startBlock: Int, endBlock: Int, quote: String) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenAudioSettings: () -> Unit = {},
     circles: @Composable BoxScope.(BookReaderBridge) -> Unit = {},
     viewModel: BookReaderViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val audioState by viewModel.audioState.collectAsStateWithLifecycle()
+    val genProgress by viewModel.generationProgress.collectAsStateWithLifecycle()
+    val audioManifest by viewModel.audioManifest.collectAsStateWithLifecycle()
+    val ttsSettings by viewModel.ttsSettings.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
     val snackbar = remember { SnackbarHostState() }
     val context = LocalContext.current
@@ -154,7 +177,15 @@ fun BookReaderScreen(
 
     var showToc by remember { mutableStateOf(false) }
     var showNotesSheet by remember { mutableStateOf(false) }
+    var showAudioSheet by remember { mutableStateOf(false) }
     var showColors by remember { mutableStateOf(false) }
+
+    val exportAudioLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        uri?.let(viewModel::exportAudioPack)
+    }
+    val importAudioLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let(viewModel::importAudioPack)
+    }
 
     LaunchedEffect(state.selection.isEmpty()) { if (state.selection.isEmpty()) showColors = false }
     BackHandler(enabled = state.selection.isNotEmpty()) { viewModel.clearSelection() }
@@ -179,6 +210,22 @@ fun BookReaderScreen(
         }
     }
 
+    LaunchedEffect(audioState.error) {
+        val err = audioState.error ?: return@LaunchedEffect
+        snackbar.showSnackbar(err)
+        viewModel.clearAudioError()
+    }
+
+    LaunchedEffect(audioState.bookId, audioState.sectionIdx, audioState.activeBlockIdx, audioState.isPlaying) {
+        if (audioState.bookId != viewModel.bookId || !audioState.isActive) return@LaunchedEffect
+        if (audioState.sectionIdx != state.currentSection && audioState.isPlaying) {
+            viewModel.goToSection(audioState.sectionIdx)
+        } else if (audioState.sectionIdx == state.currentSection && audioState.activeBlockIdx > 0) {
+            val idx = state.blocks.indexOfFirst { it.blockIdx == audioState.activeBlockIdx }
+            if (idx >= 0) listState.animateScrollToItem(idx + 1)
+        }
+    }
+
     LaunchedEffect(state.scrollTargetBlock, state.blocks) {
         val target = state.scrollTargetBlock ?: return@LaunchedEffect
         val idx = state.blocks.indexOfFirst { it.blockIdx == target }
@@ -187,6 +234,9 @@ fun BookReaderScreen(
             viewModel.consumeScrollTarget()
         }
     }
+
+    val audioActiveHere = audioState.isActive && audioState.bookId == viewModel.bookId
+    val generatingHere = genProgress?.let { it.bookId == viewModel.bookId && it.isRunning } == true
 
     val topBarScroll = TopAppBarDefaults.enterAlwaysScrollBehavior()
     FluidScaffold(
@@ -215,6 +265,13 @@ fun BookReaderScreen(
                         }
                     },
                     actions = {
+                        IconButton(onClick = { showAudioSheet = true }) {
+                            Icon(
+                                Icons.Outlined.Headphones,
+                                contentDescription = "Audiobook & read aloud",
+                                tint = if (audioActiveHere || generatingHere) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+                            )
+                        }
                         IconButton(onClick = { showNotesSheet = true }) {
                             Icon(Icons.AutoMirrored.Outlined.Notes, contentDescription = "Book notes")
                         }
@@ -294,12 +351,16 @@ fun BookReaderScreen(
                     itemsIndexed(state.blocks, key = { _, b -> "${b.sectionIdx}-${b.blockIdx}" }) { _, block ->
                         val isSelected = block.blockIdx in state.selection
                         val isFlashed = state.flashBlock == block.blockIdx
+                        val isSpoken = audioActiveHere &&
+                            audioState.sectionIdx == state.currentSection &&
+                            audioState.activeBlockIdx == block.blockIdx
                         val hlColor = state.highlights[block.blockIdx]
                         val layerHl = state.circleLayer.ranges.firstOrNull {
                             it.section == state.currentSection && block.blockIdx in it.blockStart..it.blockEnd
                         }?.color
                         val bg = when {
                             isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+                            isSpoken -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
                             isFlashed -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.65f)
                             hlColor != null -> hlColor.container().copy(alpha = 0.72f)
                             layerHl != null -> layerHl.container().copy(alpha = 0.28f)
@@ -322,6 +383,7 @@ fun BookReaderScreen(
                                 .then(
                                     when {
                                         isSelected -> Modifier.border(BorderStroke(1.dp, MaterialTheme.colorScheme.primary), RoundedCornerShape(10.dp))
+                                        isSpoken -> Modifier.border(BorderStroke(1.dp, MaterialTheme.colorScheme.secondary), RoundedCornerShape(10.dp))
                                         layerHl != null -> Modifier.border(BorderStroke(1.dp, layerHl.container().copy(alpha = 0.85f)), RoundedCornerShape(10.dp))
                                         else -> Modifier
                                     },
@@ -431,6 +493,24 @@ fun BookReaderScreen(
                 }
             }
 
+            // Floating audiobook player bar when reading aloud
+            AnimatedVisibility(
+                visible = audioActiveHere && state.selection.isEmpty(),
+                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 14.dp),
+                enter = slideInVertically(FluidSpring.morph()) { it / 2 } + fadeIn(FluidSpring.gentle()),
+                exit = slideOutVertically(FluidSpring.morph()) { it / 2 } + fadeOut(FluidSpring.calm()),
+            ) {
+                BookAudioBar(
+                    audioState = audioState,
+                    onTogglePlay = viewModel::toggleAudio,
+                    onPrev = { viewModel.skipAudioParagraph(-1) },
+                    onNext = { viewModel.skipAudioParagraph(1) },
+                    onCycleSpeed = viewModel::cycleAudioSpeed,
+                    onOpenSheet = { showAudioSheet = true },
+                    onStop = viewModel::stopAudio,
+                )
+            }
+
             // Floating selection toolbar at bottom
             AnimatedVisibility(
                 visible = state.selection.isNotEmpty(),
@@ -449,6 +529,7 @@ fun BookReaderScreen(
                         hasCircles = state.circles.isNotEmpty(),
                         onHighlight = { showColors = !showColors },
                         onBookmark = viewModel::toggleBookmarkSelection,
+                        onPlayFromHere = { state.selection.minOrNull()?.let(viewModel::playFromBlock) },
                         onNote = {
                             val (range, quote) = viewModel.selectionRangeAndQuote() ?: return@BookSelectionToolbar
                             val bookTitle = state.book?.name.orEmpty()
@@ -467,6 +548,43 @@ fun BookReaderScreen(
             }
             circles(viewModel)
         }
+    }
+
+    if (showAudioSheet) {
+        BookAudioSheet(
+            bookTitle = state.book?.name ?: viewModel.bookId,
+            sectionTitle = state.sectionTitle,
+            currentSection = state.currentSection,
+            totalSections = state.toc.size,
+            audioState = audioState,
+            audioActiveHere = audioActiveHere,
+            ttsSettings = ttsSettings,
+            manifest = audioManifest,
+            savedSizeBytes = viewModel.bookAudioSizeBytes(),
+            genProgress = genProgress?.takeIf { it.bookId == viewModel.bookId },
+            anyGenerationRunning = genProgress?.isRunning == true,
+            onDismiss = { showAudioSheet = false },
+            onTogglePlay = {
+                viewModel.toggleAudio()
+                showAudioSheet = false
+            },
+            onStop = viewModel::stopAudio,
+            onGenerateChapter = viewModel::generateCurrentChapter,
+            onGenerateBook = viewModel::generateWholeBook,
+            onCancelGeneration = viewModel::cancelGeneration,
+            onDismissGeneration = viewModel::clearGenerationStatus,
+            onExportPack = {
+                exportAudioLauncher.launch(BookAudioPackager.suggestedFileName(state.book?.name ?: viewModel.bookId))
+            },
+            onImportPack = {
+                importAudioLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed", "*/*"))
+            },
+            onDeleteSaved = viewModel::deleteBookAudio,
+            onOpenSettings = {
+                showAudioSheet = false
+                onOpenAudioSettings()
+            },
+        )
     }
 
     if (showToc) {
@@ -843,6 +961,7 @@ private fun BookSelectionToolbar(
     hasCircles: Boolean,
     onHighlight: () -> Unit,
     onBookmark: () -> Unit,
+    onPlayFromHere: () -> Unit,
     onNote: () -> Unit,
     onCrossLink: () -> Unit,
     onCopy: () -> Unit,
@@ -867,6 +986,9 @@ private fun BookSelectionToolbar(
                 }
                 IconButton(onClick = onCrossLink) {
                     Icon(Icons.Outlined.Link, contentDescription = "Add cross-link")
+                }
+                IconButton(onClick = onPlayFromHere) {
+                    Icon(Icons.Outlined.PlayArrow, contentDescription = "Play from here")
                 }
                 IconButton(onClick = onBookmark) {
                     Icon(
@@ -913,3 +1035,234 @@ private fun BookSelectionToolbar(
         }
     }
 }
+
+@Composable
+private fun BookAudioBar(
+    audioState: BookAudioState,
+    onTogglePlay: () -> Unit,
+    onPrev: () -> Unit,
+    onNext: () -> Unit,
+    onCycleSpeed: () -> Unit,
+    onOpenSheet: () -> Unit,
+    onStop: () -> Unit,
+) {
+    GlassSurface(shape = CircleShape, elevation = 16.dp) {
+        Row(
+            Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            IconButton(onClick = onPrev) {
+                Icon(Icons.Outlined.SkipPrevious, contentDescription = "Previous paragraph")
+            }
+            IconButton(onClick = onTogglePlay) {
+                if (audioState.isLoading) {
+                    LoadingIndicator(Modifier.size(22.dp))
+                } else {
+                    Icon(
+                        if (audioState.isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                        contentDescription = if (audioState.isPlaying) "Pause" else "Play",
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+            IconButton(onClick = onNext) {
+                Icon(Icons.Outlined.SkipNext, contentDescription = "Next paragraph")
+            }
+            TextButton(onClick = onCycleSpeed) {
+                Text("%.2g×".format(audioState.speed), style = MaterialTheme.typography.labelLarge)
+            }
+            Text(
+                text = if (audioState.isCachedChapter) "Saved · ¶${audioState.activeBlockIdx}" else "Live · ¶${audioState.activeBlockIdx}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onOpenSheet)
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+            )
+            IconButton(onClick = onStop) {
+                Icon(Icons.Outlined.Close, contentDescription = "Stop playback")
+            }
+        }
+    }
+}
+
+@Composable
+private fun BookAudioSheet(
+    bookTitle: String,
+    sectionTitle: String,
+    currentSection: Int,
+    totalSections: Int,
+    audioState: BookAudioState,
+    audioActiveHere: Boolean,
+    ttsSettings: TtsSettings,
+    manifest: BookAudioManifest?,
+    savedSizeBytes: Long,
+    genProgress: GenerationProgress?,
+    anyGenerationRunning: Boolean,
+    onDismiss: () -> Unit,
+    onTogglePlay: () -> Unit,
+    onStop: () -> Unit,
+    onGenerateChapter: () -> Unit,
+    onGenerateBook: () -> Unit,
+    onCancelGeneration: () -> Unit,
+    onDismissGeneration: () -> Unit,
+    onExportPack: () -> Unit,
+    onImportPack: () -> Unit,
+    onDeleteSaved: () -> Unit,
+    onOpenSettings: () -> Unit,
+) {
+    val savedCount = manifest?.chapters?.size ?: 0
+    val thisChapterSaved = manifest?.chapter(currentSection) != null
+
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            Modifier
+                .navigationBarsPadding()
+                .padding(horizontal = 24.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Audiobook", style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        ttsSettings.activeVoiceLabel,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                OutlinedButton(onClick = onOpenSettings) {
+                    Icon(Icons.Outlined.Settings, null, Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Voice / API")
+                }
+            }
+
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilledTonalButton(onClick = onTogglePlay, modifier = Modifier.weight(1f)) {
+                    Icon(
+                        if (audioActiveHere && audioState.isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                        null,
+                        Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        when {
+                            audioActiveHere && audioState.isPlaying -> "Pause"
+                            thisChapterSaved -> "Play saved chapter"
+                            else -> "Listen live"
+                        },
+                    )
+                }
+                if (audioActiveHere) {
+                    OutlinedButton(onClick = onStop) {
+                        Icon(Icons.Outlined.Stop, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Stop")
+                    }
+                }
+            }
+
+            HorizontalDivider()
+
+            Text("Save to device", style = MaterialTheme.typography.titleSmall)
+            Text(
+                "Generate offline audio with paragraph sync using your selected voice (Offline Kokoro AI or OpenAI / Google API key).",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            if (genProgress != null) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        genProgress.statusText,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (genProgress.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    )
+                    if (genProgress.isRunning) {
+                        LinearProgressIndicator(progress = { genProgress.fraction }, modifier = Modifier.fillMaxWidth())
+                        TextButton(onClick = onCancelGeneration) { Text("Cancel generation") }
+                    } else {
+                        TextButton(onClick = onDismissGeneration) { Text("Dismiss") }
+                    }
+                }
+            }
+
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = onGenerateChapter,
+                    enabled = !anyGenerationRunning,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(Icons.Outlined.Download, null, Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (thisChapterSaved) "Regen chapter" else "This chapter")
+                }
+                FilledTonalButton(
+                    onClick = onGenerateBook,
+                    enabled = !anyGenerationRunning,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(Icons.Outlined.Download, null, Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Whole book")
+                }
+            }
+
+            HorizontalDivider()
+
+            Text("Share & import audio pack", style = MaterialTheme.typography.titleSmall)
+            if (savedCount > 0) {
+                Text(
+                    "$savedCount / ${totalSections.coerceAtLeast(1)} chapters saved · ${formatSize(savedSizeBytes)}" +
+                        (manifest?.voiceLabel?.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            } else {
+                Text(
+                    "No saved chapters for $bookTitle yet. Generate audio here or import a .wordaudio.zip pack shared from another phone.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = onExportPack,
+                    enabled = savedCount > 0,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(Icons.Outlined.FileUpload, null, Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Export pack")
+                }
+                OutlinedButton(
+                    onClick = onImportPack,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(Icons.Outlined.FileDownload, null, Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Import pack")
+                }
+            }
+
+            if (savedCount > 0) {
+                TextButton(onClick = onDeleteSaved) {
+                    Icon(Icons.Outlined.DeleteOutline, null, Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Delete saved audio for this book")
+                }
+            }
+        }
+    }
+}
+

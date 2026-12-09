@@ -30,8 +30,9 @@ internal fun StudyToolsSection(
     onOpenDonkey: (() -> Unit)? = null,
     onOpenCircles: (() -> Unit)? = null,
     onOpenCatechisms: (() -> Unit)? = null,
+    onOpenBookAudio: (() -> Unit)? = null,
 ) {
-    if (onOpenMemory == null && onOpenLibrary == null && onOpenDonkey == null && onOpenCircles == null && onOpenCatechisms == null) return
+    if (onOpenMemory == null && onOpenLibrary == null && onOpenDonkey == null && onOpenCircles == null && onOpenCatechisms == null && onOpenBookAudio == null) return
     FluidSectionHeader("Study tools")
     FluidGroup {
         var shown = false
@@ -47,6 +48,11 @@ internal fun StudyToolsSection(
         if (onOpenLibrary != null) {
             if (shown) FluidGroupDivider()
             StudyToolRow("Library", "Import commentaries, translations and books from files and read them next to the BSB", onOpenLibrary)
+            shown = true
+        }
+        if (onOpenBookAudio != null) {
+            if (shown) FluidGroupDivider()
+            StudyToolRow("Audiobook & TTS", "Offline Kokoro AI voice, OpenAI / Google API keys, and audio packs", onOpenBookAudio)
             shown = true
         }
         if (onOpenDonkey != null) {

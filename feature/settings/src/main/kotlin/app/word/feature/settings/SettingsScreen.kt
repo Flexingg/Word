@@ -71,6 +71,8 @@ fun SettingsScreen(
     onOpenCircles: (() -> Unit)? = null,
     /** Opens the catechisms list; null leaves the entry out. */
     onOpenCatechisms: (() -> Unit)? = null,
+    /** Opens Audiobook & TTS settings; null leaves the entry out. */
+    onOpenBookAudio: (() -> Unit)? = null,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val settings by viewModel.reader.collectAsStateWithLifecycle()
@@ -164,7 +166,7 @@ fun SettingsScreen(
 
         NotesExportSection(viewModel)
 
-        StudyToolsSection(onOpenMemory, onOpenLibrary, onOpenDonkey, onOpenCircles, onOpenCatechisms)
+        StudyToolsSection(onOpenMemory, onOpenLibrary, onOpenDonkey, onOpenCircles, onOpenCatechisms, onOpenBookAudio)
     }
     SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
     }

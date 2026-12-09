@@ -233,7 +233,7 @@ fun WordApp(
         isRoute(FlagQueue) || isRouteOf(ShareImport::class) || isRoute(MemoryReview) || isRoute(MemoryDeck) ||
         isRoute(Catechisms) || isRouteOf(CatechismDetail::class) || isRouteOf(CatechismRecite::class) || isRouteOf(CatechismReview::class) || isRouteOf(CatechismPublish::class) ||
         isRouteOf(PrayerEditor::class) || isRouteOf(PrayerLink::class) || isRouteOf(PrayerPerson::class) || isRouteOf(Wiki::class) ||
-        isRoute(Library) || isRouteOf(ModuleBook::class) || isRoute(DonkeySettings) ||
+        isRoute(Library) || isRouteOf(ModuleBook::class) || isRoute(BookAudioSettings) || isRoute(DonkeySettings) ||
         isRoute(Circles) || isRouteOf(CircleHome::class) || isRouteOf(CircleSettings::class) || isRouteOf(CirclePrayerDetail::class) || isRouteOf(CircleJoin::class) ||
         isRouteOf(CircleNoteRoute::class) || isRouteOf(CircleStudyRoute::class) || isRouteOf(CirclePlanRoute::class)
     val showBottomBar = topLevel != null
@@ -547,6 +547,7 @@ fun WordApp(
                 onOpenLibrary = { navController.navigate(Library) },
                 onOpenDonkey = { navController.navigate(DonkeySettings) },
                 onOpenCircles = if (circlesAvailable) { { navController.navigate(Circles) } } else null,
+                onOpenBookAudio = { navController.navigate(BookAudioSettings) },
             ) }
             fluidComposable<Circles>(
                 deepLinks = listOf(navDeepLink<Circles>(basePath = "${DEEP_LINK_BASE}circles")),
@@ -711,7 +712,13 @@ fun WordApp(
                             ),
                         )
                     },
+                    onOpenAudioSettings = { navController.navigate(BookAudioSettings) },
                     circles = bookReaderCircles,
+                )
+            }
+            fluidComposable<BookAudioSettings> {
+                app.word.feature.library.BookAudioSettingsScreen(
+                    onBack = { navController.popBackStack() },
                 )
             }
         }

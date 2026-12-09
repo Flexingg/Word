@@ -79,6 +79,7 @@ dependencies {
     implementation(project(":core:habit"))
     implementation(project(":core:sync"))
     implementation(project(":core:circles"))
+    implementation(project(":core:tts"))
     implementation(project(":widget"))
     implementation(project(":feature:today"))
     implementation(project(":feature:reader"))

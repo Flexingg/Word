@@ -1,5 +1,7 @@
 package app.word.feature.library
 
+import android.content.Context
+import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -31,7 +33,17 @@ import app.word.core.modules.BookSection
 import app.word.core.modules.ModuleInfo
 import app.word.core.modules.ModuleRepository
 import app.word.core.modules.ModuleType
+import app.word.core.tts.BookAudioGenerator
+import app.word.core.tts.BookAudioManifest
+import app.word.core.tts.BookAudioPackager
+import app.word.core.tts.BookAudioPlayer
+import app.word.core.tts.BookAudioState
+import app.word.core.tts.BookAudioStore
+import app.word.core.tts.GenerationProgress
+import app.word.core.tts.TtsSettings
+import app.word.core.tts.TtsSettingsStore
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -93,11 +105,17 @@ data class BookReaderUiState(
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class BookReaderViewModel @Inject constructor(
+    @ApplicationContext private val appContext: Context,
     private val modules: ModuleRepository,
     private val bookStudy: BookStudyRepository,
     private val users: UserRepository,
     private val bible: BibleRepository,
     private val circlesRepo: CirclesRepository,
+    private val audioPlayer: BookAudioPlayer,
+    private val audioGenerator: BookAudioGenerator,
+    private val audioStore: BookAudioStore,
+    private val audioPackager: BookAudioPackager,
+    ttsSettingsStore: TtsSettingsStore,
     settingsRepo: ReaderSettingsRepository,
     handle: SavedStateHandle,
 ) : ViewModel(), BookReaderBridge {
@@ -108,6 +126,13 @@ class BookReaderViewModel @Inject constructor(
 
     val settings: StateFlow<ReaderSettings> = settingsRepo.settings
         .stateIn(viewModelScope, SharingStarted.Eagerly, ReaderSettings())
+
+    val audioState: StateFlow<BookAudioState> = audioPlayer.state
+    val generationProgress: StateFlow<GenerationProgress?> = audioGenerator.progress
+    val audioManifest: StateFlow<BookAudioManifest?> = audioStore.observeManifest(bookId)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, audioStore.getManifest(bookId))
+    val ttsSettings: StateFlow<TtsSettings> = ttsSettingsStore.settings
+        .stateIn(viewModelScope, SharingStarted.Eagerly, TtsSettings())
 
     private val sectionFlow = MutableStateFlow(argSection)
     private val _state = MutableStateFlow(BookReaderUiState(circlesAvailable = circlesRepo.available))
@@ -514,5 +539,95 @@ class BookReaderViewModel @Inject constructor(
     suspend fun loadVersePreview(ref: BibleRef): String {
         val end = ref.endId ?: VerseId.of(ref.book, ref.lastChapter, VerseId.END_OF_CHAPTER)
         return bible.snippet(ref.startId, end).text
+    }
+
+    // ── Audiobook & TTS controls ───────────────────────────────────────────────
+
+    fun toggleAudio() {
+        val sec = _state.value.currentSection
+        val startBlk = _state.value.blocks.firstOrNull()?.blockIdx ?: 1
+        audioPlayer.togglePlayPause(bookId, sec, fallbackBlockIdx = startBlk)
+    }
+
+    fun playFromBlock(blockIdx: Int) {
+        audioPlayer.play(bookId, _state.value.currentSection, startBlockIdx = blockIdx)
+        clearSelection()
+    }
+
+    fun skipAudioParagraph(delta: Int) = audioPlayer.skipParagraph(delta)
+
+    fun cycleAudioSpeed() {
+        val steps = listOf(0.8f, 1.0f, 1.25f, 1.5f, 1.75f)
+        val cur = audioState.value.speed
+        val next = steps.firstOrNull { it > cur + 0.05f } ?: steps.first()
+        audioPlayer.setSpeed(next)
+    }
+
+    fun stopAudio() = audioPlayer.stop()
+
+    fun clearAudioError() = audioPlayer.clearError()
+
+    fun generateCurrentChapter() {
+        audioGenerator.generateChapter(bookId, _state.value.currentSection, force = true)
+    }
+
+    fun generateWholeBook() {
+        audioGenerator.generateWholeBook(bookId, skipExisting = true)
+    }
+
+    fun cancelGeneration() = audioGenerator.cancel()
+
+    fun clearGenerationStatus() = audioGenerator.clearFinished()
+
+    fun bookAudioSizeBytes(): Long = audioStore.bookAudioSizeBytes(bookId)
+
+    fun deleteBookAudio() {
+        viewModelScope.launch {
+            if (audioState.value.bookId == bookId) audioPlayer.stop()
+            audioStore.deleteBookAudio(bookId)
+            _events.tryEmit(BookReaderEvent.Message("Saved audiobook deleted"))
+        }
+    }
+
+    fun exportAudioPack(uri: Uri) {
+        viewModelScope.launch {
+            val res = runCatching {
+                val out = appContext.contentResolver.openOutputStream(uri)
+                    ?: error("Could not write to that file.")
+                out.use { audioPackager.exportPack(bookId, it) }
+            }
+            _events.tryEmit(
+                BookReaderEvent.Message(
+                    res.fold(
+                        { n -> "Exported $n chapter${if (n == 1) "" else "s"} to audio pack" },
+                        { e -> "Export failed: ${e.message ?: "error"}" },
+                    ),
+                ),
+            )
+        }
+    }
+
+    fun importAudioPack(uri: Uri) {
+        viewModelScope.launch {
+            val res = runCatching {
+                val input = appContext.contentResolver.openInputStream(uri)
+                    ?: error("Could not open that file.")
+                input.use {
+                    audioPackager.importPack(
+                        input = it,
+                        installedBooks = _state.value.installedBooks,
+                        targetBookIdOverride = bookId,
+                    )
+                }
+            }
+            _events.tryEmit(
+                BookReaderEvent.Message(
+                    res.fold(
+                        { r -> "Imported ${r.chapterCount} chapter${if (r.chapterCount == 1) "" else "s"} of audio" },
+                        { e -> "Import failed: ${e.message ?: "error"}" },
+                    ),
+                ),
+            )
+        }
     }
 }
