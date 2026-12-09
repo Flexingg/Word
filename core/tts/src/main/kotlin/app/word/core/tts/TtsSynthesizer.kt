@@ -102,33 +102,41 @@ class TtsEngine @Inject constructor(
 
     /** Synthesizes a single paragraph to raw PCM if using Kokoro (for lossless chapter stitching). */
     suspend fun synthesizeKokoroPcm(text: String, speakerId: Int, speed: Float): PcmAudio = withContext(Dispatchers.IO) {
-        val tts = ensureKokoro()
         val sentences = TextChunker.splitSentences(text, maxChars = 280)
-        if (sentences.isEmpty()) return@withContext PcmAudio(FloatArray(0), tts.sampleRate())
+        if (sentences.isEmpty()) return@withContext PcmAudio(FloatArray(0), 24_000)
 
-        val sampleRate = tts.sampleRate()
-        val pauseSamples = (sampleRate * 0.18f).toInt()
-        val pieces = ArrayList<FloatArray>(sentences.size)
-        var total = 0
-        for (i in sentences.indices) {
-            coroutineContext.ensureActive()
-            val generated = tts.generate(text = sentences[i], sid = speakerId, speed = speed)
-            val s = generated.samples
-            if (s.isNotEmpty()) {
-                pieces += s
-                total += s.size
-                if (i < sentences.lastIndex) total += pauseSamples
+        val tts = ensureKokoro()
+        kokoroMutex.withLock {
+            val sampleRate = tts.sampleRate()
+            if (sampleRate <= 0) {
+                throw IllegalStateException("Offline voice model failed to initialize (invalid sample rate).")
             }
+            val pauseSamples = (sampleRate * 0.18f).toInt()
+            val pieces = ArrayList<FloatArray>(sentences.size)
+            var total = 0
+            for (i in sentences.indices) {
+                coroutineContext.ensureActive()
+                val generated = tts.generate(text = sentences[i], sid = speakerId, speed = speed)
+                val s = generated.samples
+                if (s.isNotEmpty()) {
+                    pieces += s
+                    total += s.size
+                    if (i < sentences.lastIndex) total += pauseSamples
+                }
+            }
+            if (total == 0) {
+                throw IllegalStateException("Offline voice produced empty audio. Try re-downloading the Kokoro model in Audiobook & TTS Settings.")
+            }
+            val combined = FloatArray(total)
+            var pos = 0
+            for (i in pieces.indices) {
+                val p = pieces[i]
+                System.arraycopy(p, 0, combined, pos, p.size)
+                pos += p.size
+                if (i < pieces.lastIndex) pos += pauseSamples
+            }
+            PcmAudio(combined, sampleRate)
         }
-        val combined = FloatArray(total)
-        var pos = 0
-        for (i in pieces.indices) {
-            val p = pieces[i]
-            System.arraycopy(p, 0, combined, pos, p.size)
-            pos += p.size
-            if (i < pieces.lastIndex) pos += pauseSamples
-        }
-        PcmAudio(combined, sampleRate)
     }
 
     /** Synthesizes a single paragraph/sample to an audio file using the active (or specified) settings. */

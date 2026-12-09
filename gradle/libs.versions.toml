@@ -30,7 +30,7 @@ mlkitGenaiPrompt = "1.0.0-beta2"
 llamaAndroid = "0.1.1"
 zxing = "3.5.3"
 diffMatchPatch = "1.2"
-sherpaOnnx = "2.0.3"
+sherpaOnnx = "1.13.8"
 commonsCompress = "1.27.1"
 
 [libraries]

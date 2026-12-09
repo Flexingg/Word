@@ -249,6 +249,8 @@ class BookAudioPlayer @Inject constructor(
 
         try {
             for (i in startIdx..blocks.lastIndex) {
+                val blockText = blocks[i].text.trim()
+                if (blockText.isEmpty()) continue
                 val blockNum = blocks[i].blockIdx
                 _state.update {
                     it.copy(
@@ -265,14 +267,14 @@ class BookAudioPlayer @Inject constructor(
                     prefetched.second.await()
                 } else {
                     prefetched?.second?.cancel()
-                    engine.synthesizeToFile(blocks[i].text, liveCacheDir, "live_${bookId}_${sectionIdx}_$blockNum")
+                    engine.synthesizeToFile(blockText, liveCacheDir, "live_${bookId}_${sectionIdx}_$blockNum")
                 }
 
                 // Kick off 1-paragraph look-ahead synthesis while current paragraph plays
-                prefetched = if (i + 1 <= blocks.lastIndex) {
-                    val nextIdx = i + 1
+                val nextIdx = ((i + 1)..blocks.lastIndex).firstOrNull { blocks[it].text.isNotBlank() }
+                prefetched = if (nextIdx != null) {
                     nextIdx to scope.async(Dispatchers.IO) {
-                        engine.synthesizeToFile(blocks[nextIdx].text, liveCacheDir, "live_${bookId}_${sectionIdx}_${blocks[nextIdx].blockIdx}")
+                        engine.synthesizeToFile(blocks[nextIdx].text.trim(), liveCacheDir, "live_${bookId}_${sectionIdx}_${blocks[nextIdx].blockIdx}")
                     }
                 } else null
 
@@ -307,31 +309,37 @@ class BookAudioPlayer @Inject constructor(
         }
     }
 
-    private suspend fun playClipAndAwait(file: File, speed: Float) = suspendCancellableCoroutine<Unit> { cont ->
-        val player = ensurePlayer()
-        val listener = object : Player.Listener {
-            override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState == Player.STATE_ENDED && cont.isActive) {
-                    player.removeListener(this)
-                    cont.resume(Unit)
-                }
-            }
-            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                if (cont.isActive) {
-                    player.removeListener(this)
-                    cont.resume(Unit)
-                }
-            }
+    private suspend fun playClipAndAwait(file: File, speed: Float) {
+        if (!file.isFile || file.length() == 0L || (file.extension.equals("wav", true) && file.length() <= 44L)) {
+            throw IllegalStateException("Synthesized audio clip was empty.")
         }
-        player.addListener(listener)
-        player.stop()
-        player.setMediaItem(MediaItem.fromUri(Uri.fromFile(file)))
-        player.playbackParameters = PlaybackParameters(speed)
-        player.prepare()
-        player.play()
-        cont.invokeOnCancellation {
-            player.removeListener(listener)
+        suspendCancellableCoroutine<Unit> { cont ->
+            val player = ensurePlayer()
             player.stop()
+            player.clearMediaItems()
+            val listener = object : Player.Listener {
+                override fun onPlaybackStateChanged(playbackState: Int) {
+                    if (playbackState == Player.STATE_ENDED && cont.isActive) {
+                        player.removeListener(this)
+                        cont.resume(Unit)
+                    }
+                }
+                override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                    if (cont.isActive) {
+                        player.removeListener(this)
+                        cont.resumeWith(Result.failure(IllegalStateException("Audio playback error: ${error.errorCodeName}")))
+                    }
+                }
+            }
+            player.addListener(listener)
+            player.setMediaItem(MediaItem.fromUri(Uri.fromFile(file)))
+            player.playbackParameters = PlaybackParameters(speed)
+            player.prepare()
+            player.play()
+            cont.invokeOnCancellation {
+                player.removeListener(listener)
+                player.stop()
+            }
         }
     }
 }
