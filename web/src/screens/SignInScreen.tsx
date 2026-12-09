@@ -1,4 +1,5 @@
 import { useAuth } from '../auth/AuthContext';
+import { GetAndroidApp } from '../ui/GetAndroidApp';
 import s from './signin.module.css';
 
 function GoogleG() {
@@ -23,6 +24,7 @@ export function SignInScreen() {
         <GoogleG />
         Sign in with Google
       </button>
+      <GetAndroidApp variant="inline" />
       {error && (
         <p className={s.error} role="alert">
           {error}

@@ -1,3 +1,4 @@
+import { GetAndroidApp } from '../ui/GetAndroidApp';
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigationType } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
@@ -132,6 +133,7 @@ export function Shell({ tabs, menu }: { tabs: readonly NavTab[]; menu: readonly 
       </a>
       <LivingGlow />
       <Header menu={menu} />
+      <GetAndroidApp variant="banner" />
       <main id="main" className={s.main}>
         <FeatureBoundary name={pathname.split('/')[1] || 'today'}>
           <Outlet />
