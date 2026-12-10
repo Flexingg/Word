@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { Navigate, Route, Routes } from 'react-router';
 import { usePlayer } from '../../lib/stores';
 import { PageHeader, Button } from '../../ui';
@@ -6,6 +6,8 @@ import { Chooser } from './Chooser';
 import { FlagList } from './FlagList';
 import { FullPlayer } from './FullPlayer';
 import s from './audio.module.css';
+
+const CarMode = lazy(() => import('./CarMode'));
 
 function ListenPage() {
   const loaded = usePlayer((p) => p.chapter !== null);
@@ -32,6 +34,11 @@ function ListenPage() {
         </>
       )}
       <div className={s.below}>
+        {loaded && (
+          <Button to="/listen/car" variant="tonal" size="sm" icon="listen">
+            Car mode
+          </Button>
+        )}
         <FlagList />
       </div>
     </>
@@ -43,6 +50,14 @@ export default function AudioRoutes() {
   return (
     <Routes>
       <Route index element={<ListenPage />} />
+      <Route
+        path="car"
+        element={
+          <Suspense fallback={null}>
+            <CarMode />
+          </Suspense>
+        }
+      />
       <Route path="*" element={<Navigate to="/listen" replace />} />
     </Routes>
   );

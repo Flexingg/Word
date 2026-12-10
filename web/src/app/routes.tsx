@@ -24,6 +24,8 @@ const Catechism = lazy(() => import('../features/catechism'));
 const JoinCircle = lazy(() => import('../features/circles/JoinPage'));
 const Books = lazy(() => import('../features/books'));
 const Library = lazy(() => import('../features/library'));
+const Share = lazy(() => import('../features/share'));
+const TodayNote = lazy(() => import('../features/share/TodayNote'));
 
 /** The five tabs of the nav island, in order. */
 export const TABS: readonly NavTab[] = [
@@ -66,6 +68,8 @@ export function AppRoutes() {
         <Route path="books/*" element={<Books />} />
         <Route path="library/*" element={<Library />} />
         <Route path="j/:cid/:token" element={<JoinCircle />} />
+        <Route path="share" element={<Share />} />
+        <Route path="today-note" element={<TodayNote />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>
