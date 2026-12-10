@@ -69,6 +69,8 @@ export function NotesList({ selectedId }: { selectedId?: string | undefined } = 
       <div className={s.actions}>
         <Button icon="plus" to="/notes/new">New note</Button>
         <Button icon="today" variant="tonal" disabled={loading} onClick={todaysNote}>Today's note</Button>
+        <Button icon="link" variant="tonal" to="/notes/wiki">Wiki</Button>
+        <Button icon="share" variant="tonal" to="/notes/graph">Graph</Button>
         <Button icon="download" variant="ghost" loading={exporting} onClick={() => void exportAll()}>Export everything</Button>
       </div>
 
