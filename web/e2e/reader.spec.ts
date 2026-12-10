@@ -4,6 +4,24 @@ import { adminDoc, adminList, signIn, uniqueName } from './helpers';
 const verse = (page: Page, v: number) => page.locator(`[data-v="${43003000 + v}"]`).first();
 const number = (page: Page, v: number) => page.getByRole('region', { name: 'John 3' }).getByRole('button', { name: `Select verse ${v}`, exact: true });
 
+/**
+ * Waits until the reader has stopped moving by itself: John 3 opens at its top, the previous chapter is added above it (the
+ * page jumps by that chapter's height to keep John 3 in place) and only then is the page still. Clicking during that jump
+ * makes the browser scroll the sticky header link into view, which moves the page and so the chapter in view.
+ */
+async function settled(page: Page) {
+  await expect(page.getByRole('region', { name: 'John 2' })).toBeAttached({ timeout: 30_000 });
+  let last = -1;
+  await expect
+    .poll(async () => {
+      const y = await page.evaluate(() => Math.round(window.scrollY));
+      const still = y === last;
+      last = y;
+      return still;
+    }, { intervals: [400], timeout: 30_000 })
+    .toBe(true);
+}
+
 async function openJohn3(page: Page, name: string, query = '') {
   const user = await signIn(page, uniqueName(name));
   await page.goto(`/read/john/3${query}`);
@@ -106,6 +124,7 @@ test('cross references sheet lists verses with previews', async ({ page }) => {
 
 test('next chapter, the picker and keyboard shortcuts navigate', async ({ page }) => {
   await openJohn3(page, 'Reader nav');
+  await settled(page);
   await page.getByRole('link', { name: 'Next chapter' }).click();
   await expect(page.getByTestId('reader-reference')).toHaveText('John 4');
   await expect(page).toHaveURL(/\/read\/john\/4$/);
@@ -221,4 +240,65 @@ test('continuous scroll moves steadily down and back up across chapters', async 
   for (let i = 1; i < johns.length; i++) expect(johns[i]).toBe(johns[i - 1]! - 1);
   expect(seen).toContain('john 1');
   expect(seen).toContain('luke 24');
+});
+
+// Regression (flaky "next chapter" test): under load the reader showed John 2 / rendered John 1 after "Next chapter" from John 3.
+// Causes: (1) a back-extension that was already loading when the navigation started was committed afterwards and kept
+// adding chapters (John 2, John 1 ...) to the stale window; (2) the header kept showing the chapter in the OLD window
+// until the new chapter had loaded, so Next/ArrowLeft acted on the wrong chapter; (3) the scroll to the target was dropped
+// when React had not rendered it yet. CPU throttling and a slow chapter fetch make all three deterministic.
+test.describe('navigation under load', () => {
+  async function throttled(page: Page, rate: number) {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate });
+  }
+  const domClick = (page: Page, name: string) => page.getByRole('link', { name }).evaluate((el) => (el as HTMLElement).click());
+  const regions = (page: Page) => page.getByRole('region', { name: /^John \d+$/ }).evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')));
+
+  test('Next chapter during a slow load shows the target at once and drops stale extensions', async ({ page }) => {
+    test.setTimeout(120_000);
+    await signIn(page, uniqueName('Reader slow'));
+    await throttled(page, 4);
+    // John 4 is slow; everything else is fast, so the window keeps extending backwards (John 2, John 1) meanwhile.
+    await page.route(/\/content\/chapters\/43\/4\.json/, async (route) => {
+      await new Promise((r) => setTimeout(r, 2500));
+      await route.continue();
+    });
+    await page.goto('/read/john/3');
+    await expect(page.getByTestId('reader-reference')).toHaveText('John 3', { timeout: 30_000 });
+    await domClick(page, 'Next chapter'); // deliberately while the first back-extension is still in flight
+    // The header follows the navigation immediately, long before John 4 can have loaded.
+    await expect(page.getByTestId('reader-reference')).toHaveText('John 4', { timeout: 2000 });
+    await expect(page).toHaveURL(/\/read\/john\/4$/);
+    await expect(page.getByRole('region', { name: 'John 4' })).toBeAttached({ timeout: 30_000 });
+    await page.waitForTimeout(2000);
+    await expect(page.getByTestId('reader-reference')).toHaveText('John 4');
+    // The old window (John 1-3) must not have been extended or kept: only chapters around John 4 remain.
+    const labels = await regions(page);
+    expect(labels).not.toContain('John 1');
+    expect(labels).not.toContain('John 2');
+    // ArrowLeft goes to the chapter before the one shown.
+    await page.keyboard.press('ArrowLeft');
+    await expect(page.getByTestId('reader-reference')).toHaveText('John 3');
+    await page.waitForTimeout(1500);
+    await expect(page.getByTestId('reader-reference')).toHaveText('John 3');
+    await expect(page).toHaveURL(/\/read\/john\/3$/);
+  });
+
+  test('6x CPU throttle: Next chapter then ArrowLeft land on John 4 then John 3', async ({ page }) => {
+    test.setTimeout(120_000);
+    await signIn(page, uniqueName('Reader cpu'));
+    await throttled(page, 6);
+    await page.goto('/read/john/3');
+    await expect(page.getByTestId('reader-reference')).toHaveText('John 3', { timeout: 30_000 });
+    await settled(page);
+    await page.getByRole('link', { name: 'Next chapter' }).click();
+    await expect(page.getByTestId('reader-reference')).toHaveText('John 4', { timeout: 30_000 });
+    await expect(page.getByRole('region', { name: 'John 4' })).toBeAttached({ timeout: 30_000 });
+    await page.keyboard.press('ArrowLeft');
+    await expect(page.getByTestId('reader-reference')).toHaveText('John 3', { timeout: 30_000 });
+    await page.waitForTimeout(1500);
+    await expect(page.getByTestId('reader-reference')).toHaveText('John 3');
+    expect((await regions(page)).length).toBeLessThanOrEqual(7);
+  });
 });

@@ -98,6 +98,8 @@ function Reader({ target, verse }: { target: ChapterKey; verse?: number }) {
   const extending = useRef(false);
   /** True while a navigation is loading, so scrolling the old content cannot navigate back. */
   const navigating = useRef(false);
+  /** Bumped by every navigation; an extension that started under an older value is dropped when it resolves. */
+  const navGen = useRef(0);
   const lastUserInput = useRef(0);
   const suppressClick = useRef(false);
   const flashTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -143,6 +145,7 @@ function Reader({ target, verse }: { target: ChapterKey; verse?: number }) {
     const here = location.pathname + location.search;
     if (selfNav.current.delete(here)) return;
     const t = { book: target.book, chapter: target.chapter };
+    navGen.current++;
     if (chaptersRef.current.some((c) => sameChapter(c, t))) {
       pendingScroll.current = { key: keyStr(t), verse };
       setCurrent(t);
@@ -153,6 +156,9 @@ function Reader({ target, verse }: { target: ChapterKey; verse?: number }) {
     let live = true;
     setFailed(false);
     navigating.current = true;
+    // Show where we are going right away (header label, prev/next, arrow keys) instead of whatever the old window
+    // still happens to have in view while the chapter loads.
+    setCurrent(t);
     getChapter(t.book, t.chapter).then(
       (data) => {
         if (!live) return;
@@ -195,13 +201,18 @@ function Reader({ target, verse }: { target: ChapterKey; verse?: number }) {
     window.scrollTo({ top: Math.max(0, top) });
   };
 
-  function runPendingScroll() {
+  function runPendingScroll(retries = 0) {
     const p = pendingScroll.current;
     const root = readingRef.current;
     if (!p || !root) return;
-    pendingScroll.current = null;
     const sec = root.querySelector(`[data-chapter="${p.key}"]`);
-    if (!sec) return;
+    if (!sec) {
+      // The chapter is in the window but React has not rendered it yet (slow device): try again next frame.
+      if (retries < 30) requestAnimationFrame(() => pendingScroll.current === p && runPendingScroll(retries + 1));
+      else pendingScroll.current = null;
+      return;
+    }
+    pendingScroll.current = null;
     const [b, c] = p.key.split(':').map(Number) as [number, number];
     const el = p.verse ? sec.querySelector(`[data-vn="${verseId(b, c, p.verse)}"]`) : null;
     const started = Date.now();
@@ -297,8 +308,9 @@ function Reader({ target, verse }: { target: ChapterKey; verse?: number }) {
 
   const extend = useCallback(
     async (dir: 'fwd' | 'back') => {
-      if (extending.current) return;
+      if (extending.current || navigating.current || pendingScroll.current) return;
       extending.current = true;
+      const gen = navGen.current;
       try {
         const list = chaptersRef.current;
         const edge = dir === 'fwd' ? list[list.length - 1] : list[0];
@@ -306,7 +318,7 @@ function Reader({ target, verse }: { target: ChapterKey; verse?: number }) {
         if (!n) return;
         const data = await getChapter(n.book, n.chapter);
         const cur = chaptersRef.current;
-        if (cur !== list) return; // the window changed while loading (navigation): drop it
+        if (cur !== list || gen !== navGen.current || navigating.current) return; // the window changed while loading (navigation): drop it
         const added: Loaded = { ...n, data };
         let next = dir === 'fwd' ? [...cur, added] : [added, ...cur];
         if (next.length > MAX_LOADED) {
