@@ -3,6 +3,8 @@ import { books } from '../../lib/bible';
 import type { ChapterContent } from '../../lib/content';
 import { buildBlocks, groupByVerse, type Block, type Line, type Run } from '../../lib/reader/blocks';
 import type { HighlightColorId } from '../../data';
+import { HEADER_SLOT, placeMargin, type MarginNote } from '../../lib/reader/margin';
+import { MarginRow, type MarginActions } from './MarginNotes';
 import s from './reader.module.css';
 
 /** Per-chapter annotation state handed to a chapter view (built by the screen; compared by value). */
@@ -35,6 +37,15 @@ export function marksEqual(a: ChapterMarks, b: ChapterMarks): boolean {
   return a === b || (a.playing === b.playing && a.flash === b.flash && setEq(a.selected, b.selected) && setEq(a.bookmarks, b.bookmarks) && mapEq(a.highlights, b.highlights) && mapEq(a.notes, b.notes) && mapEq(a.layer ?? EMPTY_LAYER, b.layer ?? EMPTY_LAYER));
 }
 
+/** Margin notes for a chapter view: the notes to place, what a card can do, and the "+ note" action for a selection. */
+export interface MarginProps {
+  /** Stable while the notes are unchanged (the view is memoised on it). */
+  notes: readonly MarginNote[];
+  actions: MarginActions;
+  /** Creates a verse note from the current selection. */
+  addNote: () => void;
+}
+
 interface Props {
   data: ChapterContent;
   marks: ChapterMarks;
@@ -44,7 +55,11 @@ interface Props {
   strongsTap: boolean;
   /** The chapter the header shows (carries the `chapter-text` test id). */
   current?: boolean;
+  /** Set when margin notes are on: every block gets a margin slot (beside it when wide, under it when narrow). */
+  margin?: MarginProps | undefined;
 }
+
+const blockHasVerse = (b: Block, verse: number): boolean => b.kind === 'para' && b.lines.some((l) => l.runs.some((r) => r.verse === verse));
 
 function Words({ run, strongsTap }: { run: Extract<Run, { kind: 'words' }>; strongsTap: boolean }) {
   const tagged = strongsTap && run.strongs !== undefined;
@@ -150,20 +165,38 @@ function BlockView({ block, marks, showNumbers, showHeadings, strongsTap }: { bl
 }
 
 /** One chapter: title, headings, prose/poetry. Event handling is delegated to the screen through data-* attributes. */
-export const ChapterView = memo(function ChapterView({ data, marks, paragraphs, showNumbers, showHeadings, strongsTap, current }: Props) {
+export const ChapterView = memo(function ChapterView({ data, marks, paragraphs, showNumbers, showHeadings, strongsTap, current, margin }: Props) {
   const blocks = useMemo(() => buildBlocks(data, { paragraphs }), [data, paragraphs]);
+  const placed = useMemo(() => (margin ? placeMargin({ book: data.book, chapter: data.chapter }, blocks, margin.notes) : undefined), [margin, blocks, data.book, data.chapter]);
   const book = books.get(data.book);
+  const selStart = margin && marks.selected.size ? Math.min(...marks.selected) : undefined;
+  const head = (
+    <header className={s.chapterHead}>
+      {data.chapter === 1 && <p className={s.bookTitle}>{book?.name}</p>}
+      <h2 className={s.chapterTitle}>{data.chapter === 1 ? 'Chapter 1' : `${book?.name} ${data.chapter}`}</h2>
+    </header>
+  );
   return (
     <section className={s.chapter} data-chapter={`${data.book}:${data.chapter}`} aria-label={`${book?.name ?? ''} ${data.chapter}`}>
-      <header className={s.chapterHead}>
-        {data.chapter === 1 && <p className={s.bookTitle}>{book?.name}</p>}
-        <h2 className={s.chapterTitle}>{data.chapter === 1 ? 'Chapter 1' : `${book?.name} ${data.chapter}`}</h2>
-      </header>
+      {margin ? (
+        <MarginRow cards={placed?.get(HEADER_SLOT)} actions={margin.actions}>
+          {head}
+        </MarginRow>
+      ) : (
+        head
+      )}
       <div className={`scripture ${s.text} ${paragraphs ? '' : s.verseLines}`} data-testid={current ? 'chapter-text' : undefined}>
-        {blocks.map((b) => (
-          <BlockView key={b.key} block={b} marks={marks} showNumbers={showNumbers} showHeadings={showHeadings} strongsTap={strongsTap} />
-        ))}
+        {blocks.map((b) => {
+          const view = <BlockView key={b.key} block={b} marks={marks} showNumbers={showNumbers} showHeadings={showHeadings} strongsTap={strongsTap} />;
+          if (!margin) return view;
+          if (b.kind === 'heading' && !showHeadings) return null;
+          return (
+            <MarginRow key={b.key} cards={placed?.get(b.key)} actions={margin.actions} addNote={selStart !== undefined && blockHasVerse(b, selStart) ? margin.addNote : undefined}>
+              {view}
+            </MarginRow>
+          );
+        })}
       </div>
     </section>
   );
-}, (a, b) => a.data === b.data && a.paragraphs === b.paragraphs && a.showNumbers === b.showNumbers && a.showHeadings === b.showHeadings && a.strongsTap === b.strongsTap && a.current === b.current && marksEqual(a.marks, b.marks));
+}, (a, b) => a.data === b.data && a.paragraphs === b.paragraphs && a.showNumbers === b.showNumbers && a.showHeadings === b.showHeadings && a.strongsTap === b.strongsTap && a.current === b.current && a.margin === b.margin && marksEqual(a.marks, b.marks));

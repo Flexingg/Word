@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useMatch } from 'react-router';
 import { Button, Chip, EmptyState, PageHeader, Segmented, Spinner, SyncBadge, Tabs } from '../../ui';
 import { toast } from '../../lib/stores';
 import { ALL, dueToday, passageLabel, prayNowQueue, prayedToday, type GroupFilter, type Person, type Prayer, type PrayerIndex, type SectionBy } from '../../lib/prayer/model';
@@ -155,9 +155,10 @@ function PrayerCard({ p, index, now, onPrayed }: { p: Prayer; index: PrayerIndex
   const answered = p.status === 'answered';
   const who = index.forOf(p);
   const due = p.reminders.some((r) => dueToday(r, now));
+  const open = useMatch('/prayer/:id')?.params.id === p.id;
   return (
-    <li className={s.card} data-testid="prayer">
-      <Link to={`/prayer/${p.id}`} className={s.cardMain}>
+    <li className={s.card} data-testid="prayer" data-selected={open ? 'true' : undefined}>
+      <Link to={`/prayer/${p.id}`} className={s.cardMain} aria-current={open ? 'page' : undefined}>
         <span className={s.cardTitle}>{p.title}</span>
         <span className={s.meta}>
           {who.kind !== 'me' && <span className={s.who}>{index.whoName(p)}</span>}

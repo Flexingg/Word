@@ -12,10 +12,12 @@ export interface ReaderPrefs {
   margins: Margins;
   /** Keep the screen awake while reading (Wake Lock API). */
   keepAwake: boolean;
+  /** Verse notes in a margin column beside the text (wide) or as cards under it (narrow). Off by default, as on Android. */
+  marginNotes: boolean;
 }
 
 const KEY = 'word.reader.prefs';
-export const DEFAULT_PREFS: ReaderPrefs = { paged: false, margins: 'normal', keepAwake: true };
+export const DEFAULT_PREFS: ReaderPrefs = { paged: false, margins: 'normal', keepAwake: true, marginNotes: false };
 
 export function parsePrefs(raw: unknown): ReaderPrefs {
   const r = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {};
@@ -23,6 +25,7 @@ export function parsePrefs(raw: unknown): ReaderPrefs {
     paged: typeof r.paged === 'boolean' ? r.paged : DEFAULT_PREFS.paged,
     margins: r.margins === 'narrow' || r.margins === 'wide' || r.margins === 'normal' ? r.margins : DEFAULT_PREFS.margins,
     keepAwake: typeof r.keepAwake === 'boolean' ? r.keepAwake : DEFAULT_PREFS.keepAwake,
+    marginNotes: typeof r.marginNotes === 'boolean' ? r.marginNotes : DEFAULT_PREFS.marginNotes,
   };
 }
 

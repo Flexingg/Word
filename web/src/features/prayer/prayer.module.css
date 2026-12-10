@@ -303,3 +303,28 @@ button.card {
   gap: 8px;
   justify-content: space-between;
 }
+
+/* ---- two-pane (>= 1100px, see index.tsx): prayers on the left, the open prayer on the right ---- */
+.split {
+  display: grid;
+  grid-template-columns: minmax(300px, 400px) minmax(0, 1fr);
+  gap: 28px;
+  align-items: start;
+}
+.splitList {
+  position: sticky;
+  top: calc(var(--header-h) + var(--safe-top) + 4px);
+  max-height: calc(100dvh - var(--header-h) - var(--safe-top) - 16px);
+  padding-bottom: 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.splitDetail {
+  min-width: 0;
+  padding-top: 8px;
+}
+.card[data-selected='true'] {
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+}

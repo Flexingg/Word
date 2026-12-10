@@ -1,6 +1,14 @@
 .reader {
   position: relative;
+  /* The scripture column keeps a comfortable measure however wide the page is. */
+  max-width: 760px;
+  margin-inline: auto;
   padding-bottom: 8px;
+}
+/* With margin notes there is room for a note column beside the text; it only appears when the reading column is wide
+   enough (container query below and in margin.module.css), the text column itself stays ~700px. */
+.reader[data-margin-notes='on'] {
+  max-width: 1080px;
 }
 .center {
   display: grid;
@@ -53,6 +61,7 @@
 
 /* ---- reading column ---- */
 .reading {
+  container: reading / inline-size;
   --reader-pad: 6px;
   padding: 8px var(--reader-pad) 0;
   overflow-anchor: none;

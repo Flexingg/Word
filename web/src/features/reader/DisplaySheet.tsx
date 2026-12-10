@@ -1,6 +1,7 @@
 import { useSettings } from '../../data';
+import { showHiddenMargin, useHiddenMargin } from '../../lib/reader/marginHidden';
 import { setPrefs, usePrefs, type Margins } from '../../lib/reader/prefs';
-import { Segmented } from '../../ui';
+import { Button, Segmented } from '../../ui';
 import s from './display.module.css';
 
 export const DISPLAY_SHEET_ID = 'reader-display';
@@ -19,6 +20,7 @@ export function DisplaySheet() {
   const { settings, update } = useSettings();
   const r = settings.reader;
   const prefs = usePrefs();
+  const hidden = useHiddenMargin();
   return (
     <div className={s.wrap}>
       <div className={s.preview} aria-hidden="true">
@@ -59,6 +61,12 @@ export function DisplaySheet() {
       <Switch label="Section headings" checked={r.showHeadings} onChange={(v) => void update({ reader: { showHeadings: v } })} />
       <Switch label="Tap a word for its Strong's entry" checked={r.strongsTap} onChange={(v) => void update({ reader: { strongsTap: v } })} />
       <Switch label="Follow along while listening" checked={r.followAlong} onChange={(v) => void update({ reader: { followAlong: v } })} />
+      <Switch label="Margin notes (beside the text on tablets, under it on phones)" checked={prefs.marginNotes} onChange={(v) => setPrefs({ marginNotes: v })} />
+      {prefs.marginNotes && hidden.size > 0 && (
+        <Button variant="tonal" size="sm" onClick={showHiddenMargin}>
+          Show hidden margin notes ({hidden.size})
+        </Button>
+      )}
       <Switch label="Keep screen awake" checked={prefs.keepAwake} onChange={(v) => setPrefs({ keepAwake: v })} />
     </div>
   );

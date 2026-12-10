@@ -3,6 +3,15 @@
   gap: 10px;
   margin-bottom: 20px;
 }
+/* Plan cards flow into columns on tablets and up (>= 600px); headings and notes span the row. */
+@media (min-width: 600px) {
+  .section {
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  }
+  .section > :not(a) {
+    grid-column: 1 / -1;
+  }
+}
 .h2 {
   font-size: 18px;
 }

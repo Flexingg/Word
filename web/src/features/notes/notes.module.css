@@ -157,6 +157,8 @@
 .editor {
   display: grid;
   gap: 12px;
+  /* The write/preview panes switch on the editor's own width, so they also work inside the two-pane layout. */
+  container: noteeditor / inline-size;
 }
 .editorBar {
   display: flex;
@@ -222,7 +224,7 @@
 .modeSwitch {
   display: flex;
 }
-@media (min-width: 960px) {
+@container noteeditor (min-width: 720px) {
   .panes {
     grid-template-columns: 1fr 1fr;
   }
@@ -378,4 +380,29 @@ h2.mdHeading {
   border: 0;
   border-top: 1px solid var(--outline-soft);
   margin: 14px 0;
+}
+
+/* ---- two-pane (>= 1100px, see index.tsx): list on the left, open note on the right ---- */
+.split {
+  display: grid;
+  grid-template-columns: minmax(300px, 380px) minmax(0, 1fr);
+  gap: 28px;
+  align-items: start;
+}
+.splitList {
+  position: sticky;
+  top: calc(var(--header-h) + var(--safe-top) + 4px);
+  max-height: calc(100dvh - var(--header-h) - var(--safe-top) - 16px);
+  padding-bottom: 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.splitDetail {
+  min-width: 0;
+  padding-top: 8px;
+}
+.item[aria-current='page'] {
+  background: var(--primary-container);
+  color: var(--on-primary-container);
 }

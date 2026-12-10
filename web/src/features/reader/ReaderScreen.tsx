@@ -5,6 +5,8 @@ import { books, decodeVerseId, formatSelection, formatVerseId, readPath, resolve
 import { getChapter, plainText, prefetchChapters, type ChapterContent } from '../../lib/content';
 import { wordCount } from '../../lib/reader/blocks';
 import { HighlightIndex, applyHighlight, type HlRange } from '../../lib/reader/highlights';
+import { toMarginNote } from '../../lib/reader/margin';
+import { hideFromMargin, useHiddenMargin } from '../../lib/reader/marginHidden';
 import { usePrefs } from '../../lib/reader/prefs';
 import { extendTo, noteAnchor, runsOf, shareText, toggleVerse } from '../../lib/reader/selection';
 import type { Visible } from '../../lib/reader/tracker';
@@ -12,7 +14,7 @@ import { KEEP, MAX_LOADED, nextOf, prevOf, sameChapter, type ChapterKey } from '
 import { openSheet, player, setPosition, savePositionNow, sheetsStore, toast, usePlayer } from '../../lib/stores';
 import { Button, EmptyState, Spinner } from '../../ui';
 import { BookPicker, PICKER_SHEET_ID } from './BookPicker';
-import { ChapterView, EMPTY_MARKS, type ChapterMarks } from './ChapterView';
+import { ChapterView, EMPTY_MARKS, type ChapterMarks, type MarginProps } from './ChapterView';
 import { DISPLAY_SHEET_ID, DisplaySheet } from './DisplaySheet';
 import { LEXICON_SHEET_ID, LexiconSheet } from './LexiconSheet';
 import { ReaderHeader } from './ReaderHeader';
@@ -491,6 +493,8 @@ function Reader({ target, verse }: { target: ChapterKey; verse?: number }) {
   const openNote = (id: string) => navigate(`/notes/${id}`);
 
   const activate = (target: Element, mods: { shift: boolean }) => {
+    // Margin note cards have their own buttons and links.
+    if (target.closest('[data-margin]')) return;
     const fn = target.closest<HTMLElement>('[data-fn]');
     if (fn) {
       const r = fn.getBoundingClientRect();
@@ -721,6 +725,36 @@ function Reader({ target, verse }: { target: ChapterKey; verse?: number }) {
     return cols.size === 1 ? [...cols][0] : undefined;
   }, [selected, hlIndex]);
 
+  // ---- margin notes (per-device pref; see MarginNotes.tsx) ------------------------------------------------------------
+  const hiddenMargin = useHiddenMargin();
+  const marginNotes = useMemo(
+    () => (prefs.marginNotes ? noteDocs.filter((n) => !hiddenMargin.has(n.id)).flatMap((n) => toMarginNote(n) ?? []) : []),
+    [prefs.marginNotes, noteDocs, hiddenMargin],
+  );
+  const onNoteRef = useRef(onNote);
+  onNoteRef.current = onNote;
+  const noteDocsRef = useRef(noteDocs);
+  noteDocsRef.current = noteDocs;
+  const marginActions = useMemo<MarginProps['actions']>(
+    () => ({
+      open: (id) => navigate(`/notes/${id}`),
+      hide: hideFromMargin,
+      remove: (id) => {
+        const doc = noteDocsRef.current.find((n) => n.id === id);
+        if (!doc) return;
+        const { id: _id, created: _c, updated: _u, deleted: _d, pending: _p, ...snapshot } = doc;
+        void noteWriter.remove(id).catch(reportError('Note'));
+        toast('Note deleted', { action: { label: 'Undo', onClick: () => void noteWriter.put(snapshot, id) }, duration: 6000 });
+      },
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [navigate],
+  );
+  const margin = useMemo<MarginProps | undefined>(
+    () => (prefs.marginNotes ? { notes: marginNotes, actions: marginActions, addNote: () => onNoteRef.current() } : undefined),
+    [prefs.marginNotes, marginNotes, marginActions],
+  );
+
   // ---- render -----------------------------------------------------------------------------------------------------------
   const label = `${books.name(current.book)} ${current.chapter}`;
   const style = {
@@ -729,7 +763,7 @@ function Reader({ target, verse }: { target: ChapterKey; verse?: number }) {
   };
 
   return (
-    <div className={`${s.reader} ${rs.fontFamily === 'sans' ? s.sans : ''}`} style={style} data-margins={prefs.margins}>
+    <div className={`${s.reader} ${rs.fontFamily === 'sans' ? s.sans : ''}`} style={style} data-margins={prefs.margins} data-margin-notes={prefs.marginNotes ? 'on' : undefined}>
       <ReaderHeader ref={headerRef} label={label} onPicker={openPicker} onDisplay={openDisplay} onListen={listenChapter} prevTo={prev ? readPath(prev) : undefined} nextTo={next ? readPath(next) : undefined} />
       <CircleReaderBar />
       <div className={s.layerRow}>
@@ -774,6 +808,7 @@ function Reader({ target, verse }: { target: ChapterKey; verse?: number }) {
               showHeadings={rs.showHeadings}
               strongsTap={rs.strongsTap}
               current={sameChapter(c, current)}
+              margin={margin}
             />
           ))}
           {paged ? (

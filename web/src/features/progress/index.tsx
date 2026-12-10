@@ -17,7 +17,7 @@ function ProgressHome() {
   const { stats } = model;
 
   return (
-    <div className={s.page}>
+    <div className={`${s.page} ${s.home}`}>
       <PageHeader title="Progress" subtitle="Every minute in the Word counts." actions={<Button to="/progress/year" variant="tonal" size="sm" icon="star">Year in Review</Button>} />
       {model.loading ? (
         <div className={s.loading}>

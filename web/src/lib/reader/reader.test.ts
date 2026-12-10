@@ -196,7 +196,7 @@ describe('chapter window', () => {
 import { parsePrefs } from './prefs';
 describe('prefs', () => {
   it('falls back to defaults for junk', () => {
-    expect(parsePrefs(null)).toEqual({ paged: false, margins: 'normal', keepAwake: true });
-    expect(parsePrefs({ paged: true, margins: 'wide', keepAwake: 3 })).toEqual({ paged: true, margins: 'wide', keepAwake: true });
+    expect(parsePrefs(null)).toEqual({ paged: false, margins: 'normal', keepAwake: true, marginNotes: false });
+    expect(parsePrefs({ paged: true, margins: 'wide', keepAwake: 3, marginNotes: true })).toEqual({ paged: true, margins: 'wide', keepAwake: true, marginNotes: true });
   });
 });

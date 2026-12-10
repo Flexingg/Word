@@ -30,7 +30,7 @@ function when(d: Date): string {
   return d.toLocaleDateString([], { month: 'short', day: 'numeric', ...(d.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}) });
 }
 
-export function NotesList() {
+export function NotesList({ selectedId }: { selectedId?: string | undefined } = {}) {
   const navigate = useNavigate();
   const { notes, loading, fromCache, hasPendingWrites } = useNotes();
   const highlights = useCollection('highlights');
@@ -125,7 +125,7 @@ export function NotesList() {
           <h2 className={s.groupTitle}>{g.title}</h2>
           <ul className={s.list} data-testid="notes-list">
             {g.notes.map((n) => (
-              <NoteRow key={n.id} n={n} />
+              <NoteRow key={n.id} n={n} selected={n.id === selectedId} />
             ))}
           </ul>
         </section>
@@ -134,12 +134,12 @@ export function NotesList() {
   );
 }
 
-function NoteRow({ n }: { n: Note }) {
+function NoteRow({ n, selected }: { n: Note; selected: boolean }) {
   const ref = refLabelOf(n);
   const excerpt = preview(n.bodyMd, 140);
   return (
     <li>
-      <Link to={`/notes/${n.id}`} className={s.item} data-testid="note">
+      <Link to={`/notes/${n.id}`} className={s.item} data-testid="note" aria-current={selected ? 'page' : undefined}>
         <span className={s.itemHead}>
           <h3 className={s.itemTitle}>{displayTitle(n)}</h3>
           <span className={s.itemDate}>{when(n.updated)}</span>

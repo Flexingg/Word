@@ -10,7 +10,7 @@
   transform: translateX(-50%);
   animation: rise var(--dur) var(--ease-spring);
 }
-@media (min-width: 900px) {
+@media (min-width: 600px) {
   .dock {
     left: calc(var(--rail-w) + (100% - var(--rail-w)) / 2);
     bottom: 24px;

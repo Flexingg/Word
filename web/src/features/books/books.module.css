@@ -354,3 +354,14 @@
   justify-content: center;
   padding: 32px;
 }
+
+/* The library (not the book reader) uses the room of tablets and desktops: books flow into columns. */
+@media (min-width: 600px) {
+  .libraryPage {
+    max-width: none;
+  }
+  .libraryPage .list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  }
+}

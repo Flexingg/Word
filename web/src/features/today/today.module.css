@@ -304,3 +304,18 @@
   background: var(--tertiary-container);
   animation: pop 900ms var(--ease-spring);
 }
+
+/* Cards below the hero: one column, two on large screens (>= 1100px). Multi-column keeps the natural order and lets cards
+   of different heights pack without stretching. */
+.board {
+  margin-top: 12px;
+}
+.board > * {
+  break-inside: avoid;
+}
+@media (min-width: 1100px) {
+  .board {
+    column-count: 2;
+    column-gap: 20px;
+  }
+}

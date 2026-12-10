@@ -249,6 +249,11 @@ Interactive elements must have accessible names (role/label), min 44px touch tar
   `--scripture-size` / `--scripture-leading`, set them from `settings.reader`), `sr-only`.
 * **Mobile first, 16px gutter, no horizontal scroll.** The shell pads `main` for the floating nav and mini player; do not add your
   own fixed bottom bars below the nav. Floating elements of your own go above it (`bottom: calc(var(--nav-h) + var(--nav-gap)*2 + var(--mini-h) + var(--safe-bottom) + 12px)`).
+* **Breakpoints** (`src/lib/layout.ts`): 600px = tablet (Android `WIDE_MIN_DP`: side rail, content beside it), 1100px = large (list/detail
+  two-pane in Notes and Prayer, wider card grids). Stylesheets repeat the number in `@media (min-width: ...)` (`layout.test.ts` fails on any
+  other value); JS uses `useIsWide()` / `useIsLarge()`. Prefer a container query (`container-type: inline-size`) when a component's layout
+  depends on its own width, as the reader margin and note editor do. Never put `container-type` on an element that has `position: fixed`
+  descendants (it is a containing block for them). The scripture column stays ~760px; only the margin-notes column adds width.
 * **Motion**: springy but calm. Use the `--ease-spring`/`--dur*` tokens in CSS transitions. Reduced motion (OS setting or the
   in-app one) is applied globally by `base.css`, so just don't use JS-driven animation without checking
   `matchMedia('(prefers-reduced-motion: reduce)')` and `document.documentElement.dataset.reduceMotion`.

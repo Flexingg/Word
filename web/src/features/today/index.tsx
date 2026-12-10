@@ -85,44 +85,46 @@ export default function TodayPage() {
         </div>
       </Card>
 
-      {model.loading ? (
-        <div className={s.loading}>
-          <Spinner />
-        </div>
-      ) : (
-        <>
-          <div className={s.grid}>
-            <Card variant="surface" className={s.tile}>
-              <GoalRing progress={stats.goalProgress} />
-              <div>
-                <h3 className={s.tileTitle}>Daily goal</h3>
-                <p className={s.muted}>
-                  {stats.goal.type === 'minutes'
-                    ? `${stats.goal.value} minutes`
-                    : stats.goal.type === 'chapters'
-                      ? `${stats.goal.value} ${stats.goal.value === 1 ? 'chapter' : 'chapters'}`
-                      : 'Today’s plan reading'}
-                </p>
-              </div>
-            </Card>
-            <Link to="/progress" className={s.progressLink} aria-label="Open progress">
-              <Icon name="progress" size={28} />
-              <span>
-                <strong>{stats.weekly.readMinutes + stats.weekly.listenMinutes} min</strong>
-                <br />
-                this week
-              </span>
-            </Link>
+      <div className={s.board}>
+        {model.loading ? (
+          <div className={s.loading}>
+            <Spinner />
           </div>
-          <StreakCard streak={stats.streak} dots={stats.weekDots} />
-        </>
-      )}
+        ) : (
+          <>
+            <div className={s.grid}>
+              <Card variant="surface" className={s.tile}>
+                <GoalRing progress={stats.goalProgress} />
+                <div>
+                  <h3 className={s.tileTitle}>Daily goal</h3>
+                  <p className={s.muted}>
+                    {stats.goal.type === 'minutes'
+                      ? `${stats.goal.value} minutes`
+                      : stats.goal.type === 'chapters'
+                        ? `${stats.goal.value} ${stats.goal.value === 1 ? 'chapter' : 'chapters'}`
+                        : 'Today’s plan reading'}
+                  </p>
+                </div>
+              </Card>
+              <Link to="/progress" className={s.progressLink} aria-label="Open progress">
+                <Icon name="progress" size={28} />
+                <span>
+                  <strong>{stats.weekly.readMinutes + stats.weekly.listenMinutes} min</strong>
+                  <br />
+                  this week
+                </span>
+              </Link>
+            </div>
+            <StreakCard streak={stats.streak} dots={stats.weekDots} />
+          </>
+        )}
 
-      <VerseCard date={plans.today} />
-      <PlanReadings readings={readings} hasSubscriptions={plans.subs.length > 0} />
-      <Suspense fallback={null}>
-        <CirclesCard />
-      </Suspense>
+        <VerseCard date={plans.today} />
+        <PlanReadings readings={readings} hasSubscriptions={plans.subs.length > 0} />
+        <Suspense fallback={null}>
+          <CirclesCard />
+        </Suspense>
+      </div>
       <MilestoneHost />
     </>
   );

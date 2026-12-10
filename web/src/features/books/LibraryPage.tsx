@@ -163,7 +163,7 @@ export function LibraryPage() {
   const cloudOnly = cloudBooks.filter((b) => !localIds.has(b.id));
 
   return (
-    <div className={s.page}>
+    <div className={`${s.page} ${s.libraryPage}`}>
       <PageHeader
         title="Books"
         subtitle="Import EPUB, TXT, or Markdown books to read, highlight, and cross-reference with Scripture"

@@ -111,6 +111,9 @@ function LivingGlow() {
   return <div className={playing ? `${s.glow} ${s.glowOn}` : s.glow} aria-hidden="true" />;
 }
 
+/** Routes that use the full canvas on large screens (their features lay out grids / two panes). */
+const WIDE_PAGES = new Set(['', 'read', 'notes', 'plans', 'prayer', 'progress', 'books']);
+
 export function Shell({ tabs, menu }: { tabs: readonly NavTab[]; menu: readonly MenuItem[] }) {
   const { pathname } = useLocation();
   const navType = useNavigationType();
@@ -134,7 +137,7 @@ export function Shell({ tabs, menu }: { tabs: readonly NavTab[]; menu: readonly 
       <LivingGlow />
       <Header menu={menu} />
       <GetAndroidApp variant="banner" />
-      <main id="main" className={s.main}>
+      <main id="main" className={`${s.main} ${WIDE_PAGES.has(pathname.split('/')[1] ?? '') ? s.mainWide : ''}`}>
         <FeatureBoundary name={pathname.split('/')[1] || 'today'}>
           <Outlet />
         </FeatureBoundary>
