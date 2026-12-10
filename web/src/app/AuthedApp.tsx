@@ -4,6 +4,7 @@ import { startPositionSync } from '../lib/stores/position';
 import { AppRoutes } from './routes';
 
 const HabitEngines = lazy(() => import('./HabitEngines'));
+const VaultAutoSync = lazy(() => import('../features/vault/AutoSync'));
 
 /** Everything that exists only while signed in: settings + reading-position sync, then the routed shell. */
 export function AuthedApp({ uid }: { uid: string }) {
@@ -14,6 +15,7 @@ export function AuthedApp({ uid }: { uid: string }) {
       <AppRoutes />
       <Suspense fallback={null}>
         <HabitEngines />
+        <VaultAutoSync uid={uid} />
       </Suspense>
     </>
   );
