@@ -293,7 +293,7 @@ function Editor({ routeId, existing }: { routeId: string | null; existing: Praye
           );
         })}
         <Button variant="tonal" size="sm" icon="clock" onClick={() => setSheet({ reminder: null })}>Add reminder</Button>
-        <p className={s.hint}>Reminders sync with your Android app, which delivers the notifications. The web app cannot notify you while it is closed, so reminders here are shown for reference and on the Pray now list.</p>
+        <p className={s.hint}>Reminders sync with your Android app, which delivers the notifications. The web app cannot notify you while it is closed: here they appear as a banner (and a notification, if you allow them) while Word is open or when you open it again, and on the Pray now list.</p>
       </section>
 
       {sheet === 'answer' && (

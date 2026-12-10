@@ -5,6 +5,8 @@
  *  - /content/**: cache-first (URLs carry ?v=<content version>, older versions are pruned); meta.json is network first.
  *    Requests with ?offline=1 (the offline download) bypass it: IndexedDB holds those. search.db is excluded: the search worker keeps its own copy in OPFS.
  *  - Fonts (own /fonts and Google Fonts hosts): stale-while-revalidate.
+ *  - Notifications (reminders shown by the page while Word is open): a tap focuses an open Word window and asks it to
+ *    navigate (postMessage WORD_OPEN), or opens one. There is no push: nothing is received while Word is closed.
  *  - Never touched: /__/auth/** (sign-in handler), Firebase / Google APIs, audio hosts, anything non-GET.
  */
 const VERSION = '__VERSION__';
@@ -24,6 +26,28 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting();
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const data = event.notification.data || {};
+  const url = typeof data.url === 'string' && data.url.startsWith('/') ? data.url : '/';
+  event.waitUntil(
+    (async () => {
+      const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      const open = windows.find((c) => new URL(c.url).origin === self.location.origin);
+      if (open) {
+        try {
+          await open.focus();
+          open.postMessage({ type: 'WORD_OPEN', url });
+          return;
+        } catch (err) {
+          /* fall through to a new window */
+        }
+      }
+      await self.clients.openWindow(url);
+    })(),
+  );
 });
 
 self.addEventListener('activate', (event) => {

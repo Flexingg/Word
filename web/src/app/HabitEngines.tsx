@@ -3,6 +3,7 @@ import { useCircleHighlightsWriter } from '../features/circles/layerWriter';
 import { useCircleProgressWriter } from '../features/circles/progressWriter';
 import { usePlanAutoComplete, usePlans } from '../lib/plans/hooks';
 import { RemindersHost, useReminderEngine } from '../lib/reminders';
+import { useResumeShare } from '../lib/share/useResumeShare';
 
 /**
  * App-wide habit engines (Android `HabitEngine`): completes plan days, records milestones and runs the in-app reminders while the user reads or
@@ -16,5 +17,6 @@ export default function HabitEngines() {
   useCircleProgressWriter(plans, habit);
   useCircleHighlightsWriter();
   useReminderEngine(plans, habit);
+  useResumeShare();
   return <RemindersHost />;
 }

@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { useNavigate } from 'react-router';
 import { useCollection, useWriter } from '../../data';
 import { Button, Icon } from '../../ui';
@@ -10,6 +11,16 @@ export function RemindersHost() {
   const navigate = useNavigate();
   const prayers = useCollection('prayers');
   const writer = useWriter('prayers');
+  // A tapped system notification asks this window (through the service worker) to open its page.
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return;
+    const onMessage = (e: MessageEvent) => {
+      const d = e.data as { type?: string; url?: unknown } | null;
+      if (d?.type === 'WORD_OPEN' && typeof d.url === 'string' && d.url.startsWith('/')) navigate(d.url);
+    };
+    navigator.serviceWorker.addEventListener('message', onMessage);
+    return () => navigator.serviceWorker.removeEventListener('message', onMessage);
+  }, [navigate]);
   if (items.length === 0) return null;
   return (
     <div className={s.host} role="region" aria-label="Reminders">

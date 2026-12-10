@@ -104,7 +104,7 @@ export function HabitSection() {
         <Segmented label="Streak counts when" options={STREAKS} value={h.streakRule} onChange={(streakRule) => set({ streakRule })} fullWidth />
       </Field>
 
-      <Toggle label="Reminders" hint="Saved to your account, used by the Android app" checked={h.remindersEnabled} onChange={(remindersEnabled) => set({ remindersEnabled })} />
+      <Toggle label="Reminders" hint="Saved to your account. Shown in Word while it is open; the Android app delivers them any time" checked={h.remindersEnabled} onChange={(remindersEnabled) => set({ remindersEnabled })} />
       {h.remindersEnabled && (
         <>
           <Field label="Reminder time">
@@ -138,7 +138,7 @@ export function HabitSection() {
             <Icon name="info" size={18} />
             <div>
               <p>
-                <b>Web reminders are best effort.</b> A browser can only show a notification while Word is open (or installed and running), so a reminder may not arrive on time, or at all. For reliable reminders, use the Android app: it reads the same settings.
+                <b>Web reminders are best effort.</b> They only appear while Word is open, or the next time you open it (up to a few hours late): as a banner in the app and, if you allow notifications, as a system notification while Word is open in the background. Nothing is sent while Word is closed. For reliable reminders, use the Android app: it reads the same settings.
               </p>
               {perm === 'unsupported' && <p className={s.hint}>This browser does not support notifications.</p>}
               {perm === 'granted' && <p className={s.hint}>Notifications are allowed for Word on this device.</p>}
