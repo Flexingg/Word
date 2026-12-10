@@ -15,6 +15,7 @@ import { StreakCard } from './StreakCard';
 import { VerseCard } from './VerseCard';
 import s from './today.module.css';
 
+const MemoryDueCard = lazy(() => import('../memory/DueCard'));
 const CirclesCard = lazy(() => import('../circles/TodayCard'));
 
 function greeting(d = new Date()): string {
@@ -120,6 +121,9 @@ export default function TodayPage() {
         )}
 
         <VerseCard date={plans.today} />
+        <Suspense fallback={null}>
+          <MemoryDueCard />
+        </Suspense>
         <PlanReadings readings={readings} hasSubscriptions={plans.subs.length > 0} />
         <Suspense fallback={null}>
           <CirclesCard />
