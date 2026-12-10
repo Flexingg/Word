@@ -85,7 +85,7 @@ export class SwordReader {
     const recSize = this.driver.wide ? 12 : 10;
     const total = Math.floor(verses.length / recSize);
     let cachedNumber = -1;
-    let cached = new Uint8Array(0);
+    let cached: Uint8Array = new Uint8Array(0);
     KjvIndex.walk(testament, (slot, id) => {
       if (slot >= total) return;
       const rec = verses.read(slot * recSize, recSize);
