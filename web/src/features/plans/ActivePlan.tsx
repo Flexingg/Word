@@ -82,8 +82,8 @@ export function ActivePlan({ sp, model }: { sp: SubscribedPlan; model: PlansMode
 
   async function toggleDone() {
     try {
-      if (isDone) await actions.setProgress(plan.id, unmarkedDay(progressMap, selected));
-      else await actions.setProgress(plan.id, markedDay(progressMap, selected, Date.now()));
+      const w = isDone ? actions.setProgress(plan.id, unmarkedDay(progressMap, selected)) : actions.setProgress(plan.id, markedDay(progressMap, selected, Date.now()));
+      w.catch(() => toast('Could not save. Please try again.', { kind: 'error' }));
     } catch {
       toast('Could not save. It will retry when you are back online.', { kind: 'error' });
     }
@@ -99,7 +99,7 @@ export function ActivePlan({ sp, model }: { sp: SubscribedPlan; model: PlansMode
         const w = await loadWeights();
         updated = rebalance.spread(plan, completed, todayN, names, w.minutes);
       } else updated = rebalance.shiftEndDate(plan, completed, todayN, names);
-      await actions.setOverride(plan.id, encodePlan(updated));
+      actions.setOverride(plan.id, encodePlan(updated)).catch(() => toast('Could not save the rebalanced plan. Please try again.', { kind: 'error' }));
       toast(`All set. Your plan now ends on ${formatDate(dateOf(sp.startDate, updated.days.length))}.`, { kind: 'success' });
     } catch {
       toast('Could not rebalance the plan. Please try again.', { kind: 'error' });
@@ -254,8 +254,8 @@ export function ActivePlan({ sp, model }: { sp: SubscribedPlan; model: PlansMode
             <Button
               variant="danger"
               size="sm"
-              onClick={async () => {
-                await actions.unsubscribe(plan.id);
+              onClick={() => {
+                actions.unsubscribe(plan.id).catch(() => toast('Could not stop the plan. Please try again.', { kind: 'error' }));
                 toast('Plan stopped', { kind: 'info' });
                 navigate('/plans');
               }}

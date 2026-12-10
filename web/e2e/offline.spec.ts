@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { resolvePorts } from '../scripts/ports.mjs';
-import { signIn, uniqueName } from './helpers';
+import { adminList, goTab, signIn, uniqueName } from './helpers';
 
 /**
  * PWA / offline, against a production build served by `vite preview` (the dev server never registers a service
@@ -32,7 +32,7 @@ test.beforeAll(async () => {
   test.setTimeout(300_000);
   const ports = resolvePorts();
   outDir = mkdtempSync(join(tmpdir(), 'word-preview-'));
-  const env = { ...process.env, VITE_USE_EMULATORS: 'true', VITE_AUTH_EMULATOR_PORT: String(ports.auth), VITE_FIRESTORE_EMULATOR_PORT: String(ports.firestore) };
+  const env = { ...process.env, VITE_USE_EMULATORS: 'true', VITE_FIREBASE_PROJECT_ID: ports.projectId, VITE_AUTH_EMULATOR_PORT: String(ports.auth), VITE_FIRESTORE_EMULATOR_PORT: String(ports.firestore) };
   execFileSync('npx', ['vite', 'build', '--outDir', outDir, '--emptyOutDir'], { env, stdio: 'ignore' });
   const port = await freePort();
   baseURL = `http://127.0.0.1:${port}`;
@@ -125,5 +125,90 @@ test('the shell loads offline after a first visit, and an update offers a reload
   await reloaded;
   await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
   await expect(page.getByText('Update available')).toHaveCount(0);
+  await ctx.close();
+});
+
+test('user data written offline persists across a reload and syncs when back online', async ({ browser }) => {
+  test.setTimeout(240_000);
+  const ctx = await browser.newContext({ baseURL });
+  const page = await ctx.newPage();
+  const { uid } = await signIn(page, uniqueName('Offline Writer'));
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload(); // controlled by the worker
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
+
+  const verse = (n: number) => page.locator(`[data-v="${43003000 + n}"]`).first();
+  const number = (n: number) => page.getByRole('region', { name: 'John 3' }).getByRole('button', { name: `Select verse ${n}`, exact: true });
+  const toolbar = page.getByRole('toolbar', { name: 'Verse actions' });
+  const openChapter = async () => {
+    await page.goto('/read/jn/3');
+    await expect(page.getByTestId('reader-reference')).toHaveText('John 3');
+    await expect(number(16)).toBeVisible();
+  };
+  await openChapter(); // warm the chapter through the worker
+  await goTab(page, 'Notes');
+  await expect(page.getByRole('heading', { name: 'Notes', level: 1 })).toBeVisible();
+  await page.goto('/read/jn/3');
+  await expect(number(16)).toBeVisible();
+
+  await ctx.setOffline(true);
+
+  // Highlight verse 16, bookmark verse 17, note on verse 18: all while offline.
+  await number(16).click();
+  await page.getByRole('button', { name: 'Highlight', exact: true }).click();
+  await page.getByRole('button', { name: 'Highlight yellow' }).click();
+  await expect(verse(16)).toHaveAttribute('data-hl', 'yellow');
+  await expect(toolbar).toHaveCount(0);
+
+  await number(17).click();
+  await page.getByRole('button', { name: 'Bookmark', exact: true }).click();
+  await number(17).click();
+  await expect(page.getByRole('button', { name: 'Remove bookmark' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(toolbar).toHaveCount(0);
+
+  await number(18).click();
+  await page.getByRole('button', { name: 'Add note' }).click();
+  await expect(page).toHaveURL(/\/notes\/[\w-]+/);
+  await page.getByLabel('Title').fill('Offline verse note');
+  await page.getByLabel('Note body (Markdown)').fill('Written offline about verse 18');
+
+  // A markdown note created from the Notes tab.
+  await goTab(page, 'Notes');
+  await page.getByRole('link', { name: 'New note' }).first().click();
+  await page.getByLabel('Title').fill('Offline markdown note');
+  await page.getByLabel('Note body (Markdown)').fill('# Heading\n\n- [ ] sync me');
+  await page.waitForTimeout(1500); // editor autosave debounce
+  await goTab(page, 'Notes');
+  await expect(page.getByText('Offline markdown note').first()).toBeVisible();
+  await expect(page.getByText('Offline verse note').first()).toBeVisible();
+
+  // Reload while still offline: the queued writes survive in IndexedDB and the local cache.
+  await page.goto('/notes');
+  await page.reload();
+  await expect(page.getByText('Offline markdown note').first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText('Offline verse note').first()).toBeVisible();
+  await page.goto('/read/jn/3');
+  await expect(number(16)).toBeVisible();
+  await expect(verse(16)).toHaveAttribute('data-hl', 'yellow');
+  await number(17).click();
+  await expect(page.getByRole('button', { name: 'Remove bookmark' })).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  // Nothing can have reached the server yet.
+  expect(await adminList(`users/${uid}/apps/word/notes`)).toHaveLength(0);
+
+  // Back online: the queued writes sync.
+  await ctx.setOffline(false);
+  const live = async (col: string) => (await adminList(`users/${uid}/apps/word/${col}`)).filter((d) => d.fields?.deleted?.booleanValue !== true);
+  await expect.poll(async () => (await live('highlights')).length, { timeout: 60_000 }).toBe(1);
+  await expect.poll(async () => (await live('bookmarks')).map((d) => d.name.split('/').pop()), { timeout: 60_000 }).toEqual(['43003017']);
+  await expect
+    .poll(async () => (await live('notes')).map((d) => d.fields.title?.stringValue).sort(), { timeout: 60_000 })
+    .toEqual(['Offline markdown note', 'Offline verse note']);
+  const hl = (await live('highlights'))[0].fields;
+  expect([hl.verseStart.integerValue, hl.color.stringValue]).toEqual(['43003016', 'yellow']);
+  const verseNote = (await live('notes')).find((d) => d.fields.title?.stringValue === 'Offline verse note')!.fields;
+  expect(verseNote.anchorStart.integerValue).toBe('43003018');
   await ctx.close();
 });

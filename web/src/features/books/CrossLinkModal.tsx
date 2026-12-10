@@ -80,7 +80,7 @@ export function CrossLinkModal({
     setBusy(true);
     try {
       if (scope === 'personal') {
-        await writer.put({
+        writer.put({
           sourceKind: source.kind,
           ...(source.kind === 'book' && source.bookId ? { sourceBookId: source.bookId } : {}),
           ...(source.kind === 'book' ? { sourceSection: source.section ?? 0 } : {}),
@@ -94,10 +94,11 @@ export function CrossLinkModal({
           sourceLabel: source.label.slice(0, 200),
           targetLabel: targetLabel.slice(0, 200),
           note: note.trim().slice(0, 500),
-        }).done;
+        }).done.catch((e: unknown) => toast(`Could not save cross-link: ${e instanceof Error ? e.message : String(e)}`, { kind: 'error' }));
         toast('Cross-link saved', { kind: 'success' });
       } else {
         if (!user) throw new Error('Sign in to share with a circle');
+        if (typeof navigator !== 'undefined' && !navigator.onLine) throw new Error('You are offline. Sharing with a circle needs a connection.');
         await addCircleCrossRef(scope, whoOf(user), {
           sourceKind: source.kind,
           sourceBookId: source.kind === 'book' ? (source.bookId ?? null) : null,

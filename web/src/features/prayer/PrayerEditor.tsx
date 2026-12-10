@@ -93,7 +93,7 @@ function Editor({ routeId, existing }: { routeId: string | null; existing: Praye
       dirty.current = false;
       setSaving(false);
       const patch = { title: f.title.trim(), details: f.details.trim(), personId: f.personId, groupId: f.groupId };
-      void created.current.then(() => writer.patch(id, patch)).catch((e: unknown) => toast(`Save failed: ${String(e)}`, { kind: 'error' }));
+      writer.patch(id, patch).catch((e: unknown) => toast(`Save failed: ${String(e)}`, { kind: 'error' }));
     }
     return true;
   }, [writer, id]);
@@ -138,8 +138,9 @@ function Editor({ routeId, existing }: { routeId: string | null; existing: Praye
     }
     persist(); // flush pending text edits first so the writes stay ordered
     inflight.current++;
-    void created.current
-      .then(() => writer.patch(id, p))
+    // Not chained on the create's server ack (it never arrives offline); the SDK keeps local writes ordered.
+    writer
+      .patch(id, p)
       .catch((e: unknown) => toast(`Save failed: ${String(e)}`, { kind: 'error' }))
       .finally(() => {
         inflight.current--;

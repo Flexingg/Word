@@ -47,7 +47,7 @@ export function PlanDetail() {
     if (!plan || !isValidDate(start)) return;
     setBusy(true);
     try {
-      await actions.subscribe(plan.id, start).done;
+      actions.subscribe(plan.id, start).done.catch(() => toast('Could not start the plan. Please try again.', { kind: 'error' }));
       toast(`Following ${plan.name}`, { kind: 'success' });
     } catch {
       toast('Could not start the plan. Please try again.', { kind: 'error' });

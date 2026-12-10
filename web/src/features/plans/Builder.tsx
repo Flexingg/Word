@@ -118,7 +118,7 @@ export function Builder() {
     try {
       const id = `custom-${crypto.randomUUID().slice(0, 8)}`;
       const saved: Plan = { ...plan, id, name: input.name.trim() || 'My reading plan', custom: true };
-      await writer.put({ name: saved.name, description: saved.description, icon: saved.icon, json: encodePlan(saved) }, id).done;
+      writer.put({ name: saved.name, description: saved.description, icon: saved.icon, json: encodePlan(saved) }, id).done.catch(() => toast('Could not save the plan. Please try again.', { kind: 'error' }));
       toast('Plan saved', { kind: 'success' });
       navigate(`/plans/${encodeURIComponent(id)}`);
     } catch {

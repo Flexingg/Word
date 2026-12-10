@@ -326,31 +326,34 @@ export function BookReaderPage() {
     const overlapping = hlCol.docs.filter(
       (h) => h.bookId === bookId && h.section === sectionIdx && h.blockStart <= selEnd && h.blockEnd >= selStart,
     );
+    // Writes hit the local cache at once and sync later: never await the server's acknowledgement (hangs offline).
+    const fail = (e: unknown) => toast(`Could not save highlight: ${e instanceof Error ? e.message : String(e)}`, { kind: 'error' });
     try {
-      for (const h of overlapping) await hlWriter.remove(h.id);
+      for (const h of overlapping) hlWriter.remove(h.id).catch(fail);
       if (color) {
-        await hlWriter.put({ bookId, section: sectionIdx, blockStart: selStart, blockEnd: selEnd, color }).done;
+        hlWriter.put({ bookId, section: sectionIdx, blockStart: selStart, blockEnd: selEnd, color }).done.catch(fail);
       }
       setSelectedBlocks([]);
     } catch (e) {
-      toast(`Could not save highlight: ${e instanceof Error ? e.message : String(e)}`, { kind: 'error' });
+      fail(e);
     }
   };
 
   const toggleBookmark = async () => {
     if (!user || selStart === 0) return;
     const id = `${bookId}:${sectionIdx}:${selStart}`;
+    const fail = (e: unknown) => toast(`Could not save bookmark: ${e instanceof Error ? e.message : String(e)}`, { kind: 'error' });
     try {
       if (bmSet.has(selStart)) {
-        await bmWriter.remove(id);
+        bmWriter.remove(id).catch(fail);
         toast('Bookmark removed');
       } else {
-        await bmWriter.put({ bookId, section: sectionIdx, block: selStart, label: sectionTitle.slice(0, 120) }, id).done;
+        bmWriter.put({ bookId, section: sectionIdx, block: selStart, label: sectionTitle.slice(0, 120) }, id).done.catch(fail);
         toast('Bookmarked', { kind: 'success' });
       }
       setSelectedBlocks([]);
     } catch (e) {
-      toast(`Could not save bookmark: ${e instanceof Error ? e.message : String(e)}`, { kind: 'error' });
+      fail(e);
     }
   };
 
