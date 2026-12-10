@@ -22,7 +22,8 @@ export function OfflineSection() {
   }, []);
 
   const busy = st.phase === 'downloading';
-  const pct = st.totalBytes ? Math.min(100, Math.round((st.doneBytes / st.totalBytes) * 100)) : 0;
+  // By files, not bytes: the first files are tiny and search.db (a third of the bytes) comes last, so bytes sit at 0% then jump.
+  const pct = st.totalFiles ? Math.min(100, Math.floor((st.doneFiles / st.totalFiles) * 100)) : 0;
   const approx = size ? `about ${mb(size)}` : 'about 40 MB';
 
   return (
