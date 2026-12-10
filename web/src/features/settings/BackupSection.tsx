@@ -208,6 +208,22 @@ function Summary({ outcome, onClose }: { outcome: RestoreOutcome; onClose: () =>
         {outcome.total === 0 ? 'Everything in the backup was already here: nothing changed.' : `${changed.toLocaleString()} change${changed === 1 ? '' : 's'} written (${outcome.written.toLocaleString()} of ${outcome.total.toLocaleString()} sent).`}
         {outcome.settingsApplied ? ' Settings applied.' : ''}
       </p>
+      {outcome.counts.length > 0 && (
+        <ul className={b.counts} aria-label="Restore details" data-testid="restore-details">
+          {outcome.counts.map((c) => (
+            <li key={c.label}>
+              <span>{c.label}</span>
+              <span>
+                {c.written ? `${c.written.toLocaleString()} written` : ''}
+                {c.written && (c.skipped || c.removed) ? ', ' : ''}
+                {c.removed ? `${c.removed.toLocaleString()} removed` : ''}
+                {c.removed && c.skipped ? ', ' : ''}
+                {c.skipped ? `${c.skipped.toLocaleString()} unchanged` : ''}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
       {outcome.incomplete && (
         <p className={s.danger} role="alert">
           The connection looks slow or offline, so the restore stopped part way. What was sent will sync when you are back online; restore the same file again to finish.
