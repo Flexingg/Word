@@ -154,7 +154,10 @@ function paint(list: Span[], s: Span, newId: () => string): Span[] {
   return out;
 }
 
-/** The writes that turn `before` into `after` (matched by id). */
+/**
+ * The writes that turn `before` into `after` (matched by id). A new span identical to a present one that the result no longer
+ * keeps (typical when the same backup is restored again) takes over that document's id instead of replacing it.
+ */
 function diffSpans<N extends 'highlights' | 'bookHighlights'>(
   p: Planner,
   c: TypeCount,
@@ -165,13 +168,22 @@ function diffSpans<N extends 'highlights' | 'bookHighlights'>(
   toData: (s: Span) => CollectionMap[N],
 ): void {
   const beforeById = new Map(before.map((s) => [s.id, s]));
-  const afterIds = new Set(after.map((s) => s.id));
-  for (const s of after) {
+  const keyOf = (s: Span) => `${s.group}|${s.start}|${s.end}|${s.color}`;
+  const retained = new Set(after.map((s) => s.id));
+  const unclaimed = new Map<string, string[]>();
+  for (const b of before) if (!retained.has(b.id)) unclaimed.set(keyOf(b), [...(unclaimed.get(keyOf(b)) ?? []), b.id]);
+  const final = after.map((s) => {
+    if (beforeById.has(s.id)) return s;
+    const reuse = unclaimed.get(keyOf(s))?.pop();
+    return reuse ? { ...s, id: reuse } : s;
+  });
+  const finalIds = new Set(final.map((s) => s.id));
+  for (const s of final) {
     const b = beforeById.get(s.id);
     if (b && b.start === s.start && b.end === s.end && b.color === s.color && b.group === s.group && isLive(existing.get(s.id))) continue;
     p.put(c, name, s.id, toData(s), existing.get(s.id));
   }
-  for (const [id, d] of existing) if (!d.deleted && !afterIds.has(id)) p.remove(c, name, id);
+  for (const [id, d] of existing) if (!d.deleted && !finalIds.has(id)) p.remove(c, name, id);
 }
 
 // ---- the plan -------------------------------------------------------------------------------------------------------------------
@@ -246,18 +258,13 @@ function restoreHighlights(p: Planner, highlights: BackupFile['data']['highlight
   const c = p.count('highlights', highlights.length);
   const existing = indexOf(docs);
   const live: Span[] = docs.filter((h) => !h.deleted).map((h) => ({ id: h.id, group: '', start: h.verseStart, end: h.verseEnd, color: h.color }));
-  // REPLACE starts from nothing, but an identical range that is already there keeps its document instead of being recreated.
-  const claim = new Map(live.map((s) => [`${s.start}-${s.end}-${s.color}`, s.id]));
   let list = p.replace ? [] : live;
   let painted = 0;
   // Later entries win over overlapping ones (Android sorts by `updated`; the sort is stable).
   for (const h of [...highlights].sort((a, b) => a.updated - b.updated)) {
     if (h.verseStart > h.verseEnd || h.verseStart < 0) continue;
     const col = color(h.color);
-    const key = `${h.verseStart}-${h.verseEnd}-${col}`;
-    const id = (p.replace && claim.get(key)) || p.newId();
-    claim.delete(key);
-    const next = paint(list, { id, group: '', start: h.verseStart, end: h.verseEnd, color: col }, p.newId);
+    const next = paint(list, { id: p.newId(), group: '', start: h.verseStart, end: h.verseEnd, color: col }, p.newId);
     if (next !== list) painted++;
     list = next;
   }
