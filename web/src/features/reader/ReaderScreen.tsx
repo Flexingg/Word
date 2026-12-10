@@ -24,6 +24,7 @@ import CircleReaderBar, { LayerPicker, useReaderLayer } from '../circles/ReaderB
 import { useReadingTracker } from './useReadingTracker';
 import { useWakeLock } from './useWakeLock';
 import { XREF_SHEET_ID, XrefSheet } from './XrefSheet';
+import { openLibrarySheet } from '../library/ReaderSheets';
 import s from './reader.module.css';
 
 const ShareToCircleSheet = lazy(() => import('../circles/ShareToCircle'));
@@ -693,6 +694,13 @@ function Reader({ target, verse }: { target: ChapterKey; verse?: number }) {
   const openPicker = () => openSheet({ id: PICKER_SHEET_ID, title: 'Go to', size: 'full', content: <BookPicker book={current.book} chapter={current.chapter} /> });
   const openDisplay = () => openSheet({ id: DISPLAY_SHEET_ID, title: 'Reading options', size: 'auto', content: <DisplaySheet /> });
   const listenChapter = () => player.play({ book: current.book, chapter: current.chapter });
+  /** Commentary / Compare translations for the first selected verse, else for the chapter. */
+  const openLibrary = () => {
+    const sel = selectedRef.current;
+    if (sel.length === 0) return openLibrarySheet({ book: current.book, chapter: current.chapter });
+    const d = decodeVerseId(Math.min(...sel));
+    openLibrarySheet({ book: d.book, chapter: d.chapter, verse: d.verse });
+  };
 
   // ---- per-chapter marks ------------------------------------------------------------------------------------------------
   const marks = useMemo(() => {
@@ -772,7 +780,7 @@ function Reader({ target, verse }: { target: ChapterKey; verse?: number }) {
 
   return (
     <div className={`${s.reader} ${rs.fontFamily === 'sans' ? s.sans : ''}`} style={style} data-margins={prefs.margins} data-margin-notes={prefs.marginNotes ? 'on' : undefined}>
-      <ReaderHeader ref={headerRef} label={label} onPicker={openPicker} onDisplay={openDisplay} onListen={listenChapter} prevTo={prev ? readPath(prev) : undefined} nextTo={next ? readPath(next) : undefined} />
+      <ReaderHeader ref={headerRef} label={label} onPicker={openPicker} onDisplay={openDisplay} onListen={listenChapter} onLibrary={openLibrary} prevTo={prev ? readPath(prev) : undefined} nextTo={next ? readPath(next) : undefined} />
       <CircleReaderBar />
       <div className={s.layerRow}>
         <LayerPicker />

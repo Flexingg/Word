@@ -1,0 +1,255 @@
+/* Module library: tokens from styles/tokens.css only. */
+
+.page {
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 0 var(--gutter) calc(var(--nav-h) + var(--nav-gap) + var(--mini-h) + 48px);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 24px 16px;
+  border: 2px dashed var(--outline-soft);
+  border-radius: var(--radius);
+  background: var(--surface-1);
+  text-align: center;
+  transition: border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);
+}
+.dropzoneActive {
+  border-color: var(--primary);
+  background: var(--surface-2);
+}
+
+.muted {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+.small {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.status {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.statusRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.statusText {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.error {
+  color: var(--danger);
+}
+.track {
+  height: 6px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+}
+.fill {
+  height: 100%;
+  background: var(--primary);
+  transition: width var(--dur) var(--ease-out);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.sectionHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.sectionTitle {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+.name {
+  margin: 0;
+  color: var(--text);
+  font-size: 1.05rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.rowActions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 2px;
+}
+.center {
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.about {
+  margin: 0;
+  white-space: pre-wrap;
+  font-size: 0.92rem;
+  overflow-wrap: anywhere;
+}
+.facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 12px;
+  margin: 0;
+  font-size: 0.9rem;
+}
+.facts dt {
+  color: var(--text-muted);
+}
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* ---- module text ------------------------------------------------------------------------------------------------ */
+.mtext {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.mtext p,
+.mtext h4,
+.mtext h5 {
+  margin: 0;
+}
+.mPara {
+  line-height: 1.55;
+}
+.mPoetry {
+  padding-left: 16px;
+  line-height: 1.55;
+}
+.mHeading {
+  padding-top: 6px;
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+.mSubheading {
+  color: var(--text-muted);
+  font-size: 0.95rem;
+  font-style: italic;
+  font-weight: 500;
+}
+.bold {
+  font-weight: 700;
+}
+.italic {
+  font-style: italic;
+}
+.smallCaps {
+  font-variant-caps: small-caps;
+}
+.sup {
+  font-size: 0.7em;
+  vertical-align: super;
+}
+
+/* ---- reader sheets ---------------------------------------------------------------------------------------------- */
+.sheetBody {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 0 var(--gutter) 24px;
+}
+.hit {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--outline-soft);
+}
+.hit:first-of-type {
+  padding-top: 0;
+  border-top: 0;
+}
+.hitName {
+  margin: 0;
+  color: var(--tertiary);
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+.hitRange {
+  margin: 0 0 4px;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+.sheetTitle {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+/* ---- book reader ------------------------------------------------------------------------------------------------ */
+.toc {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tocLink {
+  display: block;
+  min-height: 44px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  text-decoration: none;
+}
+.tocLink:hover {
+  background: var(--surface-2);
+}
+.pager {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
