@@ -1,5 +1,6 @@
 import { PageHeader } from '../../ui';
 import { AboutSection, AccountSection, AppearanceSection, AudioSection, HabitSection } from './OtherSections';
+import { BackupSection } from './BackupSection';
 import { OfflineSection } from './OfflineSection';
 import { VaultSection } from '../vault/VaultSection';
 import { ReaderSection } from './ReaderSection';
@@ -21,6 +22,7 @@ export default function SettingsPage() {
         <HabitSection />
         <OfflineSection />
         <VaultSection />
+        <BackupSection />
         <AccountSection />
         <AboutSection />
       </div>

@@ -1,0 +1,642 @@
+{
+    "format": "word-backup",
+    "version": 7,
+    "createdAt": "2026-12-01T10:00:00Z",
+    "appVersion": "word",
+    "data": {
+        "highlights": [
+            {
+                "id": 7,
+                "verseStart": 43003016,
+                "verseEnd": 43003018,
+                "color": "yellow",
+                "created": 1000,
+                "updated": 2000
+            },
+            {
+                "id": 8,
+                "verseStart": 43003017,
+                "verseEnd": 43003017,
+                "color": "blue",
+                "created": 1100,
+                "updated": 3000
+            }
+        ],
+        "bookmarks": [
+            {
+                "id": 1,
+                "verseId": 43003016,
+                "label": "Gospel \"in\" a verse — “quote”",
+                "created": 5
+            },
+            {
+                "id": 2,
+                "verseId": 19023001,
+                "label": "",
+                "created": 6
+            }
+        ],
+        "notes": [
+            {
+                "anchorStart": 43011035,
+                "anchorEnd": 43011035,
+                "tags": [
+                    "grief",
+                    "two words"
+                ],
+                "deleted": false,
+                "day": null,
+                "planId": null,
+                "planDay": null,
+                "bookId": null,
+                "bookTitle": null,
+                "bookSection": null,
+                "bookStart": null,
+                "bookEnd": null,
+                "bookQuote": null,
+                "id": "n1",
+                "kind": "verse",
+                "title": "Jesus wept",
+                "bodyMd": "line1\nline2 **bold** [[John 11#35]]",
+                "created": 10,
+                "updated": 20
+            },
+            {
+                "anchorStart": null,
+                "anchorEnd": null,
+                "tags": [],
+                "deleted": false,
+                "day": null,
+                "planId": null,
+                "planDay": null,
+                "bookId": null,
+                "bookTitle": null,
+                "bookSection": null,
+                "bookStart": null,
+                "bookEnd": null,
+                "bookQuote": null,
+                "id": "n2",
+                "kind": "free",
+                "title": "",
+                "bodyMd": "",
+                "created": 11,
+                "updated": 21
+            },
+            {
+                "anchorStart": null,
+                "anchorEnd": null,
+                "tags": [],
+                "deleted": false,
+                "day": "2026-11-09",
+                "planId": null,
+                "planDay": null,
+                "bookId": null,
+                "bookTitle": null,
+                "bookSection": null,
+                "bookStart": null,
+                "bookEnd": null,
+                "bookQuote": null,
+                "id": "n3",
+                "kind": "day",
+                "title": "Journal",
+                "bodyMd": "Quiet morning",
+                "created": 12,
+                "updated": 22
+            },
+            {
+                "anchorStart": null,
+                "anchorEnd": null,
+                "tags": [
+                    "plan"
+                ],
+                "deleted": false,
+                "day": "2026-11-09",
+                "planId": "bible-in-a-year",
+                "planDay": 5,
+                "bookId": null,
+                "bookTitle": null,
+                "bookSection": null,
+                "bookStart": null,
+                "bookEnd": null,
+                "bookQuote": null,
+                "id": "n4",
+                "kind": "plan",
+                "title": "Bible in a Year - Day 5",
+                "bodyMd": "",
+                "created": 13,
+                "updated": 23
+            },
+            {
+                "anchorStart": null,
+                "anchorEnd": null,
+                "tags": [
+                    "prayer"
+                ],
+                "deleted": false,
+                "day": null,
+                "planId": null,
+                "planDay": null,
+                "bookId": "book-1",
+                "bookTitle": "Confessions",
+                "bookSection": 2,
+                "bookStart": 4,
+                "bookEnd": 5,
+                "bookQuote": "Our heart is restless",
+                "id": "n-book",
+                "kind": "book",
+                "title": "On Prayer",
+                "bodyMd": "See [[John 3#16]]",
+                "created": 15,
+                "updated": 25
+            },
+            {
+                "anchorStart": null,
+                "anchorEnd": null,
+                "tags": [],
+                "deleted": true,
+                "day": null,
+                "planId": null,
+                "planDay": null,
+                "bookId": null,
+                "bookTitle": null,
+                "bookSection": null,
+                "bookStart": null,
+                "bookEnd": null,
+                "bookQuote": null,
+                "id": "n-gone",
+                "kind": "free",
+                "title": "deleted",
+                "bodyMd": "x",
+                "created": 16,
+                "updated": 26
+            }
+        ],
+        "sessions": [
+            {
+                "start": 100,
+                "end": 200,
+                "kind": "READ",
+                "verseStart": 1001001,
+                "verseEnd": 1001005,
+                "seconds": 100
+            },
+            {
+                "start": 300,
+                "end": 900,
+                "kind": "LISTEN",
+                "verseStart": 43003001,
+                "verseEnd": 43003036,
+                "seconds": 600
+            }
+        ],
+        "chapterProgress": [
+            {
+                "chapterId": 43011,
+                "readAt": 5,
+                "listenedAt": null,
+                "readCount": 2,
+                "listenCount": 0
+            }
+        ],
+        "plansSubscribed": [
+            {
+                "planId": "niv-90",
+                "startDate": "2026-01-01",
+                "mode": "calendar"
+            },
+            {
+                "planId": "bible-in-a-year",
+                "startDate": "2026-11-01",
+                "mode": "subscription"
+            }
+        ],
+        "planProgress": [
+            {
+                "planId": "niv-90",
+                "day": 1,
+                "completedAt": 99,
+                "via": "listen"
+            },
+            {
+                "planId": "niv-90",
+                "day": 2,
+                "completedAt": 199,
+                "via": "read"
+            },
+            {
+                "planId": "orphan",
+                "day": 1,
+                "completedAt": 1,
+                "via": "manual"
+            }
+        ],
+        "customPlans": [
+            {
+                "id": "cp1",
+                "name": "Gospels",
+                "description": "d",
+                "icon": "menu_book",
+                "json": "{\"days\":[]}",
+                "created": 50
+            }
+        ],
+        "planOverrides": [
+            {
+                "planId": "niv-90",
+                "json": "{\"days\":[1]}",
+                "updated": 60
+            }
+        ],
+        "milestones": [
+            {
+                "id": "first_chapter",
+                "achievedAt": 70,
+                "seen": true
+            },
+            {
+                "id": "streak_7",
+                "achievedAt": 80,
+                "seen": false
+            }
+        ],
+        "verseFlags": [
+            {
+                "verseId": 43003016,
+                "positionMs": null,
+                "created": 30
+            },
+            {
+                "verseId": 19023000,
+                "positionMs": 61000,
+                "created": 31
+            }
+        ],
+        "partners": [
+            {
+                "partnerId": "p1",
+                "planId": "bible-in-a-year",
+                "name": "Anna",
+                "planName": "Bible in a Year",
+                "startDate": "2026-11-01",
+                "totalDays": 365,
+                "completed": "1-8,10",
+                "asOf": 100,
+                "updated": 101
+            }
+        ],
+        "prayerGroups": [
+            {
+                "id": "fam",
+                "name": "Family",
+                "sort": 0,
+                "created": 1
+            }
+        ],
+        "prayerPeople": [
+            {
+                "id": "anna",
+                "name": "Anna",
+                "note": "Moved to Denver",
+                "groupIds": [
+                    "fam",
+                    "missing"
+                ],
+                "created": 2,
+                "updated": 3
+            }
+        ],
+        "prayers": [
+            {
+                "id": "r1",
+                "title": "New job",
+                "details": "Interviews this week",
+                "personId": "anna",
+                "groupId": null,
+                "status": "answered",
+                "created": 4,
+                "updated": 5,
+                "answeredAt": 6,
+                "answerNote": "Offered the job!",
+                "prayedCount": 3,
+                "lastPrayed": 5,
+                "passages": [
+                    {
+                        "start": 50004006,
+                        "end": 50004007
+                    }
+                ],
+                "reminders": [
+                    {
+                        "minuteOfDay": 420,
+                        "days": 127,
+                        "date": null,
+                        "enabled": true
+                    },
+                    {
+                        "minuteOfDay": 540,
+                        "days": 0,
+                        "date": "2026-12-24",
+                        "enabled": false
+                    }
+                ]
+            },
+            {
+                "id": "r2",
+                "title": "Patience",
+                "details": "",
+                "personId": "ghost",
+                "groupId": null,
+                "status": "active",
+                "created": 7,
+                "updated": 7,
+                "answeredAt": null,
+                "answerNote": "",
+                "prayedCount": 0,
+                "lastPrayed": null,
+                "passages": [],
+                "reminders": []
+            }
+        ],
+        "memoryCards": [
+            {
+                "id": "m1",
+                "verseStart": 43011035,
+                "verseEnd": 43011035,
+                "created": 1,
+                "updated": 9,
+                "deleted": false,
+                "due": 5000,
+                "stability": 12.5,
+                "difficulty": 3.25,
+                "reps": 4,
+                "lapses": 1,
+                "state": 2,
+                "step": 0,
+                "lastReview": 4000,
+                "clozeStage": 2,
+                "kind": "verse",
+                "catechismId": null,
+                "itemId": null
+            },
+            {
+                "id": "m2",
+                "verseStart": 43003016,
+                "verseEnd": 43003017,
+                "created": 2,
+                "updated": 3,
+                "deleted": true,
+                "due": 2,
+                "stability": 0.0,
+                "difficulty": 0.0,
+                "reps": 0,
+                "lapses": 0,
+                "state": 0,
+                "step": 0,
+                "lastReview": null,
+                "clozeStage": 0,
+                "kind": "verse",
+                "catechismId": null,
+                "itemId": null
+            },
+            {
+                "id": "m3",
+                "verseStart": 0,
+                "verseEnd": 0,
+                "created": 3,
+                "updated": 4,
+                "deleted": false,
+                "due": 9,
+                "stability": 1.0,
+                "difficulty": 2.0,
+                "reps": 1,
+                "lapses": 0,
+                "state": 1,
+                "step": 1,
+                "lastReview": 8,
+                "clozeStage": 0,
+                "kind": "catechism",
+                "catechismId": "wsc",
+                "itemId": "q1"
+            }
+        ],
+        "memoryReviews": [
+            {
+                "cardId": "m1",
+                "reviewedAt": 4000,
+                "rating": 3,
+                "state": 1,
+                "elapsedDays": 1.5,
+                "scheduledDays": 12.0
+            },
+            {
+                "cardId": "ghost",
+                "reviewedAt": 1,
+                "rating": 1,
+                "state": 0,
+                "elapsedDays": 0.0,
+                "scheduledDays": 0.0
+            }
+        ],
+        "bookHighlights": [
+            {
+                "id": 1,
+                "bookId": "book-1",
+                "section": 2,
+                "blockStart": 4,
+                "blockEnd": 5,
+                "color": "blue",
+                "created": 10,
+                "updated": 20,
+                "uuid": "bh-uuid-1"
+            }
+        ],
+        "bookBookmarks": [
+            {
+                "id": 2,
+                "bookId": "book-1",
+                "section": 2,
+                "block": 4,
+                "label": "Favorite quote",
+                "created": 11
+            }
+        ],
+        "bookProgress": [
+            {
+                "bookId": "book-1",
+                "section": 2,
+                "block": 4,
+                "scrollOffset": 120,
+                "readSections": "0,1,2",
+                "updated": 30
+            }
+        ],
+        "crossLinks": [
+            {
+                "id": "xl-1",
+                "sourceKind": "book",
+                "sourceBookId": "book-1",
+                "sourceSection": 2,
+                "sourceStart": 4,
+                "sourceEnd": 5,
+                "targetKind": "bible",
+                "targetBookId": null,
+                "targetSection": null,
+                "targetStart": 19042001,
+                "targetEnd": 19042002,
+                "sourceLabel": "Confessions II.4",
+                "targetLabel": "Psalm 42:1-2",
+                "note": "Parallel longing",
+                "created": 12,
+                "updated": 22
+            }
+        ],
+        "catechisms": [
+            {
+                "id": "wsc",
+                "title": "Westminster Shorter",
+                "description": "d",
+                "sourceCircle": "circ",
+                "sourceId": "cc",
+                "sourceRev": 2,
+                "created": 1,
+                "updated": 5,
+                "deleted": false,
+                "items": [
+                    {
+                        "id": "q2",
+                        "number": 2,
+                        "question": "Q2?",
+                        "answerMd": "A2"
+                    },
+                    {
+                        "id": "q1",
+                        "number": 1,
+                        "question": "Q1?",
+                        "answerMd": "A1"
+                    }
+                ]
+            }
+        ],
+        "settings": {
+            "reader": {
+                "font_size_sp": {
+                    "type": "float",
+                    "value": "21.5",
+                    "values": []
+                },
+                "line_height": {
+                    "type": "float",
+                    "value": "1.8",
+                    "values": []
+                },
+                "show_headings": {
+                    "type": "boolean",
+                    "value": "false",
+                    "values": []
+                },
+                "margin_notes": {
+                    "type": "boolean",
+                    "value": "true",
+                    "values": []
+                },
+                "pos_book": {
+                    "type": "int",
+                    "value": "43",
+                    "values": []
+                },
+                "pos_chapter": {
+                    "type": "int",
+                    "value": "3",
+                    "values": []
+                },
+                "pos_verse": {
+                    "type": "int",
+                    "value": "16",
+                    "values": []
+                },
+                "pos_offset": {
+                    "type": "int",
+                    "value": "40",
+                    "values": []
+                },
+                "pos_updated": {
+                    "type": "long",
+                    "value": "1700000000000",
+                    "values": []
+                }
+            },
+            "audio": {
+                "continuous_play": {
+                    "type": "boolean",
+                    "value": "false",
+                    "values": []
+                },
+                "speed": {
+                    "type": "float",
+                    "value": "1.25",
+                    "values": []
+                },
+                "download_wifi_only": {
+                    "type": "boolean",
+                    "value": "true",
+                    "values": []
+                },
+                "listened": {
+                    "type": "stringSet",
+                    "value": "",
+                    "values": [
+                        "a",
+                        "b"
+                    ]
+                }
+            },
+            "habit": {
+                "goal_type": {
+                    "type": "string",
+                    "value": "CHAPTERS",
+                    "values": []
+                },
+                "goal_value": {
+                    "type": "int",
+                    "value": "2",
+                    "values": []
+                },
+                "streak_rule": {
+                    "type": "string",
+                    "value": "GOAL_MET",
+                    "values": []
+                },
+                "reminders_enabled": {
+                    "type": "boolean",
+                    "value": "true",
+                    "values": []
+                },
+                "reminder_mode": {
+                    "type": "string",
+                    "value": "FIXED",
+                    "values": []
+                },
+                "reminder_minutes": {
+                    "type": "int",
+                    "value": "480",
+                    "values": []
+                },
+                "weekly_summary": {
+                    "type": "boolean",
+                    "value": "false",
+                    "values": []
+                },
+                "last_mode": {
+                    "type": "string",
+                    "value": "LISTEN",
+                    "values": []
+                },
+                "last_reminder_day": {
+                    "type": "long",
+                    "value": "20000",
+                    "values": []
+                }
+            }
+        }
+    }
+}

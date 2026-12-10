@@ -1,0 +1,30 @@
+{
+  "version": "1.0",
+  "exportDate": "2025-01-01T00:00:00Z",
+  "appVersion": "WordWideWeb",
+  "data": {
+    "settings": {
+      "theme": "dark"
+    },
+    "highlights": {
+      "John 3.md.json": {
+        "v-16": "hl-yellow",
+        "v-17": "hl-yellow",
+        "v-18": "hl-blue",
+        "v-16-w-2": "hl-red"
+      },
+      "1 John 2.md.json": {
+        "v-1": "hl-purple"
+      },
+      "Nowhere 1.md.json": {
+        "v-1": "hl-green"
+      }
+    },
+    "notes": {
+      "John 3": "Born again",
+      "Psalms 23": "   ",
+      "Bogus 9": "x",
+      "Romans 8": "No condemnation"
+    }
+  }
+}
