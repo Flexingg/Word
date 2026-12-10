@@ -35,7 +35,7 @@ function ListenPage() {
       )}
       <div className={s.below}>
         {loaded && (
-          <Button to="/listen/car" variant="tonal" size="sm" icon="listen" data-testid="car-mode-link">
+          <Button to="/listen/car" variant="tonal" size="sm" icon="listen">
             Car mode
           </Button>
         )}

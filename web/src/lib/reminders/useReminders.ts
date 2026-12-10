@@ -54,7 +54,7 @@ export function useReminderEngine(plans: PlansModel, habit: HabitModel): void {
     return pos.updatedAt === 0 ? null : formatPassage(books.name(pos.book), pos.chapter);
   }, [readings, pos.book, pos.chapter, pos.updatedAt]);
 
-  const ready = loaded && !habit.loading && !sessions.loading && !prayers.loading;
+  const ready = loaded && !habit.loading && !sessions.loading && !prayers.loading && !people.loading && !groups.loading;
   const stats = habit.stats;
   const latest = useRef({ uid, ready, settings, stats, sessions: sessions.docs, prayerLites, target, memoryDue, zone: plans.zone });
   latest.current = { uid, ready, settings, stats, sessions: sessions.docs, prayerLites, target, memoryDue, zone: plans.zone };

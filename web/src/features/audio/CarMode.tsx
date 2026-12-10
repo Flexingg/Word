@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useNavigate } from 'react-router';
 import { useCollection, useWriter } from '../../data';
 import { books, verseId } from '../../lib/bible';
@@ -149,7 +150,8 @@ export default function CarMode() {
 
   const exit = () => navigate('/listen');
 
-  return (
+  // Portalled to <body>: the shell's page container is a stacking context that would keep the header and nav above it.
+  return createPortal(
     <div className={s.car} data-testid="car-mode" role="region" aria-label="Car mode">
       <header className={s.top}>
         <p className={s.ref} data-testid="car-ref" aria-label={`Reading ${label.title}`}>
@@ -164,7 +166,7 @@ export default function CarMode() {
       <button
         type="button"
         className={s.stage}
-        aria-label={chapter ? (playing ? 'Pause' : 'Play') : 'Start listening'}
+        aria-label={chapter ? 'Verse. Tap to play or pause, hold to flag' : 'Nothing playing. Tap to resume listening'}
         data-testid="car-stage"
         onPointerDown={startHold}
         onPointerUp={endHold}
@@ -212,6 +214,7 @@ export default function CarMode() {
           <Icon name="skip-next" size={40} />
         </button>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
