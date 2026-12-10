@@ -141,3 +141,60 @@ test('refuses unsupported modules with a clear message, imports a Markdown book,
   await page.getByTestId('library-restore-input').setInputFiles(path);
   await expect(page.getByTestId('module-creed')).toBeVisible({ timeout: 30_000 });
 });
+
+test('a Bible-sized OSIS file imports in the background without freezing the page', async ({ page }) => {
+  test.setTimeout(180_000);
+  await signIn(page, uniqueName('Library Big'));
+  await page.goto('/library');
+
+  // ~10 MB of OSIS: 9,600 long verses over 16 books.
+  const books = ['Gen', 'Exod', 'Lev', 'Num', 'Deut', 'Josh', 'Judg', 'Ps', 'Isa', 'Jer', 'Matt', 'Mark', 'Luke', 'John', 'Acts', 'Rom'];
+  const parts: string[] = [
+    '<?xml version="1.0" encoding="UTF-8"?><osis><osisText osisIDWork="BigBible" xml:lang="en"><header><work osisWork="BigBible"><title>Big Bible</title></work></header>',
+  ];
+  const filler = 'and the LORD said unto him, Behold, I have given thee all things, and in the beginning was the word '.repeat(10);
+  for (const b of books) {
+    for (let c = 1; c <= 30; c++) {
+      for (let n = 1; n <= 20; n++) parts.push(`<verse osisID="${b}.${c}.${n}">${b} ${c}:${n} <w lemma="strong:H1">${filler}</w></verse>`);
+    }
+  }
+  parts.push('</osisText></osis>');
+  const xml = Buffer.from(parts.join('\n'));
+  expect(xml.length).toBeGreaterThan(8_000_000);
+
+  // Count how long the page's main thread stalls while the worker parses.
+  await page.evaluate(() => {
+    const w = window as unknown as { __maxGap: number };
+    w.__maxGap = 0;
+    let last = performance.now();
+    setInterval(() => {
+      const now = performance.now();
+      w.__maxGap = Math.max(w.__maxGap, now - last);
+      last = now;
+    }, 20);
+  });
+  await page.getByTestId('library-file-input').setInputFiles({ name: 'bigbible.osis', mimeType: 'application/xml', buffer: xml });
+  // Playwright's own hand-over of the 10 MB file stalls the page; measure from when the import itself runs.
+  await expect(page.getByRole('progressbar', { name: 'Importing bigbible.osis' })).toBeVisible();
+  await page.evaluate(() => ((window as unknown as { __maxGap: number }).__maxGap = 0));
+  await expect(page.getByTestId('module-bigbible')).toBeVisible({ timeout: 90_000 });
+  await expect(page.getByTestId('module-bigbible')).toContainText('9,600 verses');
+  const gap = await page.evaluate(() => (window as unknown as { __maxGap: number }).__maxGap);
+  expect(gap).toBeLessThan(700);
+});
+
+test('the reader header keeps its actions on a phone with the library button added', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await signIn(page, uniqueName('Library Phone'));
+  await page.goto('/read/1thess/5');
+  await expect(page.getByTestId('reader-reference')).toHaveText('1 Thessalonians 5');
+  for (const name of ['Commentary and translations', 'Listen to this chapter', 'Reading options', 'Next chapter']) {
+    await expect(page.getByRole('button', { name }).or(page.getByRole('link', { name }))).toBeInViewport();
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  // With nothing installed the sheet says how to add modules instead of staying empty.
+  await page.getByRole('button', { name: 'Commentary and translations' }).click();
+  await expect(page.getByRole('dialog').getByRole('link', { name: 'Library' })).toBeVisible();
+  await page.getByRole('dialog').getByRole('tab', { name: 'Compare translations' }).click();
+  await expect(page.getByRole('dialog')).toContainText('Select a verse');
+});

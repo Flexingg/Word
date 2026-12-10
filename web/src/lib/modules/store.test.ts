@@ -85,6 +85,12 @@ describe('module store', () => {
     expect(plainTextFromMk((await textFor(after[0]!, v(43, 3, 1)))!)).toBe('new one');
   });
 
+  it('the registry survives a restart (a new connection)', async () => {
+    await importFile('web.usfm', utf8Bytes(usfm('JHN', 3, ['a'])));
+    await resetModulesDb();
+    expect((await listModules()).map((m) => m.id)).toEqual(['web']);
+  });
+
   it('removing a module deletes its data and kept original', async () => {
     const info = await importFile('web.usfm', utf8Bytes(usfm('JHN', 3, ['a', 'b'])));
     await deleteModule('web');

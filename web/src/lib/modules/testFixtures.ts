@@ -35,9 +35,11 @@ export function verseFiles(spans: Span[], compressed: boolean, wide = false): Re
       const offset = size;
       chunks.push(bytes);
       size += bytes.length;
-      KjvIndex.walk(testament, (slot, id) => {
-        if (id % 1000 > 0 && id >= s.start && id <= s.end) slotText.set(slot, [offset, bytes.length]);
-      });
+      for (let id = s.start; id <= s.end; id++) {
+        if (id % 1000 === 0) continue;
+        const slot = KjvIndex.slotOf(id);
+        if (slot >= 0) slotText.set(slot, [offset, bytes.length]);
+      }
     }
     const block = new Uint8Array(size);
     let o = 0;
