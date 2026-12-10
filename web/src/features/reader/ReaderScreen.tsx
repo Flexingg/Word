@@ -1,22 +1,24 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useLocation, useNavigate, useParams } from 'react-router';
 import { useCollection, useSettings, useWriter, type HighlightColorId } from '../../data';
-import { books, decodeVerseId, formatSelection, formatVerseId, readPath, resolveBookParam, verseId } from '../../lib/bible';
+import { books, decodeVerseId, formatReference, formatSelection, formatVerseId, readPath, resolveBookParam, verseId } from '../../lib/bible';
 import { getChapter, plainText, prefetchChapters, type ChapterContent } from '../../lib/content';
 import { wordCount } from '../../lib/reader/blocks';
 import { HighlightIndex, applyHighlight, type HlRange } from '../../lib/reader/highlights';
 import { toMarginNote } from '../../lib/reader/margin';
+import { shareVerseImage } from '../../lib/reader/verseImage';
 import { hideFromMargin, useHiddenMargin } from '../../lib/reader/marginHidden';
 import { usePrefs } from '../../lib/reader/prefs';
 import { extendTo, noteAnchor, runsOf, shareText, toggleVerse } from '../../lib/reader/selection';
 import type { Visible } from '../../lib/reader/tracker';
 import { KEEP, MAX_LOADED, nextOf, prevOf, sameChapter, type ChapterKey } from '../../lib/reader/window';
-import { openSheet, player, setPosition, savePositionNow, sheetsStore, toast, usePlayer } from '../../lib/stores';
+import { closeSheet, openSheet, player, setPosition, savePositionNow, sheetsStore, toast, usePlayer } from '../../lib/stores';
 import { Button, EmptyState, Spinner } from '../../ui';
 import { BookPicker, PICKER_SHEET_ID } from './BookPicker';
 import { ChapterView, EMPTY_MARKS, type ChapterMarks, type MarginProps } from './ChapterView';
 import { DISPLAY_SHEET_ID, DisplaySheet } from './DisplaySheet';
 import { LEXICON_SHEET_ID, LexiconSheet } from './LexiconSheet';
+import { MORE_SHEET_ID, MoreSheet, NOTES_SHEET_ID, NotesSheet } from './NotesSheets';
 import { ReaderHeader } from './ReaderHeader';
 import { SelectionToolbar } from './SelectionToolbar';
 import { useMemorize } from '../memory/hooks';
@@ -98,6 +100,8 @@ function Reader({ target, verse }: { target: ChapterKey; verse?: number }) {
   const extending = useRef(false);
   /** True while a navigation is loading, so scrolling the old content cannot navigate back. */
   const navigating = useRef(false);
+  /** Bumped by every navigation; an extension that started under an older value is dropped when it resolves. */
+  const navGen = useRef(0);
   const lastUserInput = useRef(0);
   const suppressClick = useRef(false);
   const flashTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -143,6 +147,7 @@ function Reader({ target, verse }: { target: ChapterKey; verse?: number }) {
     const here = location.pathname + location.search;
     if (selfNav.current.delete(here)) return;
     const t = { book: target.book, chapter: target.chapter };
+    navGen.current++;
     if (chaptersRef.current.some((c) => sameChapter(c, t))) {
       pendingScroll.current = { key: keyStr(t), verse };
       setCurrent(t);
@@ -153,6 +158,9 @@ function Reader({ target, verse }: { target: ChapterKey; verse?: number }) {
     let live = true;
     setFailed(false);
     navigating.current = true;
+    // Show where we are going right away (header label, prev/next, arrow keys) instead of whatever the old window
+    // still happens to have in view while the chapter loads.
+    setCurrent(t);
     getChapter(t.book, t.chapter).then(
       (data) => {
         if (!live) return;
@@ -195,13 +203,18 @@ function Reader({ target, verse }: { target: ChapterKey; verse?: number }) {
     window.scrollTo({ top: Math.max(0, top) });
   };
 
-  function runPendingScroll() {
+  function runPendingScroll(retries = 0) {
     const p = pendingScroll.current;
     const root = readingRef.current;
     if (!p || !root) return;
-    pendingScroll.current = null;
     const sec = root.querySelector(`[data-chapter="${p.key}"]`);
-    if (!sec) return;
+    if (!sec) {
+      // The chapter is in the window but React has not rendered it yet (slow device): try again next frame.
+      if (retries < 30) requestAnimationFrame(() => pendingScroll.current === p && runPendingScroll(retries + 1));
+      else pendingScroll.current = null;
+      return;
+    }
+    pendingScroll.current = null;
     const [b, c] = p.key.split(':').map(Number) as [number, number];
     const el = p.verse ? sec.querySelector(`[data-vn="${verseId(b, c, p.verse)}"]`) : null;
     const started = Date.now();
@@ -297,8 +310,9 @@ function Reader({ target, verse }: { target: ChapterKey; verse?: number }) {
 
   const extend = useCallback(
     async (dir: 'fwd' | 'back') => {
-      if (extending.current) return;
+      if (extending.current || navigating.current || pendingScroll.current) return;
       extending.current = true;
+      const gen = navGen.current;
       try {
         const list = chaptersRef.current;
         const edge = dir === 'fwd' ? list[list.length - 1] : list[0];
@@ -306,7 +320,7 @@ function Reader({ target, verse }: { target: ChapterKey; verse?: number }) {
         if (!n) return;
         const data = await getChapter(n.book, n.chapter);
         const cur = chaptersRef.current;
-        if (cur !== list) return; // the window changed while loading (navigation): drop it
+        if (cur !== list || gen !== navGen.current || navigating.current) return; // the window changed while loading (navigation): drop it
         const added: Loaded = { ...n, data };
         let next = dir === 'fwd' ? [...cur, added] : [added, ...cur];
         if (next.length > MAX_LOADED) {
@@ -657,6 +671,19 @@ function Reader({ target, verse }: { target: ChapterKey; verse?: number }) {
     }
   };
 
+  const onImage = () => {
+    const ids = [...selectedRef.current].sort((a, b) => a - b);
+    const text = ids.map(verseText).filter(Boolean).join(' ');
+    const label = formatSelection(ids);
+    clearSelection();
+    shareVerseImage(text, label).then(
+      (r) => {
+        if (r === 'downloaded') toast('Image saved', { kind: 'success' });
+      },
+      reportError('Image'),
+    );
+  };
+
   const onListen = () => {
     const first = Math.min(...selectedRef.current);
     const d = decodeVerseId(first);
@@ -690,6 +717,29 @@ function Reader({ target, verse }: { target: ChapterKey; verse?: number }) {
     });
     clearSelection();
   };
+
+  // ---- reader menu: chapter notes and the notes of this book (Android overflow menu + BookNotesSheet) --------------------
+  const addChapterNote = () => {
+    const at = verseId(current.book, current.chapter, 0);
+    const r = noteWriter.put({ kind: 'chapter', title: formatReference({ book: current.book, chapter: current.chapter }), bodyMd: '', tags: [], anchorStart: at, anchorEnd: at });
+    r.done.catch(reportError('Note'));
+    closeSheet(NOTES_SHEET_ID);
+    navigate(`/notes/${r.id}`);
+  };
+  const openNotes = (tab: 'chapter' | 'book') =>
+    openSheet({
+      id: NOTES_SHEET_ID,
+      title: tab === 'chapter' ? 'Chapter notes' : 'Notes in this book',
+      size: 'auto',
+      content: <NotesSheet book={current.book} chapter={current.chapter} initialTab={tab} onNewChapterNote={addChapterNote} />,
+    });
+  const openMore = () =>
+    openSheet({
+      id: MORE_SHEET_ID,
+      title: 'More',
+      size: 'auto',
+      content: <MoreSheet book={current.book} chapter={current.chapter} onAddChapterNote={addChapterNote} onChapterNotes={() => openNotes('chapter')} onBookNotes={() => openNotes('book')} />,
+    });
 
   const openPicker = () => openSheet({ id: PICKER_SHEET_ID, title: 'Go to', size: 'full', content: <BookPicker book={current.book} chapter={current.chapter} /> });
   const openDisplay = () => openSheet({ id: DISPLAY_SHEET_ID, title: 'Reading options', size: 'auto', content: <DisplaySheet /> });
@@ -780,7 +830,7 @@ function Reader({ target, verse }: { target: ChapterKey; verse?: number }) {
 
   return (
     <div className={`${s.reader} ${rs.fontFamily === 'sans' ? s.sans : ''}`} style={style} data-margins={prefs.margins} data-margin-notes={prefs.marginNotes ? 'on' : undefined}>
-      <ReaderHeader ref={headerRef} label={label} onPicker={openPicker} onDisplay={openDisplay} onListen={listenChapter} onLibrary={openLibrary} prevTo={prev ? readPath(prev) : undefined} nextTo={next ? readPath(next) : undefined} />
+      <ReaderHeader ref={headerRef} label={label} onPicker={openPicker} onDisplay={openDisplay} onListen={listenChapter} onLibrary={openLibrary} onMore={openMore} prevTo={prev ? readPath(prev) : undefined} nextTo={next ? readPath(next) : undefined} />
       <CircleReaderBar />
       <div className={s.layerRow}>
         <LayerPicker />
@@ -855,6 +905,7 @@ function Reader({ target, verse }: { target: ChapterKey; verse?: number }) {
           onXrefs={onXrefs}
           onMemorize={onMemorize}
           onCircle={onCircle}
+          onImage={onImage}
           onClear={clearSelection}
         />
       )}

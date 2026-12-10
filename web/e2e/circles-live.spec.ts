@@ -62,6 +62,7 @@ test('share a verse from the reader, run a study with a question, lead and follo
   // S6: select John 3:16 in the reader and share it with a comment.
   await a.goto('/read/john/3');
   await a.getByTestId('chapter-text').getByRole('button', { name: 'Select verse 16' }).click();
+  await a.getByRole('button', { name: 'More actions' }).click();
   await a.getByRole('button', { name: 'Share to circle' }).click();
   await a.getByLabel('Comment (optional)').fill('This one!');
   await a.getByRole('button', { name: /^Share John 3:16/ }).click();

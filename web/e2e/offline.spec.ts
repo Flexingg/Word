@@ -250,6 +250,7 @@ test('"Download the whole Bible" in Settings makes unvisited chapters, cross ref
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('lexicon-entry')).toHaveCount(0);
   await rev.getByRole('button', { name: 'Select verse 1', exact: true }).click();
+  await page.getByRole('button', { name: 'More actions' }).click();
   await page.getByRole('button', { name: 'Cross references' }).click();
   const xrefs = page.getByRole('list', { name: 'Cross references' });
   await expect(xrefs.getByRole('link').first()).toBeVisible({ timeout: 30_000 });

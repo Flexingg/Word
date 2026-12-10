@@ -62,6 +62,7 @@ test('memorize from the reader, then the Today card leads to the review', async 
   await expect(num(16)).toBeVisible();
   await num(16).click();
   await num(17).click();
+  await page.getByRole('button', { name: 'More actions' }).click();
   await page.getByRole('button', { name: 'Memorize' }).click();
   await expect(page.getByText('John 3:16-17 added to memory verses')).toBeVisible();
   await expect.poll(async () => (await cardsOf(uid)).map(range)).toEqual(['43003016-43003017']);
@@ -69,6 +70,7 @@ test('memorize from the reader, then the Today card leads to the review', async 
   // Selecting the same verses again says it is already there.
   await num(16).click();
   await num(17).click();
+  await page.getByRole('button', { name: 'More actions' }).click();
   await page.getByRole('button', { name: 'Memorize' }).click();
   await expect(page.getByText('John 3:16-17 is already in memory verses')).toBeVisible();
   expect(await cardsOf(uid)).toHaveLength(1);
