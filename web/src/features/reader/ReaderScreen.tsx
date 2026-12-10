@@ -17,6 +17,7 @@ import { DISPLAY_SHEET_ID, DisplaySheet } from './DisplaySheet';
 import { LEXICON_SHEET_ID, LexiconSheet } from './LexiconSheet';
 import { ReaderHeader } from './ReaderHeader';
 import { SelectionToolbar } from './SelectionToolbar';
+import { useMemorize } from '../memory/hooks';
 import CircleReaderBar, { LayerPicker, useReaderLayer } from '../circles/ReaderBar';
 import { useReadingTracker } from './useReadingTracker';
 import { useWakeLock } from './useWakeLock';
@@ -658,6 +659,13 @@ function Reader({ target, verse }: { target: ChapterKey; verse?: number }) {
     clearSelection();
   };
 
+  const memorize = useMemorize();
+  const onMemorize = () => {
+    const { start, end } = noteAnchor(selectedRef.current);
+    memorize(start, end);
+    clearSelection();
+  };
+
   const onXrefs = () => {
     const first = Math.min(...selectedRef.current);
     openSheet({ id: XREF_SHEET_ID, title: `Cross references · ${formatVerseId(first)}`, size: 'auto', content: <XrefSheet verse={first} /> });
@@ -802,6 +810,7 @@ function Reader({ target, verse }: { target: ChapterKey; verse?: number }) {
           onShare={onShare}
           onListen={onListen}
           onXrefs={onXrefs}
+          onMemorize={onMemorize}
           onCircle={onCircle}
           onClear={clearSelection}
         />

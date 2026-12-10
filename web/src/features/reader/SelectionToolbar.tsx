@@ -16,6 +16,7 @@ interface Props {
   onShare: () => void;
   onListen: () => void;
   onXrefs: () => void;
+  onMemorize?: () => void;
   /** "Share to circle…" (optional: hidden when absent). */
   onCircle?: () => void;
   onClear: () => void;
@@ -72,6 +73,7 @@ export function SelectionToolbar(p: Props) {
           {btn('share', 'Share', p.onShare)}
           {btn('listen', 'Listen from here', p.onListen)}
           {btn('link', 'Cross references', p.onXrefs)}
+          {p.onMemorize && btn('sparkle', 'Memorize', p.onMemorize)}
           {p.onCircle && btn('user', 'Share to circle', p.onCircle)}
           {btn('close', 'Clear selection', p.onClear)}
         </div>

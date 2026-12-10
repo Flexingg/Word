@@ -19,6 +19,7 @@ const Progress = lazy(() => import('../features/progress'));
 const Search = lazy(() => import('../features/search'));
 const Settings = lazy(() => import('../features/settings'));
 const Circles = lazy(() => import('../features/circles'));
+const Memory = lazy(() => import('../features/memory'));
 const Catechism = lazy(() => import('../features/catechism'));
 const JoinCircle = lazy(() => import('../features/circles/JoinPage'));
 const Books = lazy(() => import('../features/books'));
@@ -36,6 +37,7 @@ export const TABS: readonly NavTab[] = [
 export const MENU: readonly MenuItem[] = [
   { to: '/books', label: 'Books', icon: 'read' },
   { to: '/circles', label: 'Circles', icon: 'user' },
+  { to: '/memory', label: 'Memory verses', icon: 'sparkle' },
   { to: '/catechism', label: 'Catechisms', icon: 'read' },
   { to: '/prayer', label: 'Prayer', icon: 'prayer' },
   { to: '/progress', label: 'Progress', icon: 'progress' },
@@ -56,6 +58,7 @@ export function AppRoutes() {
         <Route path="progress/*" element={<Progress />} />
         <Route path="search/*" element={<Search />} />
         <Route path="settings/*" element={<Settings />} />
+        <Route path="memory/*" element={<Memory />} />
         <Route path="catechism/*" element={<Catechism />} />
         <Route path="circles/*" element={<Circles />} />
         <Route path="books/*" element={<Books />} />
