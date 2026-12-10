@@ -1,0 +1,23 @@
+.panel {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--outline-soft);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.panel p {
+  margin: 0;
+}
+.counts {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.counts li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
