@@ -5,15 +5,20 @@ import { toast } from '../../lib/stores';
 import { useCollection, useNotes, useWriter, type NoteData, type NoteKind } from '../../data';
 import { NOTE_KINDS } from '../../data/schema';
 import { BODY_MAX, TAGS_MAX, TITLE_MAX } from '../../data/noteModel';
-import { parseReference, refRange } from '../../lib/bible';
+import { parseReference, readPath, refRange, decodeVerseId } from '../../lib/bible';
 import * as Edit from '../../lib/notes/edit';
 import { dayTitle, KIND_LABELS, refLabelOf, tagCounts } from '../../lib/notes/filters';
 import { toggleTask } from '../../lib/notes/markdown';
+import { chapterCount, detached, linkPicks, tagPicks, type WikiPick } from '../../lib/notes/passage';
+import * as W from '../../lib/notes/wikiSyntax';
 import * as RefText from '../../lib/notes/refText';
 import { tryExpand } from '../../lib/notes/shorthand';
 import { insertAtCursor, insertBelow, quote, typedReferenceAt } from '../../lib/notes/verseInsert';
 import { versesInRange } from '../../lib/notes/verses';
 import { MarkdownView } from './MarkdownView';
+import { Backlinks, PassageSheet, PickBar, RenameBanner, usePassageQuote } from './WikiEditorParts';
+import { headingSlug } from '../../lib/notes/wikiSyntax';
+import { useWikiIndex } from './useWiki';
 import s from './notes.module.css';
 
 const SAVE_DELAY = 700;
@@ -37,19 +42,25 @@ interface Fields {
 }
 
 function toData(f: Fields): NoteData {
-  const d: NoteData = { kind: f.kind, title: f.title.trim().slice(0, TITLE_MAX), bodyMd: f.body.slice(0, BODY_MAX), tags: f.tags.slice(0, TAGS_MAX) };
-  if (f.anchorStart !== undefined) d.anchorStart = f.anchorStart;
-  if (f.anchorEnd !== undefined) d.anchorEnd = f.anchorEnd;
-  if (f.bookId) d.bookId = f.bookId;
-  if (f.bookTitle) d.bookTitle = f.bookTitle;
-  if (f.bookSection !== undefined) d.bookSection = f.bookSection;
-  if (f.bookStart !== undefined) d.bookStart = f.bookStart;
-  if (f.bookEnd !== undefined) d.bookEnd = f.bookEnd;
-  if (f.bookQuote) d.bookQuote = f.bookQuote;
-  if (f.day) d.day = f.day;
-  if (f.planId) d.planId = f.planId;
-  if (f.planDay !== undefined) d.planDay = f.planDay;
-  return d;
+  // Optional fields are always present (possibly undefined): `put` turns an undefined one into a cleared field, so
+  // detaching a passage really removes the anchor from the stored note.
+  return {
+    kind: f.kind,
+    title: f.title.trim().slice(0, TITLE_MAX),
+    bodyMd: f.body.slice(0, BODY_MAX),
+    tags: f.tags.slice(0, TAGS_MAX),
+    anchorStart: f.anchorStart,
+    anchorEnd: f.anchorEnd,
+    bookId: f.bookId || undefined,
+    bookTitle: f.bookTitle || undefined,
+    bookSection: f.bookSection,
+    bookStart: f.bookStart,
+    bookEnd: f.bookEnd,
+    bookQuote: f.bookQuote || undefined,
+    day: f.day || undefined,
+    planId: f.planId || undefined,
+    planDay: f.planDay,
+  };
 }
 
 const intParam = (v: string | null): number | undefined => (v !== null && /^\d+$/.test(v) ? Number(v) : undefined);
@@ -127,7 +138,7 @@ function newFields(params: URLSearchParams): Fields {
   const planId = params.get('planId') ?? undefined;
   return {
     kind,
-    title: kind === 'day' && day ? dayTitle(day) : '',
+    title: kind === 'day' && day ? dayTitle(day) : (params.get('title') ?? '').slice(0, TITLE_MAX),
     body: '',
     tags: [],
     ...(anchorStart !== undefined ? { anchorStart } : {}),
@@ -150,7 +161,14 @@ function Editor({ id: routeId, initial, remote, sync }: { id: string | null; ini
   const { notes } = useNotes();
   const [id] = useState(() => routeId ?? crypto.randomUUID());
   const [f, setF] = useState<Fields>(initial);
-  const [mode, setMode] = useState<'write' | 'preview'>('write');
+  const [search] = useSearchParams();
+  const wantHeading = search.get('h');
+  const [mode, setMode] = useState<'write' | 'preview'>(wantHeading ? 'preview' : 'write');
+  const { index } = useWikiIndex();
+  const [passageSheet, setPassageSheet] = useState(false);
+  /** The title other notes know this note by: a rename away from it can rewrite their links (Android `baselineTitle`). */
+  const [baseline, setBaseline] = useState(() => (routeId ? initial.title.trim() : ''));
+  const [titleNow, setTitleNow] = useState(initial.title.trim());
   const [tagDraft, setTagDraft] = useState('');
   const [verseSheet, setVerseSheet] = useState(false);
   const [dirty, setDirty] = useState(false);
@@ -279,6 +297,87 @@ function Editor({ id: routeId, initial, remote, sync }: { id: string | null; ini
     areaRef.current?.focus();
   }
 
+  // ---- wiki: `[[` and `#` autocomplete, rename offer, backlinks ----
+  const [focused, setFocused] = useState(false);
+  const openLink = mode === 'write' && focused ? W.openLinkAt(f.body, cursor) : undefined;
+  const openTag = mode === 'write' && focused && !openLink ? W.openTagAt(f.body, cursor) : undefined;
+  const linkQuery = openLink?.query;
+  const tagQuery = openTag?.query;
+  const picks = useMemo<WikiPick[]>(
+    () => (linkQuery !== undefined ? linkPicks(index, linkQuery, W.appParser) : tagQuery !== undefined ? tagPicks(index, tagQuery) : []),
+    [index, linkQuery, tagQuery],
+  );
+
+  function pick(p: WikiPick) {
+    const el = areaRef.current;
+    if (!el) return;
+    const text = el.value;
+    const c = el.selectionEnd;
+    const link = W.openLinkAt(text, c);
+    const tag = link ? undefined : W.openTagAt(text, c);
+    if (link) applyState(W.replace(text, link.start, link.end, p.insert));
+    else if (tag) applyState(W.replace(text, tag.start, c, p.insert));
+    el.focus();
+  }
+
+  useEffect(() => {
+    const h = setTimeout(() => setTitleNow(f.title.trim()), 400);
+    return () => clearTimeout(h);
+  }, [f.title]);
+  const renameOffer = useMemo(() => {
+    if (!baseline || !titleNow || W.key(titleNow) === W.key(baseline)) return null;
+    const count = index.notesLinkingTo(baseline, id).length;
+    return count > 0 ? { old: baseline, count } : null;
+  }, [index, baseline, titleNow, id]);
+
+  function applyRename() {
+    if (!renameOffer) return;
+    const to = fRef.current.title.trim();
+    setBaseline(to);
+    let links = 0;
+    const writes: Promise<void>[] = [];
+    for (const n of index.notesLinkingTo(renameOffer.old, id)) {
+      const r = W.renameLinks(n.body, renameOffer.old, to, W.appParser);
+      if (r.count > 0) {
+        links += r.count;
+        writes.push(writer.patch(n.id, { bodyMd: r.text }));
+      }
+    }
+    toast(`Updated ${links} ${links === 1 ? 'link' : 'links'}`, { kind: 'success' });
+    void Promise.all(writes).catch((e: unknown) => toast(`Could not update links: ${e instanceof Error ? e.message : String(e)}`, { kind: 'error' }));
+  }
+
+  function linkMention(n: { id: string; body: string }, m: W.PlainMention) {
+    const title = index.note(id)?.title.trim() ?? '';
+    if (!title) return;
+    void writer.patch(n.id, { bodyMd: W.linkMention(n.body, m, title) }).catch((e: unknown) => toast(`Could not link: ${e instanceof Error ? e.message : String(e)}`, { kind: 'error' }));
+  }
+
+  // `[[Note#Heading]]` lands here with ?h=Heading: scroll the rendered heading into view.
+  useEffect(() => {
+    if (!wantHeading) return;
+    const h = requestAnimationFrame(() => document.getElementById(`h-${headingSlug(wantHeading)}`)?.scrollIntoView({ block: 'start' }));
+    return () => cancelAnimationFrame(h);
+  }, [wantHeading]);
+
+  // A note created from a topic page starts with its title: store it right away so the topic turns into the note.
+  useEffect(() => {
+    if (!routeId && initial.title.trim() && initial.kind === 'free') change({});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // ---- passage ----
+  const passageQuote = usePassageQuote(f.anchorStart, f.anchorEnd);
+  const dated = f.kind === 'day' || f.kind === 'plan';
+  function attach(a: { start: number; end: number; kind: 'verse' | 'chapter' }) {
+    setPassageSheet(false);
+    change({ anchorStart: a.start, anchorEnd: a.end, kind: a.kind });
+  }
+  function detach() {
+    setPassageSheet(false);
+    change({ ...detached(f.kind), anchorStart: undefined, anchorEnd: undefined, bookId: undefined, bookTitle: undefined, bookSection: undefined, bookStart: undefined, bookEnd: undefined, bookQuote: undefined });
+  }
+
   // ---- tags ----
   function addTags(raw: string) {
     const add = raw.split(/[,\n]/).map((t) => t.trim().replace(/^#/, '')).filter(Boolean);
@@ -316,6 +415,7 @@ function Editor({ id: routeId, initial, remote, sync }: { id: string | null; ini
         <span className={s.grow} />
         {dirty ? <span className={s.hint} aria-live="polite">Saving…</span> : null}
         <SyncBadge fromCache={sync.fromCache} hasPendingWrites={sync.hasPendingWrites || dirty} />
+        {routeId && <IconButton icon="share" label="Local graph" to={`/notes/graph/${id}`} />}
         <IconButton icon="trash" label="Delete note" onClick={remove} />
       </div>
 
@@ -327,19 +427,31 @@ function Editor({ id: routeId, initial, remote, sync }: { id: string | null; ini
         maxLength={TITLE_MAX}
         onChange={(e) => change({ title: e.target.value })}
       />
-      {label && (
-        <div className={s.tagRow}>
-          {f.bookId ? (
-            <Chip
-              icon="read"
-              onClick={() => navigate(`/books/${f.bookId}/${f.bookSection ?? 0}${f.bookStart ? `?block=${f.bookStart}` : ''}`)}
-            >
-              {label}
-            </Chip>
+      {renameOffer && <RenameBanner old={renameOffer.old} count={renameOffer.count} onUpdate={applyRename} onKeep={() => setBaseline(fRef.current.title.trim())} />}
+      {(label || !dated) && (
+        <div className={s.passage} data-testid="passage">
+          {f.bookId && f.kind === 'book' ? (
+            <>
+              <Chip icon="read" onClick={() => navigate(`/books/${f.bookId}/${f.bookSection ?? 0}${f.bookStart ? `?block=${f.bookStart}` : ''}`)}>
+                {label}
+              </Chip>
+              <IconButton size="sm" icon="edit" label="Change passage" onClick={() => setPassageSheet(true)} />
+            </>
+          ) : f.anchorStart !== undefined ? (
+            <>
+              <Chip icon="read" onClick={() => { const v = decodeVerseId(f.anchorStart!); navigate(readPath({ book: v.book, chapter: v.chapter, ...(v.verse > 0 ? { verse: v.verse } : {}) })); }}>
+                {label}
+                {f.anchorEnd !== undefined && chapterCount(f.anchorStart, f.anchorEnd) > 1 ? ` · ${chapterCount(f.anchorStart, f.anchorEnd)} chapters` : ''}
+              </Chip>
+              <IconButton size="sm" icon="edit" label="Change passage" onClick={() => setPassageSheet(true)} />
+            </>
           ) : (
-            <Chip icon="link" {...(f.kind === 'free' ? {} : { onRemove: () => change({ kind: 'free' }) })}>{label}</Chip>
+            <Chip icon="link" onClick={() => setPassageSheet(true)}>Attach to a passage</Chip>
           )}
         </div>
+      )}
+      {passageQuote.text && f.kind !== 'book' && (
+        <blockquote className={`${s.mdQuote} scripture ${s.passageQuote}`}>{passageQuote.text}</blockquote>
       )}
       {f.bookQuote && (
         <blockquote className={`${s.mdQuote} scripture`} style={{ margin: '0 0 8px' }}>
@@ -362,6 +474,8 @@ function Editor({ id: routeId, initial, remote, sync }: { id: string | null; ini
         <IconButton size="sm" icon="read" label="Insert verse" onClick={() => setVerseSheet(true)} />
       </div>
 
+      {picks.length > 0 && <PickBar picks={picks} label={linkQuery !== undefined ? 'Link suggestions' : 'Tag suggestions'} onPick={pick} />}
+
       {activeOffer && (
         <div className={s.offer} role="status">
           <span>Insert {activeOffer.label} text?</span>
@@ -380,10 +494,12 @@ function Editor({ id: routeId, initial, remote, sync }: { id: string | null; ini
             maxLength={BODY_MAX}
             onChange={onBodyChange}
             onSelect={(e) => setCursor(e.currentTarget.selectionEnd)}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
           />
         </div>
         <div className={`${s.pane} ${s.preview}`} data-active={mode === 'preview'} aria-label="Preview">
-          {wide === 0 ? <p className={s.muted}>Nothing to preview yet.</p> : <MarkdownView md={f.body} onToggleTask={(line) => change({ body: toggleTask(fRef.current.body, line) })} />}
+          {wide === 0 ? <p className={s.muted}>Nothing to preview yet.</p> : <MarkdownView md={f.body} wiki={index} onToggleTask={(line) => change({ body: toggleTask(fRef.current.body, line) })} />}
         </div>
       </div>
 
@@ -411,6 +527,7 @@ function Editor({ id: routeId, initial, remote, sync }: { id: string | null; ini
         </datalist>
       </div>
       {saveError && <p className={s.error} role="alert">{saveError}</p>}
+      {index.note(id) && <Backlinks index={index} noteId={id} onLink={linkMention} />}
 
       <VerseSheet
         open={verseSheet}
@@ -421,16 +538,13 @@ function Editor({ id: routeId, initial, remote, sync }: { id: string | null; ini
           const st = { text: fRef.current.body, start: el?.selectionStart ?? fRef.current.body.length, end: el?.selectionEnd ?? fRef.current.body.length };
           applyState(insertAtCursor(st, quote(text, RefText.wikilink(start, end))));
         }}
-        onAttach={(start, end) => {
-          setVerseSheet(false);
-          change({ anchorStart: start, anchorEnd: end, kind: start % 1000 === 0 ? 'chapter' : 'verse' });
-        }}
       />
+      <PassageSheet open={passageSheet} hasPassage={f.anchorStart !== undefined || !!f.bookId} onClose={() => setPassageSheet(false)} onAttach={attach} onDetach={detach} />
     </div>
   );
 }
 
-function VerseSheet({ open, onClose, onInsert, onAttach }: { open: boolean; onClose: () => void; onInsert: (text: string, start: number, end: number) => void; onAttach: (start: number, end: number) => void }) {
+function VerseSheet({ open, onClose, onInsert }: { open: boolean; onClose: () => void; onInsert: (text: string, start: number, end: number) => void }) {
   const [input, setInput] = useState('');
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -468,7 +582,6 @@ function VerseSheet({ open, onClose, onInsert, onAttach }: { open: boolean; onCl
         {busy && <Spinner />}
         {text && <p className={`${s.versePreview} scripture`}>{text}</p>}
         <Button disabled={!text || !range} onClick={() => range && onInsert(text, range.start, range.end)}>Insert as quote</Button>
-        <Button variant="tonal" disabled={!range} onClick={() => range && onAttach(range.start, range.end)}>Attach to this note</Button>
       </div>
     </Sheet>
   );

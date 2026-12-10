@@ -406,3 +406,285 @@ h2.mdHeading {
   background: var(--primary-container);
   color: var(--on-primary-container);
 }
+
+/* ---- wiki ---- */
+.topicLink,
+.wikiButton {
+  color: var(--tertiary);
+  text-decoration: underline dashed;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+}
+.wikiButton {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+  color: var(--primary);
+  text-decoration-style: solid;
+}
+.tagLink {
+  color: var(--secondary, var(--primary));
+  font-weight: 500;
+  text-decoration: none;
+}
+.tagLink:hover {
+  text-decoration: underline;
+}
+.wikiPage {
+  display: grid;
+  gap: 14px;
+}
+.rowList {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.countRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  padding: 10px 4px;
+  border-bottom: 1px solid var(--outline-soft);
+  color: var(--text);
+  text-decoration: none;
+}
+.countRow:hover {
+  background: var(--surface-2);
+}
+.countRow span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+.noteCard {
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  color: var(--text);
+  text-decoration: none;
+}
+.noteCard:hover {
+  background: var(--surface-3);
+}
+.noteCard strong {
+  font-size: 15px;
+}
+.noteCard p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.wikiTitle {
+  margin: 0;
+  font-size: 24px;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.sectionTitle {
+  margin: 4px 0 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--primary);
+}
+.banner {
+  display: grid;
+  gap: 6px;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--secondary-container);
+  color: var(--on-secondary-container);
+  font-size: 14px;
+}
+.banner p {
+  margin: 0;
+}
+.bannerActions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.pickBar {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  overflow-x: auto;
+  border-radius: var(--radius-sm);
+  background: var(--surface-3);
+  border: 1px solid var(--outline-soft);
+  scrollbar-width: none;
+}
+.pick {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  max-width: 240px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.pick span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pick:hover,
+.pick:focus-visible {
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+}
+.mentions {
+  display: grid;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--outline-soft);
+}
+.mentionRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.mentionRow a {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 2px;
+  color: var(--text);
+  text-decoration: none;
+}
+.mentionRow strong {
+  font-size: 14px;
+}
+.mentionRow small {
+  color: var(--text-muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.passage {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.passageQuote {
+  margin: 0 0 4px;
+}
+
+/* ---- graph ---- */
+.graphPage {
+  display: grid;
+  gap: 10px;
+}
+.graphBox {
+  position: relative;
+  height: min(68dvh, 720px);
+  min-height: 320px;
+  border-radius: var(--radius);
+  background: var(--surface-1);
+  border: 1px solid var(--outline-soft);
+  overflow: hidden;
+}
+.graphCanvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+.graphCanvas:active {
+  cursor: grabbing;
+}
+.graphCard {
+  position: absolute;
+  inset-inline: 10px;
+  bottom: 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 8px 8px 14px;
+  border-radius: var(--radius);
+  background: var(--surface-3);
+  box-shadow: 0 2px 12px rgb(0 0 0 / 0.25);
+}
+.graphCard div {
+  flex: 1;
+  min-width: 0;
+}
+.graphCard strong,
+.graphCard small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.graphCard small {
+  color: var(--text-muted);
+}
+.graphStatus {
+  position: absolute;
+  inset-inline-start: 10px;
+  top: 8px;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.legend {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.legend i {
+  display: inline-block;
+  inline-size: 10px;
+  block-size: 10px;
+  margin-inline-end: 4px;
+  border-radius: 50%;
+  vertical-align: baseline;
+}
+.fallback summary {
+  cursor: pointer;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  font-weight: 500;
+}
+.fallback ul {
+  margin: 0;
+  padding-inline-start: 18px;
+  display: grid;
+  gap: 2px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+.fallback li {
+  font-size: 14px;
+}
+.fallback li a {
+  display: inline-block;
+  min-height: 32px;
+  padding: 4px 0;
+}
