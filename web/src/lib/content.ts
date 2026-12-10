@@ -68,6 +68,10 @@ export interface ContentStore {
   set(key: string, v: string, data: unknown): Promise<void>;
   /** Drops every entry that belongs to another content version. */
   purgeOthers(v: string): Promise<void>;
+  /** True when `key` is stored for content version `v` (without deserialising more than needed). */
+  has(key: string, v: string): Promise<boolean>;
+  /** Drops every stored file (the cached `meta.json` is kept so the app still knows its version offline). */
+  clearFiles(): Promise<void>;
 }
 
 export function memoryStore(): ContentStore & { entries: Map<string, { v: string; data: unknown }> } {
@@ -78,6 +82,10 @@ export function memoryStore(): ContentStore & { entries: Map<string, { v: string
     set: async (k, v, data) => void entries.set(k, { v, data }),
     purgeOthers: async (v) => {
       for (const [k, e] of entries) if (e.v !== v && k !== META_KEY) entries.delete(k);
+    },
+    has: async (k, v) => entries.get(k)?.v === v,
+    clearFiles: async () => {
+      for (const k of [...entries.keys()]) if (k !== META_KEY) entries.delete(k);
     },
   };
 }
@@ -137,6 +145,28 @@ export function idbStore(dbName = 'word-content'): ContentStore {
             if (!c) return resolve();
             const e = c.value as { v: string };
             if (e.v !== v && c.key !== META_KEY) c.delete();
+            c.continue();
+          };
+          cursorReq.onerror = () => reject(cursorReq.error);
+        });
+      } catch {
+        /* ignore */
+      }
+    },
+    async has(key, v) {
+      return (await this.get(key))?.v === v;
+    },
+    async clearFiles() {
+      try {
+        const db = await open();
+        if (!db) return;
+        const store = db.transaction('files', 'readwrite').objectStore('files');
+        const cursorReq = store.openCursor();
+        await new Promise<void>((resolve, reject) => {
+          cursorReq.onsuccess = () => {
+            const c = cursorReq.result;
+            if (!c) return resolve();
+            if (c.key !== META_KEY) c.delete();
             c.continue();
           };
           cursorReq.onerror = () => reject(cursorReq.error);
@@ -239,6 +269,34 @@ export class ContentClient {
     } finally {
       this.inflight.delete(path);
     }
+  }
+
+  /** Whether `path` is already stored (in memory or IndexedDB) for the current content version. */
+  async has(path: string): Promise<boolean> {
+    if (this.lru.has(path)) return true;
+    const { version } = await this.meta();
+    return this.store.has(path, version);
+  }
+
+  /**
+   * Downloads `path` into the persistent store without keeping it in the memory LRU (bulk offline download).
+   * The request carries `offline=1` so the service worker does not keep a second copy in Cache Storage. Already stored
+   * files are skipped. Resolves false when the file does not exist (404) and is `optional`.
+   */
+  async fetchToStore(path: string, optional = false, signal?: AbortSignal): Promise<boolean> {
+    const { version } = await this.meta();
+    if (await this.store.has(path, version)) return true;
+    const res = await this.doFetch(`${this.base}/${path}?v=${version}&offline=1`, signal ? { signal } : undefined);
+    if (res.status === 404 && optional) return false;
+    if (!res.ok) throw new ContentError(path, res.status);
+    await this.store.set(path, version, await res.json());
+    return true;
+  }
+
+  /** Forgets every stored content file (memory and IndexedDB); the next read fetches again. */
+  async clearStored(): Promise<void> {
+    this.lru.clear();
+    await this.store.clearFiles();
   }
 
   async mustJson<T>(path: string): Promise<T> {

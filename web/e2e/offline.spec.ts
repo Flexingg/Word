@@ -212,3 +212,59 @@ test('user data written offline persists across a reload and syncs when back onl
   expect(verseNote.anchorStart.integerValue).toBe('43003018');
   await ctx.close();
 });
+
+test('"Download the whole Bible" in Settings makes unvisited chapters, cross references, the lexicon and search work offline', async ({ browser }) => {
+  test.setTimeout(420_000);
+  const ctx = await browser.newContext({ baseURL });
+  const page = await ctx.newPage();
+  await signIn(page, uniqueName('Offline Bible'));
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload(); // controlled by the worker
+  await page.goto('/settings');
+  const section = page.getByRole('region', { name: 'Offline Bible' });
+  await expect(section).toBeVisible();
+  await expect(section).toContainText('Save the whole Bible on this device');
+  await section.getByRole('button', { name: 'Download the Bible' }).click();
+  await expect(section.getByRole('progressbar', { name: 'Offline download progress' })).toBeVisible();
+  await expect(section.getByText('Available offline.')).toBeVisible({ timeout: 300_000 });
+  await expect(section.getByRole('button', { name: 'Remove offline copy' })).toBeVisible();
+  // The bulk download is marked so the worker does not store a second copy in Cache Storage.
+  const doubled = await page.evaluate(async () => {
+    const out: string[] = [];
+    for (const name of await caches.keys()) for (const r of await (await caches.open(name)).keys()) out.push(new URL(r.url).pathname);
+    return out.filter((p) => p.startsWith('/content/chapters/') || p.startsWith('/content/lexicon/')).length;
+  });
+  expect(doubled).toBe(0);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('word.offline.v1') ?? '{}').optedIn)).toBe(true);
+
+  await ctx.setOffline(true);
+
+  // A chapter never opened before, its cross references and a lexicon entry.
+  await page.goto('/read/rev/22?v=1');
+  await expect(page.getByTestId('reader-reference')).toHaveText('Revelation 22');
+  const rev = page.getByRole('region', { name: 'Revelation 22' });
+  await expect(rev.getByRole('button', { name: 'Select verse 1', exact: true })).toBeVisible({ timeout: 30_000 });
+  await page.locator('[data-v="66022001"] [data-s]').first().click();
+  await expect(page.getByTestId('lexicon-entry')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('lexicon-entry')).toContainText(/[GH]\d+/);
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('lexicon-entry')).toHaveCount(0);
+  await rev.getByRole('button', { name: 'Select verse 1', exact: true }).click();
+  await page.getByRole('button', { name: 'Cross references' }).click();
+  const xrefs = page.getByRole('list', { name: 'Cross references' });
+  await expect(xrefs.getByRole('link').first()).toBeVisible({ timeout: 30_000 });
+  await expect(xrefs.getByRole('link').first()).not.toContainText('…', { timeout: 15_000 });
+  await page.keyboard.press('Escape');
+
+  // Search works from the index saved by the download.
+  await page.goto('/search?q=lamp+feet');
+  await expect(page.getByRole('link', { name: /Psalms 119:105/ }).first()).toBeVisible({ timeout: 30_000 });
+
+  // Back online, remove the offline copy: state resets.
+  await ctx.setOffline(false);
+  await page.goto('/settings');
+  await page.getByRole('button', { name: 'Remove offline copy' }).click();
+  await expect(page.getByRole('button', { name: 'Download the Bible' })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('word.offline.v1'))).toBeNull();
+  await ctx.close();
+});

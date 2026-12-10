@@ -190,3 +190,15 @@
   color: var(--primary);
   font-weight: 600;
 }
+.meter {
+  height: 10px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.meterFill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--primary);
+  transition: width var(--dur) var(--ease-out);
+}

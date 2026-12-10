@@ -23,3 +23,4 @@ createRoot(document.getElementById('root')!).render(
 );
 
 registerServiceWorker();
+void import('./lib/offline').then((m) => m.startOfflineAutoUpdate());

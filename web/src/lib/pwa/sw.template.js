@@ -3,7 +3,7 @@
  *  - App shell (built JS/CSS/wasm/icons/fonts/index.html): precached per build, served cache-first.
  *  - Navigations: network first (3 s), then the cached index.html, so the SPA opens offline.
  *  - /content/**: cache-first (URLs carry ?v=<content version>, older versions are pruned); meta.json is network first.
- *    search.db is excluded: the search worker keeps its own copy in OPFS.
+ *    Requests with ?offline=1 (the offline download) bypass it: IndexedDB holds those. search.db is excluded: the search worker keeps its own copy in OPFS.
  *  - Fonts (own /fonts and Google Fonts hosts): stale-while-revalidate.
  *  - Never touched: /__/auth/** (sign-in handler), Firebase / Google APIs, audio hosts, anything non-GET.
  */
@@ -119,6 +119,7 @@ self.addEventListener('fetch', (event) => {
   if (path.startsWith('/content/')) {
     if (path === '/content/search.db') return;
     if (request.headers.has('range')) return;
+    if (url.searchParams.has('offline')) return; // bulk "download the Bible": IndexedDB already stores it, skip the second copy
     event.respondWith(path === '/content/meta.json' ? networkFirst(request, CONTENT, 0) : cacheFirst(request, CONTENT));
     return;
   }

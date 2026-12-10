@@ -13,6 +13,7 @@ Python stdlib only. Output (all JSON is minified UTF-8; see web/AGENTS.md for th
     lexicon/{H|G}/{lo}-{hi}.json      {"H430": {lemma, translit, pron, def, deriv, see:[...]}}   100 numbers per shard
     strongs/{H|G}/{lo}-{hi}.json      {"G25": [firstVerseId, delta, delta, ...]}   occurrence verse ids, delta encoded ascending
     plans/index.json, plans/{id}.json plan summaries and the full WordWideWeb-format plan
+    files.json                        offline file list: {version, count, bytes, searchDbBytes, files:[{p, b}]} (all JSON except meta.json)
     audio/manifest.json               {baseUrl, chapters: {"43003": {file: "John_3", d: seconds, b: bytes}}}
     audio/timings/{book}/{chapter}.json   [verse 1 start ms, verse 2 start ms, ...]
     search.db                         SQLite for sqlite-wasm: verses + verses_fts (fts5), lexicon + lexicon_fts, books
@@ -225,6 +226,7 @@ def export(db_path: Path, out: Path) -> dict:
         "strongs": "Strong's Hebrew and Greek lexicon data is in the public domain.",
     }
     dump(out / "meta.json", meta)
+    write_file_list(out, version)
     files = [p for p in out.rglob("*") if p.is_file()]
     total = sum(p.stat().st_size for p in files)
     print(f"exported {len(files)} files, {total/1e6:.1f} MB, version {version}, search.db "
@@ -263,6 +265,23 @@ def build_search_db(src: sqlite3.Connection, path: Path, books: list[dict]) -> N
     dst.commit()
     dst.execute("VACUUM")
     dst.close()
+
+
+def write_file_list(out: Path, version: str) -> None:
+    """files.json: every JSON file the app needs to read the Bible offline (paths relative to content/, with byte sizes).
+
+    Written after the version hash is taken, so it does not change the version. Excludes search.db (the search worker keeps
+    its own OPFS copy; its size is listed separately) and meta.json (always fetched fresh).
+    """
+    files = []
+    for p in sorted(out.rglob("*.json")):
+        rel = p.relative_to(out).as_posix()
+        if rel in ("meta.json", "files.json"):
+            continue
+        files.append({"p": rel, "b": p.stat().st_size})
+    total = sum(f["b"] for f in files)
+    search = (out / "search.db").stat().st_size
+    dump(out / "files.json", {"version": version, "count": len(files), "bytes": total, "searchDbBytes": search, "files": files})
 
 
 def tree_hash(out: Path) -> str:
