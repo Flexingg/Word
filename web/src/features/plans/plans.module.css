@@ -180,3 +180,60 @@
   outline: 3px solid var(--primary);
   outline-offset: 1px;
 }
+
+/* ---- reading together ---- */
+.partner {
+  display: grid;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--outline-soft);
+}
+.partner:first-of-type {
+  border-top: 0;
+  padding-top: 0;
+}
+.partnerTop {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+}
+.partnerName {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.statusOk {
+  color: var(--primary);
+  font-size: 14px;
+  font-weight: 600;
+}
+.statusBehind {
+  color: var(--tertiary);
+  font-size: 14px;
+  font-weight: 600;
+}
+.textarea {
+  width: 100%;
+  min-height: 140px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--outline);
+  background: var(--surface-1);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  resize: vertical;
+}
+.sheetBody {
+  display: grid;
+  gap: 12px;
+  padding-bottom: 8px;
+}
+.confirmRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}

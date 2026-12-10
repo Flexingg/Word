@@ -64,9 +64,14 @@ export function PlansHome() {
         title="Plans"
         subtitle="Reading plans that fit your life"
         actions={
-          <Button to="/plans/new" icon="plus" size="sm" variant="tonal">
-            Build a plan
-          </Button>
+          <>
+            <Button to="/plans/join" icon="link" size="sm" variant="ghost">
+              Join with a code
+            </Button>
+            <Button to="/plans/new" icon="plus" size="sm" variant="tonal">
+              Build a plan
+            </Button>
+          </>
         }
       />
       {plans.loading ? (
@@ -102,7 +107,8 @@ export function PlansHome() {
             )}
           </section>
           <p className={s.muted}>
-            <Icon name="info" size={14} /> Reading together with partners is on Android for now.
+            <Icon name="user" size={14} /> Reading with a friend? Open a plan you follow to invite them, or{' '}
+            <Link to="/plans/join">join with a code</Link>. Partners are kept on this device.
           </p>
         </>
       )}

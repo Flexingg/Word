@@ -25,6 +25,7 @@ import {
 } from '../../lib/plans/subscribed';
 import { player, toast } from '../../lib/stores';
 import { startOfDayMs } from '../../lib/habit/dates';
+import { PartnersCard } from './Partners';
 import s from './plans.module.css';
 
 const STATUS_WORD: Record<string, string> = { done: 'done', today: 'today', missed: 'not yet read', upcoming: 'coming up', moved: 'moved to another day' };
@@ -247,6 +248,8 @@ export function ActivePlan({ sp, model }: { sp: SubscribedPlan; model: PlansMode
           })}
         </div>
       </section>
+
+      <PartnersCard sp={sp} model={model} />
 
       <div className={s.row}>
         {confirmStop ? (
