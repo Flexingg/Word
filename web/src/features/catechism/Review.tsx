@@ -130,7 +130,14 @@ export default function Review() {
     setParams(v === 'all' ? {} : { c: v }, { replace: true });
   };
 
-  const header = <PageHeader title="Memory review" subtitle="Catechism questions and verses" actions={<IconButton icon="arrow-left" label="Catechisms" to="/catechism" />} />;
+  const fromVerses = filter === 'verses';
+  const header = (
+    <PageHeader
+      title="Memory review"
+      subtitle={fromVerses ? 'Memory verses' : 'Catechism questions and verses'}
+      actions={<IconButton icon="arrow-left" label={fromVerses ? 'Memory verses' : 'Catechisms'} to={fromVerses ? '/memory' : '/catechism'} />}
+    />
+  );
   const filterChips = (
     <div className={s.chips} role="group" aria-label="Review filter">
       <Chip selected={filter === 'all'} onClick={() => setFilter('all')}>
