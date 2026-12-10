@@ -136,8 +136,8 @@ test('two-way folder sync: export, edit in folder, conflict copy, delete, new fi
   await writeFile(page, dir, 'Word/Notes/Ideas/seed.md', '# Seed idea\n\nPlant things #garden\n');
   await page.getByRole('button', { name: 'Sync now' }).click();
   await expect.poll(async () => (await adminList(path)).map(titleOf).sort()).toEqual(['Seed idea', 'Vault note']);
-  files = await readFolder(page, dir);
-  expect(files['Word/Notes/Ideas/seed.md']).toMatch(/^---\nid: "[0-9a-f-]{36}"\n---\n/);
+  // the id is written back once the note is saved (a moment after Firestore has it)
+  await expect.poll(async () => (await readFolder(page, dir))['Word/Notes/Ideas/seed.md']).toMatch(/^---\nid: "[0-9a-f-]{36}"\n---\n/);
 
   // 4. deleting a file deletes the note (a tombstone: the document stays)
   await deleteFile(page, dir, 'Word/Notes/Ideas/seed.md');
