@@ -1,0 +1,84 @@
+.wrap {
+  display: grid;
+  gap: 12px;
+  padding-bottom: 8px;
+}
+.list {
+  display: grid;
+  gap: 8px;
+  max-height: min(520px, 55vh);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.note {
+  display: grid;
+  gap: 3px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+.note:hover {
+  background: var(--surface-3);
+}
+.noteHead {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.noteTitle {
+  flex: 1;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.noteKind {
+  color: var(--primary);
+  font-size: 12px;
+  font-weight: 600;
+}
+.noteSnippet {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 14px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.noteReach {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.empty {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  color: var(--text-muted);
+}
+.empty p {
+  margin: 0;
+}
+.menu {
+  display: grid;
+  padding-bottom: 8px;
+}
+.menuRow {
+  min-height: 48px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+.menuRow:hover {
+  background: var(--surface-2);
+}

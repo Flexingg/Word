@@ -1,22 +1,24 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useLocation, useNavigate, useParams } from 'react-router';
 import { useCollection, useSettings, useWriter, type HighlightColorId } from '../../data';
-import { books, decodeVerseId, formatSelection, formatVerseId, readPath, resolveBookParam, verseId } from '../../lib/bible';
+import { books, decodeVerseId, formatReference, formatSelection, formatVerseId, readPath, resolveBookParam, verseId } from '../../lib/bible';
 import { getChapter, plainText, prefetchChapters, type ChapterContent } from '../../lib/content';
 import { wordCount } from '../../lib/reader/blocks';
 import { HighlightIndex, applyHighlight, type HlRange } from '../../lib/reader/highlights';
 import { toMarginNote } from '../../lib/reader/margin';
+import { shareVerseImage } from '../../lib/reader/verseImage';
 import { hideFromMargin, useHiddenMargin } from '../../lib/reader/marginHidden';
 import { usePrefs } from '../../lib/reader/prefs';
 import { extendTo, noteAnchor, runsOf, shareText, toggleVerse } from '../../lib/reader/selection';
 import type { Visible } from '../../lib/reader/tracker';
 import { KEEP, MAX_LOADED, nextOf, prevOf, sameChapter, type ChapterKey } from '../../lib/reader/window';
-import { openSheet, player, setPosition, savePositionNow, sheetsStore, toast, usePlayer } from '../../lib/stores';
+import { closeSheet, openSheet, player, setPosition, savePositionNow, sheetsStore, toast, usePlayer } from '../../lib/stores';
 import { Button, EmptyState, Spinner } from '../../ui';
 import { BookPicker, PICKER_SHEET_ID } from './BookPicker';
 import { ChapterView, EMPTY_MARKS, type ChapterMarks, type MarginProps } from './ChapterView';
 import { DISPLAY_SHEET_ID, DisplaySheet } from './DisplaySheet';
 import { LEXICON_SHEET_ID, LexiconSheet } from './LexiconSheet';
+import { MORE_SHEET_ID, MoreSheet, NOTES_SHEET_ID, NotesSheet } from './NotesSheets';
 import { ReaderHeader } from './ReaderHeader';
 import { SelectionToolbar } from './SelectionToolbar';
 import { useMemorize } from '../memory/hooks';
@@ -669,6 +671,19 @@ function Reader({ target, verse }: { target: ChapterKey; verse?: number }) {
     }
   };
 
+  const onImage = () => {
+    const ids = [...selectedRef.current].sort((a, b) => a - b);
+    const text = ids.map(verseText).filter(Boolean).join(' ');
+    const label = formatSelection(ids);
+    clearSelection();
+    shareVerseImage(text, label).then(
+      (r) => {
+        if (r === 'downloaded') toast('Image saved', { kind: 'success' });
+      },
+      reportError('Image'),
+    );
+  };
+
   const onListen = () => {
     const first = Math.min(...selectedRef.current);
     const d = decodeVerseId(first);
@@ -702,6 +717,29 @@ function Reader({ target, verse }: { target: ChapterKey; verse?: number }) {
     });
     clearSelection();
   };
+
+  // ---- reader menu: chapter notes and the notes of this book (Android overflow menu + BookNotesSheet) --------------------
+  const addChapterNote = () => {
+    const at = verseId(current.book, current.chapter, 0);
+    const r = noteWriter.put({ kind: 'chapter', title: formatReference({ book: current.book, chapter: current.chapter }), bodyMd: '', tags: [], anchorStart: at, anchorEnd: at });
+    r.done.catch(reportError('Note'));
+    closeSheet(NOTES_SHEET_ID);
+    navigate(`/notes/${r.id}`);
+  };
+  const openNotes = (tab: 'chapter' | 'book') =>
+    openSheet({
+      id: NOTES_SHEET_ID,
+      title: tab === 'chapter' ? 'Chapter notes' : 'Notes in this book',
+      size: 'auto',
+      content: <NotesSheet book={current.book} chapter={current.chapter} initialTab={tab} onNewChapterNote={addChapterNote} />,
+    });
+  const openMore = () =>
+    openSheet({
+      id: MORE_SHEET_ID,
+      title: 'More',
+      size: 'auto',
+      content: <MoreSheet book={current.book} chapter={current.chapter} onAddChapterNote={addChapterNote} onChapterNotes={() => openNotes('chapter')} onBookNotes={() => openNotes('book')} />,
+    });
 
   const openPicker = () => openSheet({ id: PICKER_SHEET_ID, title: 'Go to', size: 'full', content: <BookPicker book={current.book} chapter={current.chapter} /> });
   const openDisplay = () => openSheet({ id: DISPLAY_SHEET_ID, title: 'Reading options', size: 'auto', content: <DisplaySheet /> });
@@ -792,7 +830,7 @@ function Reader({ target, verse }: { target: ChapterKey; verse?: number }) {
 
   return (
     <div className={`${s.reader} ${rs.fontFamily === 'sans' ? s.sans : ''}`} style={style} data-margins={prefs.margins} data-margin-notes={prefs.marginNotes ? 'on' : undefined}>
-      <ReaderHeader ref={headerRef} label={label} onPicker={openPicker} onDisplay={openDisplay} onListen={listenChapter} onLibrary={openLibrary} prevTo={prev ? readPath(prev) : undefined} nextTo={next ? readPath(next) : undefined} />
+      <ReaderHeader ref={headerRef} label={label} onPicker={openPicker} onDisplay={openDisplay} onListen={listenChapter} onLibrary={openLibrary} onMore={openMore} prevTo={prev ? readPath(prev) : undefined} nextTo={next ? readPath(next) : undefined} />
       <CircleReaderBar />
       <div className={s.layerRow}>
         <LayerPicker />
@@ -867,6 +905,7 @@ function Reader({ target, verse }: { target: ChapterKey; verse?: number }) {
           onXrefs={onXrefs}
           onMemorize={onMemorize}
           onCircle={onCircle}
+          onImage={onImage}
           onClear={clearSelection}
         />
       )}

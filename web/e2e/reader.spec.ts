@@ -116,6 +116,7 @@ test('a verse note is created from the selection and opens in the notes editor',
 test('cross references sheet lists verses with previews', async ({ page }) => {
   await openJohn3(page, 'Reader xrefs', '?v=16');
   await number(page, 16).click();
+  await page.getByRole('button', { name: 'More actions' }).click();
   await page.getByRole('button', { name: 'Cross references' }).click();
   const list = page.getByRole('list', { name: 'Cross references' });
   await expect(list.getByRole('link').first()).toBeVisible();
@@ -165,6 +166,7 @@ test('follow-along highlights the verse being read and scrolls to it', async ({ 
 test('listen from here starts the player at the selected verse', async ({ page }) => {
   await openJohn3(page, 'Reader listen', '?v=16');
   await number(page, 16).click();
+  await page.getByRole('button', { name: 'More actions' }).click();
   await page.getByRole('button', { name: 'Listen from here' }).click();
   // The real audio engine loads the chapter first, then reports the verse it starts from.
   const state = () =>
@@ -247,58 +249,279 @@ test('continuous scroll moves steadily down and back up across chapters', async 
 // adding chapters (John 2, John 1 ...) to the stale window; (2) the header kept showing the chapter in the OLD window
 // until the new chapter had loaded, so Next/ArrowLeft acted on the wrong chapter; (3) the scroll to the target was dropped
 // when React had not rendered it yet. CPU throttling and a slow chapter fetch make all three deterministic.
-test.describe('navigation under load', () => {
+test.describe("navigation under load", () => {
   async function throttled(page: Page, rate: number) {
     const cdp = await page.context().newCDPSession(page);
-    await cdp.send('Emulation.setCPUThrottlingRate', { rate });
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate });
   }
-  const domClick = (page: Page, name: string) => page.getByRole('link', { name }).evaluate((el) => (el as HTMLElement).click());
-  const regions = (page: Page) => page.getByRole('region', { name: /^John \d+$/ }).evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')));
+  const domClick = (page: Page, name: string) =>
+    page
+      .getByRole("link", { name })
+      .evaluate((el) => (el as HTMLElement).click());
+  const regions = (page: Page) =>
+    page
+      .getByRole("region", { name: /^John \d+$/ })
+      .evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
 
-  test('Next chapter during a slow load shows the target at once and drops stale extensions', async ({ page }) => {
+  test("Next chapter during a slow load shows the target at once and drops stale extensions", async ({
+    page,
+  }) => {
     test.setTimeout(120_000);
-    await signIn(page, uniqueName('Reader slow'));
+    await signIn(page, uniqueName("Reader slow"));
     await throttled(page, 4);
     // John 4 is slow; everything else is fast, so the window keeps extending backwards (John 2, John 1) meanwhile.
     await page.route(/\/content\/chapters\/43\/4\.json/, async (route) => {
       await new Promise((r) => setTimeout(r, 2500));
       await route.continue();
     });
-    await page.goto('/read/john/3');
-    await expect(page.getByTestId('reader-reference')).toHaveText('John 3', { timeout: 30_000 });
-    await domClick(page, 'Next chapter'); // deliberately while the first back-extension is still in flight
+    await page.goto("/read/john/3");
+    await expect(page.getByTestId("reader-reference")).toHaveText("John 3", {
+      timeout: 30_000,
+    });
+    await domClick(page, "Next chapter"); // deliberately while the first back-extension is still in flight
     // The header follows the navigation immediately, long before John 4 can have loaded.
-    await expect(page.getByTestId('reader-reference')).toHaveText('John 4', { timeout: 2000 });
+    await expect(page.getByTestId("reader-reference")).toHaveText("John 4", {
+      timeout: 2000,
+    });
     await expect(page).toHaveURL(/\/read\/john\/4$/);
-    await expect(page.getByRole('region', { name: 'John 4' })).toBeAttached({ timeout: 30_000 });
+    await expect(page.getByRole("region", { name: "John 4" })).toBeAttached({
+      timeout: 30_000,
+    });
     await page.waitForTimeout(2000);
-    await expect(page.getByTestId('reader-reference')).toHaveText('John 4');
+    await expect(page.getByTestId("reader-reference")).toHaveText("John 4");
     // The old window (John 1-3) must not have been extended or kept: only chapters around John 4 remain.
     const labels = await regions(page);
-    expect(labels).not.toContain('John 1');
-    expect(labels).not.toContain('John 2');
+    expect(labels).not.toContain("John 1");
+    expect(labels).not.toContain("John 2");
     // ArrowLeft goes to the chapter before the one shown.
-    await page.keyboard.press('ArrowLeft');
-    await expect(page.getByTestId('reader-reference')).toHaveText('John 3');
+    await page.keyboard.press("ArrowLeft");
+    await expect(page.getByTestId("reader-reference")).toHaveText("John 3");
     await page.waitForTimeout(1500);
-    await expect(page.getByTestId('reader-reference')).toHaveText('John 3');
+    await expect(page.getByTestId("reader-reference")).toHaveText("John 3");
     await expect(page).toHaveURL(/\/read\/john\/3$/);
   });
 
-  test('6x CPU throttle: Next chapter then ArrowLeft land on John 4 then John 3', async ({ page }) => {
-    test.setTimeout(120_000);
-    await signIn(page, uniqueName('Reader cpu'));
-    await throttled(page, 6);
-    await page.goto('/read/john/3');
-    await expect(page.getByTestId('reader-reference')).toHaveText('John 3', { timeout: 30_000 });
-    await settled(page);
-    await page.getByRole('link', { name: 'Next chapter' }).click();
-    await expect(page.getByTestId('reader-reference')).toHaveText('John 4', { timeout: 30_000 });
-    await expect(page.getByRole('region', { name: 'John 4' })).toBeAttached({ timeout: 30_000 });
-    await page.keyboard.press('ArrowLeft');
-    await expect(page.getByTestId('reader-reference')).toHaveText('John 3', { timeout: 30_000 });
-    await page.waitForTimeout(1500);
-    await expect(page.getByTestId('reader-reference')).toHaveText('John 3');
-    expect((await regions(page)).length).toBeLessThanOrEqual(7);
+  for (const margins of [false, true]) {
+    test(`6x CPU throttle${margins ? " with the margin-notes column on" : ""}: Next chapter then ArrowLeft land on John 4 then John 3`, async ({
+      page,
+    }) => {
+      test.setTimeout(120_000);
+      if (margins)
+        await page.addInitScript(() =>
+          localStorage.setItem(
+            "word.reader.prefs",
+            JSON.stringify({ marginNotes: true }),
+          ),
+        );
+      await signIn(page, uniqueName("Reader cpu"));
+      await throttled(page, 6);
+      await page.goto("/read/john/3");
+      await expect(page.getByTestId("reader-reference")).toHaveText("John 3", {
+        timeout: 30_000,
+      });
+      await settled(page);
+      await page.getByRole("link", { name: "Next chapter" }).click();
+      await expect(page.getByTestId("reader-reference")).toHaveText("John 4", {
+        timeout: 30_000,
+      });
+      await expect(page.getByRole("region", { name: "John 4" })).toBeAttached({
+        timeout: 30_000,
+      });
+      await page.keyboard.press("ArrowLeft");
+      await expect(page.getByTestId("reader-reference")).toHaveText("John 3", {
+        timeout: 30_000,
+      });
+      await page.waitForTimeout(1500);
+      await expect(page.getByTestId("reader-reference")).toHaveText("John 3");
+      expect((await regions(page)).length).toBeLessThanOrEqual(7);
+    });
+  }
+});
+
+// ---- parity extras: selection toolbar at 390px, verse image, chapter / book notes sheets ----------------------------------
+
+test.describe("phone width", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("the selection toolbar fits at 390px and keeps secondary actions in More", async ({
+    page,
+  }) => {
+    await openJohn3(page, "Reader toolbar", "?v=16");
+    await number(page, 16).click();
+    const bar = page.getByRole("toolbar", { name: "Verse actions" });
+    await expect(bar).toBeVisible();
+    const fits = await bar.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const buttons = Array.from(el.querySelectorAll("button")).map((b) =>
+        b.getBoundingClientRect(),
+      );
+      return {
+        pageScroll: document.documentElement.scrollWidth <= window.innerWidth,
+        inside: r.left >= 0 && r.right <= window.innerWidth,
+        buttonsInside: buttons.every(
+          (b) => b.left >= r.left - 1 && b.right <= r.right + 1,
+        ),
+        tall: buttons.every((b) => b.height >= 40 && b.width >= 40),
+      };
+    });
+    expect(fits).toEqual({
+      pageScroll: true,
+      inside: true,
+      buttonsInside: true,
+      tall: true,
+    });
+    // The primary actions are on the bar, the rest sit behind More.
+    for (const name of [
+      "Highlight",
+      "Bookmark",
+      "Add note",
+      "Copy",
+      "Share",
+      "More actions",
+      "Clear selection",
+    ]) {
+      await expect(
+        bar.getByRole("button", { name, exact: true }),
+      ).toBeVisible();
+    }
+    await expect(
+      page.getByRole("button", { name: "Cross references" }),
+    ).toHaveCount(0);
+    await bar.getByRole("button", { name: "More actions" }).click();
+    const more = page.getByRole("group", { name: "More verse actions" });
+    for (const name of [
+      "Listen from here",
+      "Cross references",
+      "Share as image",
+      "Memorize",
+    ])
+      await expect(more.getByRole("button", { name })).toBeVisible();
+    const inside = await more.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return r.left >= 0 && r.right <= window.innerWidth;
+    });
+    expect(inside).toBe(true);
   });
+});
+
+test("share as image renders a PNG and downloads it when the browser cannot share files", async ({
+  page,
+}) => {
+  await openJohn3(page, "Reader image", "?v=16");
+  await number(page, 16).click();
+  await number(page, 17).click();
+  await page.getByRole("button", { name: "More actions" }).click();
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Share as image" }).click(),
+  ]);
+  expect(download.suggestedFilename()).toBe("john-3-16-17.png");
+  const path = await download.path();
+  const { readFileSync } = await import("node:fs");
+  const bytes = readFileSync(path);
+  expect([...bytes.subarray(0, 8)]).toEqual([
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+  ]);
+  expect(bytes.readUInt32BE(16)).toBe(1080); // IHDR width
+  expect(bytes.readUInt32BE(20)).toBe(1080);
+  expect(bytes.length).toBeGreaterThan(10_000); // text was actually drawn, not a flat colour
+  await expect(
+    page.getByRole("toolbar", { name: "Verse actions" }),
+  ).toHaveCount(0);
+});
+
+test("share as image hands a PNG file to navigator.share when available", async ({
+  page,
+}) => {
+  await openJohn3(page, "Reader image share", "?v=16");
+  await page.evaluate(() => {
+    const w = window as unknown as {
+      __shared?: { type: string; name: string; size: number; title?: string }[];
+    };
+    w.__shared = [];
+    Object.defineProperty(navigator, "canShare", {
+      configurable: true,
+      value: (d: ShareData) => !!d.files?.length,
+    });
+    Object.defineProperty(navigator, "share", {
+      configurable: true,
+      value: async (d: ShareData) => {
+        for (const f of d.files ?? [])
+          w.__shared!.push({
+            type: f.type,
+            name: f.name,
+            size: f.size,
+            ...(d.title ? { title: d.title } : {}),
+          });
+      },
+    });
+  });
+  await number(page, 16).click();
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("button", { name: "Share as image" }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => (window as unknown as { __shared: unknown[] }).__shared.length,
+      ),
+    )
+    .toBe(1);
+  const [f] = await page.evaluate(
+    () =>
+      (
+        window as unknown as {
+          __shared: {
+            type: string;
+            name: string;
+            size: number;
+            title: string;
+          }[];
+        }
+      ).__shared,
+  );
+  expect(f).toMatchObject({
+    type: "image/png",
+    name: "john-3-16.png",
+    title: "John 3:16",
+  });
+  expect(f!.size).toBeGreaterThan(10_000);
+});
+
+test("chapter notes and notes in this book are reachable from the reader menu", async ({
+  page,
+}) => {
+  const { uid } = await openJohn3(page, "Reader notes sheets");
+  // Empty state first.
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: /^Chapter notes/ }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Notes in this book" }).click();
+  const sheet = page.getByTestId("reader-notes-sheet");
+  await expect(sheet).toContainText("No notes in John yet.");
+  await sheet.getByRole("button", { name: "Add a chapter note" }).click();
+  await expect(page).toHaveURL(/\/notes\/[\w-]+/);
+  await expect
+    .poll(async () =>
+      (await adminList(`users/${uid}/apps/word/notes`)).map(
+        (d) =>
+          `${d.fields.kind.stringValue}:${d.fields.anchorStart?.integerValue}`,
+      ),
+    )
+    .toEqual(["chapter:43003000"]);
+  await page.goto("/read/john/3");
+  await expect(page.getByTestId("reader-reference")).toHaveText("John 3");
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("button", { name: "Chapter notes (1)" }).click();
+  await expect(
+    sheet.getByRole("radio", { name: /This chapter \(1\)/ }),
+  ).toBeChecked();
+  await expect(
+    sheet.getByRole("list", { name: "Notes on John 3" }),
+  ).toContainText("Attached");
+  await sheet.getByRole("radio", { name: /Whole book \(1\)/ }).click();
+  const list = sheet.getByRole("list", { name: "Notes in John" });
+  await expect(list).toContainText("Chapter 3");
+  await list.getByRole("button").first().click();
+  await expect(page).toHaveURL(/\/notes\/[\w-]+/);
 });

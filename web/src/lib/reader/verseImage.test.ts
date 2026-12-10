@@ -21,9 +21,10 @@ describe('layoutVerse', () => {
     const long = Array.from({ length: 120 }, (_, i) => `word${i}`).join(' ');
     const l = layoutVerse(long, mono);
     expect(l.fontSize).toBeLessThan(64.8);
-    expect(l.fontSize).toBeGreaterThanOrEqual(32.4 - 1e-6);
+    expect(l.fontSize).toBeGreaterThan(32.4 - 2.2); // Android steps by 0.2% and may end one step under the 3% floor
     const huge = layoutVerse(long.repeat(20), mono);
-    expect(huge.fontSize).toBeLessThanOrEqual(32.4 + 2.2);
+    expect(huge.fontSize).toBeLessThanOrEqual(32.4);
+    expect(huge.fontSize).toBeGreaterThan(32.4 - 2.2);
   });
   it('matches the Android geometry for rule, reference and signature', () => {
     const l = layoutVerse('x', mono);

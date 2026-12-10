@@ -92,3 +92,28 @@
 .swatchOn {
   border-color: var(--primary);
 }
+
+.more {
+  display: grid;
+  width: min(100%, 280px);
+  justify-self: end;
+  padding: 6px;
+  border-radius: 20px;
+  animation: lift var(--dur) var(--ease-spring);
+}
+.moreRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+.moreRow:hover {
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+}
