@@ -19,6 +19,9 @@ import { MarkdownView } from './MarkdownView';
 import { Backlinks, PassageSheet, PickBar, RenameBanner, usePassageQuote } from './WikiEditorParts';
 import { headingSlug } from '../../lib/notes/wikiSyntax';
 import { useWikiIndex } from './useWiki';
+import { CameraGlyph, MicGlyph, SlideScanSheet, TranscriptDrawer, useTranscriber } from './Transcribe';
+import { noteSnippet } from '../../lib/notes/transcript';
+import t from './transcribe.module.css';
 import s from './notes.module.css';
 
 const SAVE_DELAY = 700;
@@ -171,6 +174,9 @@ function Editor({ id: routeId, initial, remote, sync }: { id: string | null; ini
   const [titleNow, setTitleNow] = useState(initial.title.trim());
   const [tagDraft, setTagDraft] = useState('');
   const [verseSheet, setVerseSheet] = useState(false);
+  const [scanSheet, setScanSheet] = useState(false);
+  const [drawer, setDrawer] = useState(false);
+  const { tx, state: speech } = useTranscriber();
   const [dirty, setDirty] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
@@ -255,6 +261,19 @@ function Editor({ id: routeId, initial, remote, sync }: { id: string | null; ini
     if (!el) return;
     applyState(fn({ text: el.value, start: el.selectionStart, end: el.selectionEnd }));
     el.focus();
+  }
+
+  /** Transcript sentences and slide text land at the cursor followed by a newline (as on Android). */
+  function insertSnippet(text: string) {
+    if (!text.trim()) return;
+    apply((st) => Edit.insert(st, noteSnippet(text)));
+  }
+  function toggleTranscript() {
+    if (!tx) return;
+    if (!drawer) {
+      setDrawer(true);
+      tx.start();
+    } else tx.toggle();
   }
 
   function onBodyChange(e: React.ChangeEvent<HTMLTextAreaElement>) {
@@ -472,6 +491,14 @@ function Editor({ id: routeId, initial, remote, sync }: { id: string | null; ini
         <IconButton size="sm" icon="notes" label="Quote" onClick={() => apply(Edit.quote)} />
         <IconButton size="sm" icon="link" label="Link" onClick={() => apply(Edit.link)} />
         <IconButton size="sm" icon="read" label="Insert verse" onClick={() => setVerseSheet(true)} />
+        <button type="button" className={t.tbtn} aria-label="Scan slide text" title="Scan slide text" onClick={() => setScanSheet(true)}>
+          <CameraGlyph />
+        </button>
+        {tx && (
+          <button type="button" className={t.tbtn} aria-label="Live sermon transcript" title="Live sermon transcript" aria-pressed={speech.isListening} onClick={toggleTranscript}>
+            <MicGlyph off={!speech.isListening} />
+          </button>
+        )}
       </div>
 
       {picks.length > 0 && <PickBar picks={picks} label={linkQuery !== undefined ? 'Link suggestions' : 'Tag suggestions'} onPick={pick} />}
@@ -539,6 +566,18 @@ function Editor({ id: routeId, initial, remote, sync }: { id: string | null; ini
           applyState(insertAtCursor(st, quote(text, RefText.wikilink(start, end))));
         }}
       />
+      <SlideScanSheet open={scanSheet} onClose={() => setScanSheet(false)} onInsert={insertSnippet} />
+      {tx && drawer && (
+        <TranscriptDrawer
+          tx={tx}
+          state={speech}
+          onInsert={insertSnippet}
+          onClose={() => {
+            setDrawer(false);
+            tx.stop();
+          }}
+        />
+      )}
       <PassageSheet open={passageSheet} hasPassage={f.anchorStart !== undefined || !!f.bookId} onClose={() => setPassageSheet(false)} onAttach={attach} onDetach={detach} />
     </div>
   );
