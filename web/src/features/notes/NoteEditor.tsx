@@ -42,19 +42,25 @@ interface Fields {
 }
 
 function toData(f: Fields): NoteData {
-  const d: NoteData = { kind: f.kind, title: f.title.trim().slice(0, TITLE_MAX), bodyMd: f.body.slice(0, BODY_MAX), tags: f.tags.slice(0, TAGS_MAX) };
-  if (f.anchorStart !== undefined) d.anchorStart = f.anchorStart;
-  if (f.anchorEnd !== undefined) d.anchorEnd = f.anchorEnd;
-  if (f.bookId) d.bookId = f.bookId;
-  if (f.bookTitle) d.bookTitle = f.bookTitle;
-  if (f.bookSection !== undefined) d.bookSection = f.bookSection;
-  if (f.bookStart !== undefined) d.bookStart = f.bookStart;
-  if (f.bookEnd !== undefined) d.bookEnd = f.bookEnd;
-  if (f.bookQuote) d.bookQuote = f.bookQuote;
-  if (f.day) d.day = f.day;
-  if (f.planId) d.planId = f.planId;
-  if (f.planDay !== undefined) d.planDay = f.planDay;
-  return d;
+  // Optional fields are always present (possibly undefined): `put` turns an undefined one into a cleared field, so
+  // detaching a passage really removes the anchor from the stored note.
+  return {
+    kind: f.kind,
+    title: f.title.trim().slice(0, TITLE_MAX),
+    bodyMd: f.body.slice(0, BODY_MAX),
+    tags: f.tags.slice(0, TAGS_MAX),
+    anchorStart: f.anchorStart,
+    anchorEnd: f.anchorEnd,
+    bookId: f.bookId || undefined,
+    bookTitle: f.bookTitle || undefined,
+    bookSection: f.bookSection,
+    bookStart: f.bookStart,
+    bookEnd: f.bookEnd,
+    bookQuote: f.bookQuote || undefined,
+    day: f.day || undefined,
+    planId: f.planId || undefined,
+    planDay: f.planDay,
+  };
 }
 
 const intParam = (v: string | null): number | undefined => (v !== null && /^\d+$/.test(v) ? Number(v) : undefined);

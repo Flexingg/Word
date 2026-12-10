@@ -27,7 +27,7 @@ test('create, edit, tag, link click navigates to the reader, delete and undo', a
   await page.getByRole('radio', { name: 'Preview' }).click();
   const preview = page.getByTestId('note-preview');
   await expect(preview.getByRole('link', { name: 'John 3:16' })).toBeVisible();
-  await expect(preview.getByRole('link', { name: 'Romans 8#28' })).toBeVisible();
+  await expect(preview.getByRole('link', { name: 'Romans 8:28' })).toBeVisible();
   await preview.getByRole('checkbox', { name: /pray/ }).check();
   await expect.poll(async () => JSON.stringify(await adminList(path))).toContain('- [x] pray');
 

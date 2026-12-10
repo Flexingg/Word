@@ -362,6 +362,27 @@ export function GraphCanvas({ graph, centerId, onOpen }: { graph: WikiGraph; cen
     e.preventDefault();
   };
 
+  // Dev builds only: lets e2e tests tap a node on the canvas by id.
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    const w = window as unknown as { __wikiGraph?: unknown };
+    w.__wikiGraph = {
+      client(id: string): { x: number; y: number } | null {
+        const i = graph.indexOf(id);
+        const p = posRef.current;
+        const cv = canvas.current;
+        if (i < 0 || !p || !cv) return null;
+        const rect = cv.getBoundingClientRect();
+        const v = view.current;
+        return { x: rect.left + rect.width / 2 + v.px + p.x[i]! * v.scale, y: rect.top + rect.height / 2 + v.py + p.y[i]! * v.scale };
+      },
+      ids: () => graph.nodes.map((n) => n.id),
+    };
+    return () => {
+      delete w.__wikiGraph;
+    };
+  }, [graph]);
+
   const sel = selected >= 0 ? graph.nodes[selected] : undefined;
   return (
     <div ref={box} className={s.graphBox} data-testid="graph-box" data-nodes={graph.nodes.length} data-settled={done ? 'true' : 'false'}>
