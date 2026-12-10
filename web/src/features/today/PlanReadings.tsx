@@ -1,12 +1,12 @@
 import { Link } from 'react-router';
 import { Button, Card, Icon } from '../../ui';
 import { books, readPath } from '../../lib/bible';
-import { chapterKey, dayChapters } from '../../lib/plans/model';
+import { chapterKey, dayChapters, type ChapterRef } from '../../lib/plans/model';
 import { nextUndone, readingComplete, type TodayPlanReading } from '../../lib/plans/subscribed';
 import { player } from '../../lib/stores';
 import s from './today.module.css';
 
-function Reading({ r }: { r: TodayPlanReading }) {
+function Reading({ r, many }: { r: TodayPlanReading; many: boolean }) {
   const complete = readingComplete(r);
   const chapters = dayChapters(r.day);
   const next = nextUndone(r) ?? chapters[0];
@@ -55,7 +55,7 @@ function Reading({ r }: { r: TodayPlanReading }) {
               player.setQueue(rest);
             }}
           >
-            Listen to all
+            {many ? 'Listen' : 'Listen to all'}
           </Button>
         </div>
       )}
@@ -63,12 +63,45 @@ function Reading({ r }: { r: TodayPlanReading }) {
   );
 }
 
+/** The chapters of today's readings that are not done yet, across plans, each once, in plan order (Android `onListenAll`). */
+export function listenQueue(readings: TodayPlanReading[]): ChapterRef[] {
+  const seen = new Set<number>();
+  const out: ChapterRef[] = [];
+  for (const r of readings) {
+    if (readingComplete(r)) continue;
+    for (const c of dayChapters(r.day)) {
+      const k = chapterKey(c);
+      if (seen.has(k) || r.doneChapters.has(k)) continue;
+      seen.add(k);
+      out.push(c);
+    }
+  }
+  return out;
+}
+
 export function PlanReadings({ readings, hasSubscriptions }: { readings: TodayPlanReading[]; hasSubscriptions: boolean }) {
+  const queue = listenQueue(readings);
   return (
     <Card variant="surface" className={s.block} aria-label="Today's plan readings" data-testid="plan-readings">
-      <h3 className={s.tileTitle}>Today's plan readings</h3>
+      <div className={s.blockHead}>
+        <h3 className={s.tileTitle}>Today's plan readings</h3>
+        {readings.length > 1 && queue.length > 0 && (
+          <Button
+            size="sm"
+            icon="listen"
+            onClick={() => {
+              const [first, ...rest] = queue;
+              if (!first) return;
+              player.play(first);
+              player.setQueue(rest);
+            }}
+          >
+            Listen to all
+          </Button>
+        )}
+      </div>
       {readings.length > 0 ? (
-        readings.map((r) => <Reading key={r.sub.plan.id} r={r} />)
+        readings.map((r) => <Reading key={r.sub.plan.id} r={r} many={readings.length > 1} />)
       ) : (
         <>
           <p className={s.muted}>

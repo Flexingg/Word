@@ -8,9 +8,11 @@ import { usePlanAutoComplete, usePlans, useTodayReadings } from '../../lib/plans
 import { loadResume } from '../../lib/audio/resume';
 import { player, usePlayer, usePosition } from '../../lib/stores';
 import { Button, Card, Icon, PageHeader, Spinner } from '../../ui';
+import { DayNoteCard } from './DayNoteCard';
 import { GoalRing } from './GoalRing';
 import { MilestoneHost } from './MilestoneHost';
 import { PlanReadings } from './PlanReadings';
+import { ReminderPrompt } from './ReminderPrompt';
 import { StreakCard } from './StreakCard';
 import { VerseCard } from './VerseCard';
 import s from './today.module.css';
@@ -23,7 +25,7 @@ function greeting(d = new Date()): string {
   return h < 5 ? 'Peace to you' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
 }
 
-/** Today: continue card, daily goal ring, streak, verse of the day, today's plan readings and milestone celebrations. */
+/** Today: continue card, daily goal ring, streak, verse of the day, today's plan readings, today's note, the reminder prompt and milestone celebrations. */
 export default function TodayPage() {
   const { user } = useAuth();
   const pos = usePosition();
@@ -125,6 +127,8 @@ export default function TodayPage() {
           <MemoryDueCard />
         </Suspense>
         <PlanReadings readings={readings} hasSubscriptions={plans.subs.length > 0} />
+        <DayNoteCard date={plans.today} />
+        <ReminderPrompt />
         <Suspense fallback={null}>
           <CirclesCard />
         </Suspense>
