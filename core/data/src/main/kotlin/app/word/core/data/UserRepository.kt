@@ -257,8 +257,30 @@ class UserRepository @Inject constructor(
     }
 
     /** Fire-and-forget save that is not cancelled with the calling screen. */
-    fun saveNoteDetached(note: Note) {
-        scope.launch { saveNote(note) }
+    // Order editor writes through screen transitions, including a delete during autosave.
+    private var lastEditorWrite: kotlinx.coroutines.Job? = null
+
+    @Synchronized
+    private fun enqueueEditorWrite(block: suspend () -> Unit) {
+        val previous = lastEditorWrite
+        lastEditorWrite = scope.launch {
+            previous?.join()
+            block()
+        }
+    }
+
+    fun saveNoteDetached(note: Note, finished: (Boolean) -> Unit = {}) {
+        enqueueEditorWrite {
+            val saved = try {
+                saveNote(note)
+                true
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                false
+            }
+            kotlinx.coroutines.withContext(Dispatchers.Main.immediate) { finished(saved) }
+        }
     }
 
     /** Soft-deletes (the exported file is removed by the next sync) and announces it for Undo. */
@@ -269,7 +291,7 @@ class UserRepository @Inject constructor(
     }
 
     fun deleteNoteDetached(id: String) {
-        scope.launch { deleteNote(id) }
+        enqueueEditorWrite { deleteNote(id) }
     }
 
     /** Undo for [deleteNote]; re-creates the row if a sync already purged it. */

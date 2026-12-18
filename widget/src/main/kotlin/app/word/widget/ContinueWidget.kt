@@ -77,3 +77,25 @@ private fun ContinueContent(data: ContinueData?) {
         }
     }
 }
+
+class StudyShortcutsWidget : GlanceAppWidget() {
+    override suspend fun provideGlance(context: Context, id: GlanceId) {
+        provideContent {
+            GlanceTheme {
+                Column(
+                    modifier = GlanceModifier.fillMaxSize().background(GlanceTheme.colors.widgetBackground).cornerRadius(20.dp).padding(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    for ((label, route) in listOf("Search Scripture" to "search", "Review memory" to "memory", "Your progress" to "progress")) {
+                        Text(label, modifier = GlanceModifier.clickable(actionStartActivity(deepLink(context, "word://$route"))).padding(9.dp),
+                            style = TextStyle(color = GlanceTheme.colors.primary, fontSize = 15.sp, fontWeight = FontWeight.Medium))
+                    }
+                }
+            }
+        }
+    }
+}
+
+class StudyShortcutsReceiver : GlanceAppWidgetReceiver() {
+    override val glanceAppWidget: GlanceAppWidget = StudyShortcutsWidget()
+}

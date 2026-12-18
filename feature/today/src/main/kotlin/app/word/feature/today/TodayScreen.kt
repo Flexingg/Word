@@ -96,6 +96,7 @@ fun TodayScreen(
     onAskDonkey: (() -> Unit)? = null,
     /** The "Your circles" card (supplied by the app, null when Circles is not in this build). */
     circlesCard: (@Composable () -> Unit)? = null,
+    readingGoal: @Composable () -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: TodayViewModel = hiltViewModel(),
 ) {
@@ -121,7 +122,16 @@ fun TodayScreen(
 
         if (onOpenSearch != null) {
             fluidItem(appear, "quick-search", n++) {
-                QuickSearchBar(onOpenSearch = onOpenSearch, onAskDonkey = onAskDonkey)
+                Column {
+                    QuickSearchBar(onOpenSearch = onOpenSearch, onAskDonkey = onAskDonkey)
+                    readingGoal()
+                    val pref = androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("navigation", 0)
+                    val tip = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(!pref.getBoolean("tip", false)) }
+                    if (tip.value) TextButton(onClick = {
+                        tip.value = false
+                        pref.edit().putBoolean("tip", true).apply()
+                    }) { Text("Hold any bottom tab for shortcuts and help. Got it") }
+                }
             }
         }
 

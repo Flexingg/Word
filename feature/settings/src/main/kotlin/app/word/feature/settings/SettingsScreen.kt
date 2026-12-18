@@ -60,6 +60,7 @@ import app.word.core.designsystem.scriptureTextStyle
 
 @Composable
 fun SettingsScreen(
+    extras: @Composable () -> Unit = {},
     modifier: Modifier = Modifier,
     /** Opens the memory verses deck; null leaves the entry out. */
     onOpenMemory: (() -> Unit)? = null,
@@ -91,6 +92,7 @@ fun SettingsScreen(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         AccountSection()
+        extras()
 
         HabitSection(viewModel, appear)
 

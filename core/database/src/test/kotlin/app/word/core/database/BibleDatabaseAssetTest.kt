@@ -51,6 +51,10 @@ class BibleDatabaseAssetTest {
     @Test fun lexiconAndConcordanceAndCrossRefs() = runBlocking {
         assertEquals("ἀγάπη", db.lexiconDao().entry("G26")!!.lemma)
         assertEquals(106, db.lexiconDao().occurrenceCount("G26"))
+        val john = db.lexiconDao().occurrences("G26", 200, 0, 43, 43)
+        assertTrue(john.isNotEmpty() && john.all { it.book == 43 })
+        assertEquals(john.size, db.lexiconDao().occurrenceCount("G26", 43, 43))
+        assertEquals(john.drop(1), db.lexiconDao().occurrences("G26", 200, 1, 43, 43))
         assertEquals(10, db.lexiconDao().occurrences("G26", 10, 0).size)
         assertEquals(45005008, db.crossRefDao().forVerse(43003016).first().toStart)
         assertTrue(db.metaDao().all().isNotEmpty())

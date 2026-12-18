@@ -90,4 +90,14 @@ class MemoryDaoTest {
         }
         assertEquals(listOf("memoryCards" to "a", "memoryReviews" to "a_7"), queued)
     }
+
+    @Test fun undoGuardsAgainstLaterChangesAndRestoresReviewLog() = runBlocking {
+        dao.insert(card("a"))
+        dao.applyReview(card("a", updated = 10, due = 90), review("a", 10))
+        assertEquals(false, dao.undoReview(card("a"), 9))
+        assertEquals(1, dao.reviews().size)
+        assertEquals(true, dao.undoReview(card("a", updated = 12), 10))
+        assertEquals(10L, dao.card("a")!!.due)
+        assertEquals(0, dao.reviews().size)
+    }
 }

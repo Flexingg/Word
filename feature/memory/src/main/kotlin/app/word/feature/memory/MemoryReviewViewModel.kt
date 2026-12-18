@@ -72,11 +72,49 @@ class MemoryReviewViewModel @Inject constructor(
     private var queue = ReviewQueue(emptyList())
     private var summary = SessionSummary()
     private var grading = false
+    private data class Previous(val cards: List<MemoryCard>, val summary: SessionSummary, val at: Long)
+    private var previous: Previous? = null
+    val canUndo = MutableStateFlow(false)
+
+    fun undo() {
+        val last = previous ?: return
+        if (grading) return
+        grading = true
+        viewModelScope.launch {
+            try {
+                if (repo.undo(last.cards.first(), last.at)) {
+                    queue = ReviewQueue(last.cards)
+                    summary = last.summary
+                }
+                previous = null
+                canUndo.value = false
+                showNext()
+            } finally { grading = false }
+        }
+    }
+
+    fun snooze() {
+        val current = queue.current ?: return
+        if (grading) return
+        grading = true
+        viewModelScope.launch {
+            try {
+                repo.snooze(current)
+                previous = null
+                canUndo.value = false
+                queue.skip()
+                showNext()
+            } finally { grading = false }
+        }
+    }
 
     init { start() }
 
     /** Begins a fresh session with whatever is due now. */
     fun start() {
+        if (grading) return
+        previous = null
+        canUndo.value = false
         viewModelScope.launch {
             val now = System.currentTimeMillis()
             queue = ReviewQueue(repo.queue(now, filterId))
@@ -87,7 +125,7 @@ class MemoryReviewViewModel @Inject constructor(
 
     /** Reviews only the cards of catechism [id], or everything again for null. */
     fun setFilter(id: String?) {
-        if (id == filterId) return
+        if (grading || id == filterId) return
         filterId = id
         start()
     }
@@ -107,6 +145,8 @@ class MemoryReviewViewModel @Inject constructor(
             try {
                 val now = System.currentTimeMillis()
                 val updated = repo.review(shown.card, rating, now)
+                previous = Previous(queue.snapshot(), summary, now)
+                canUndo.value = true
                 summary = summary.plus(rating, wasNew = shown.card.isNew, now = now)
                 queue.answered(updated, now)
                 showNext()

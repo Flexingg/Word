@@ -14,6 +14,16 @@ object FtsQuery {
     fun terms(raw: String): List<String> =
         normalize(raw).lowercase().split(' ').filter { it.isNotEmpty() }
 
+    fun advanced(raw: String, prefixLast: Boolean = true): String? {
+        // Only allow an explicit uppercase OR outside quoted phrases.
+        val alternatives = Regex("""\s+OR\s+""").toPattern()
+        if ('"' !in raw && alternatives.matcher(raw).find()) {
+            return alternatives.split(raw).mapNotNull { build(it, prefixLast = false) }
+                .joinToString(" OR ").ifBlank { null }
+        }
+        return build(raw, prefixLast)
+    }
+
     /**
      * Builds a MATCH expression: every term must match (implicit AND). The last term is prefix-matched when
      * [prefixLast] is set (search-as-you-type). A quoted section `"a b"` becomes a phrase query.

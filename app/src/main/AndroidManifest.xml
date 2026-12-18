@@ -16,6 +16,8 @@
     <uses-permission android:name="com.cor925.permission.DONKEY_BRIDGE" />
 
     <queries>
+        <intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent>
+        <intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.HOME" /></intent>
         <provider android:authorities="com.cor925.salt.donkey" />
         <provider android:authorities="com.bytelog.app.donkey" />
         <provider android:authorities="com.cor925.centsible.donkey" />
@@ -33,6 +35,11 @@
         android:supportsRtl="true"
         android:enableOnBackInvokedCallback="true"
         android:theme="@style/Theme.Word">
+        <service android:name=".ReadingGateService" android:label="Word reading goal"
+            android:exported="true" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/reading_gate" />
+        </service>
         <activity
             android:name=".MainActivity"
             android:exported="true"

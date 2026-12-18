@@ -34,7 +34,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-enum class ScopeFilter { ALL, OT, NT, BOOK }
+enum class ScopeFilter { ALL, OT, NT, BOOK, LAW, HISTORY, POETRY, PROPHETS, GOSPELS, LETTERS }
 
 enum class SearchDomain(val label: String) {
     ALL("All"),
@@ -54,6 +54,7 @@ data class ResultRow(val verseId: VerseId, val label: String, val text: String, 
 data class SearchUiState(
     val query: String = "",
     val domain: SearchDomain = SearchDomain.ALL,
+    val detail: String = "",
     val filter: ScopeFilter = ScopeFilter.ALL,
     val book: Book? = null,
     val books: List<Book> = emptyList(),
@@ -89,6 +90,11 @@ class SearchViewModel @Inject constructor(
     private var pageJob: Job? = null
     private val queryFlow = MutableStateFlow(_state.value.query)
     private val scopeFlow = MutableStateFlow(SearchScope.ALL)
+    private val detail = MutableStateFlow("")
+    fun setDetail(value: String) {
+        detail.value = value
+        _state.update { it.copy(detail = value) }
+    }
     private val domainFlow = MutableStateFlow(SearchDomain.ALL)
 
     init {
@@ -105,18 +111,21 @@ class SearchViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
-            combine(queryFlow.debounce(DEBOUNCE_MS), scopeFlow, domainFlow) { q, s, d -> Triple(q, s, d) }
+            combine(queryFlow.debounce(DEBOUNCE_MS), scopeFlow, domainFlow, detail) { q, s, d, _ -> Triple(q, s, d) }
                 .collectLatest { (q, scope, domain) -> runSearch(q, scope, domain) }
         }
     }
 
     fun onQueryChange(q: String) {
+        if (q == queryFlow.value) return
+        pageJob?.cancel()
         _state.update { it.copy(query = q, loading = q.isNotBlank()) }
         updateReference(q)
         queryFlow.value = q
     }
 
     fun setDomain(domain: SearchDomain) {
+        setDetail("")
         _state.update { it.copy(domain = domain) }
         domainFlow.value = domain
     }
@@ -127,6 +136,12 @@ class SearchViewModel @Inject constructor(
             ScopeFilter.ALL -> SearchScope.ALL
             ScopeFilter.OT -> SearchScope.OT
             ScopeFilter.NT -> SearchScope.NT
+            ScopeFilter.LAW -> SearchScope(1, 5)
+            ScopeFilter.HISTORY -> SearchScope(6, 17)
+            ScopeFilter.POETRY -> SearchScope(18, 22)
+            ScopeFilter.PROPHETS -> SearchScope(23, 39)
+            ScopeFilter.GOSPELS -> SearchScope(40, 43)
+            ScopeFilter.LETTERS -> SearchScope(45, 65)
             ScopeFilter.BOOK -> SearchScope.book(book?.id ?: 1)
         }
     }
@@ -195,9 +210,9 @@ class SearchViewModel @Inject constructor(
         val (header, verseResults) = if (runVerses) {
             if (code != null) {
                 val entry = bible.lexicon(code)
-                val count = bible.occurrenceCount(code)
+                val count = bible.occurrenceCount(code, scope)
                 val h = StrongsHeader(code, entry?.lemma.orEmpty(), entry?.translit.orEmpty(), count)
-                val page = bible.occurrences(code, PAGE, 0).map { ResultRow(it.verseId, label(it.verseId), it.text, it.highlights) }
+                val page = bible.occurrences(code, PAGE, 0, scope).map { ResultRow(it.verseId, label(it.verseId), it.text, it.highlights) }
                 h to page
             } else {
                 val page = bible.search(q, scope, PAGE, 0).map { ResultRow(it.verseId, label(it.verseId), it.text, it.matches) }
@@ -226,17 +241,18 @@ class SearchViewModel @Inject constructor(
         }
 
         val noteHits = if (runNotes) {
-            userRepo.observeNotes(query = q).first().take(if (domain == SearchDomain.ALL) 3 else 50)
+            userRepo.observeNotes(query = q, kind = app.word.core.model.NoteKind.entries.find { it.name == detail.value }).first().take(if (domain == SearchDomain.ALL) 3 else 50)
         } else {
             emptyList()
         }
 
         val markHits = if (runMarks) {
-            userRepo.searchMarks(q, scope.minBook, scope.maxBook).take(if (domain == SearchDomain.ALL) 3 else 50)
+            userRepo.searchMarks(q, scope.minBook, scope.maxBook).filter { detail.value.isBlank() || it.kind.name == detail.value }.take(if (domain == SearchDomain.ALL) 3 else 50)
         } else {
             emptyList()
         }
 
+        if (queryFlow.value.trim() != q) return
         _state.update {
             it.copy(
                 strongs = header,
@@ -263,7 +279,7 @@ class SearchViewModel @Inject constructor(
         pageJob = viewModelScope.launch {
             val code = StrongsCode.parse(q)
             val page = if (code != null) {
-                bible.occurrences(code, PAGE, offset).map { ResultRow(it.verseId, label(it.verseId), it.text, it.highlights) }
+                bible.occurrences(code, PAGE, offset, scope).map { ResultRow(it.verseId, label(it.verseId), it.text, it.highlights) }
             } else {
                 bible.search(q, scope, PAGE, offset).map { ResultRow(it.verseId, label(it.verseId), it.text, it.matches) }
             }

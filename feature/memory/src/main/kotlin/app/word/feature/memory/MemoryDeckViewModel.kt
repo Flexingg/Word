@@ -39,6 +39,8 @@ class MemoryDeckViewModel @Inject constructor(
     catechismRepo: CatechismRepository,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
+    val retention = MutableStateFlow("")
+    fun refreshRetention() { viewModelScope.launch { retention.value = repo.weeklyRecall() } }
     val query = MutableStateFlow("")
     val filter = MutableStateFlow(DeckFilter.ALL)
 

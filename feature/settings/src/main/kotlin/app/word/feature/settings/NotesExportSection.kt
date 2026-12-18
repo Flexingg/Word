@@ -21,6 +21,10 @@ import androidx.compose.material3.Text
 import app.word.core.designsystem.fluid.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import app.word.core.data.backup.RecoveryWorker
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -131,6 +135,42 @@ internal fun NotesExportSection(viewModel: SettingsViewModel) {
             FilledTonalButton(onClick = { openBackup.launch(arrayOf("application/json", "text/*", "*/*")) }) { Text("Restore…") }
         }
     }
+
+    val prefs = remember { context.getSharedPreferences(RecoveryWorker.KEY, 0) }
+    var enabled by remember { mutableStateOf(prefs.getBoolean("enabled", false)) }
+    var copies by remember { mutableStateOf(RecoveryWorker.copies(context)) }
+    var failed by remember { mutableStateOf(prefs.getBoolean("failed", false)) }
+    var deleting by remember { mutableStateOf(false) }
+    androidx.compose.runtime.DisposableEffect(prefs) {
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+            copies = RecoveryWorker.copies(context)
+            failed = prefs.getBoolean("failed", false)
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    SettingSwitch("Daily recovery copies", "Keep the latest three Word backups privately on this phone, including notes and prayers. Copies may contain deleted entries and are lost on uninstall. Export separately before changing devices.", enabled) {
+        enabled = it
+        RecoveryWorker.enable(context, it)
+    }
+    if (enabled && failed) Text("Last backup failed. Check available storage.")
+    if (enabled && copies.isEmpty()) Text("Waiting for the first daily backup.")
+    copies.forEach { file ->
+        TextButton(onClick = { viewModel.inspectBackup(android.net.Uri.fromFile(file)) }) {
+            Text("Review backup · " + WHEN.format(Instant.ofEpochMilli(file.lastModified()).atZone(ZoneId.systemDefault())))
+        }
+    }
+    if (!enabled && copies.isNotEmpty()) TextButton(onClick = { deleting = true }) { Text("Delete local recovery copies") }
+    if (deleting) AlertDialog(
+        onDismissRequest = { deleting = false }, title = { Text("Delete all recovery copies?") },
+        text = { Text("Your current data and exported files will stay.") },
+        confirmButton = { TextButton(onClick = {
+            copies.forEach { it.delete() }
+            copies = RecoveryWorker.copies(context)
+            deleting = false
+        }) { Text("Delete copies") } },
+        dismissButton = { TextButton(onClick = { deleting = false }) { Text("Cancel") } },
+    )
 
     pending?.let { p -> RestoreDialog(p, viewModel) }
 }

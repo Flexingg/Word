@@ -133,6 +133,24 @@ class MemoryRepository @Inject constructor(
         return updated
     }
 
+    suspend fun undo(card: MemoryCard, at: Long): Boolean =
+        dao.undoReview(card.copy(updated = System.currentTimeMillis()).toEntity(), at)
+
+    suspend fun snooze(card: MemoryCard) {
+        val now = System.currentTimeMillis()
+        val current = dao.card(card.id) ?: return
+        if (!current.deleted && current.updated == card.updated) {
+            dao.update(current.copy(updated = now, due = now + 3600000L))
+        }
+    }
+
+    suspend fun weeklyRecall(): String {
+        val reviews = dao.recentReviews(System.currentTimeMillis() - 7 * DAY_MS)
+        val recalled = reviews.count { it.rating != ReviewRating.AGAIN.value }
+        return if (reviews.isEmpty()) "No reviews in the last 7 days"
+        else "Last 7 days · $recalled of ${reviews.size} recalled (${100 * recalled / reviews.size}%)"
+    }
+
     suspend fun delete(id: String, now: Long = System.currentTimeMillis()) = dao.softDelete(id, now)
 
     /** Makes the card brand new again (keeps the verse and the review log). */
@@ -179,7 +197,7 @@ object MemoryQueue {
      */
     fun build(cards: List<MemoryCard>, now: Long, newAllowance: Int): List<MemoryCard> {
         val due = cards.filter { !it.isNew && it.isDue(now) }.sortedBy { it.schedule.due }
-        val fresh = cards.filter { it.isNew }.sortedBy { it.created }.take(newAllowance)
+        val fresh = cards.filter { it.isNew && it.isDue(now) }.sortedBy { it.created }.take(newAllowance)
         return due + fresh
     }
 }

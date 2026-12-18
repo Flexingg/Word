@@ -90,4 +90,18 @@ class HabitDaoTest {
         dao.deleteCustomPlan("custom-1")
         assertNull(dao.customPlan("custom-1")); assertTrue(dao.subscribed().isEmpty())
     }
+
+    @Test fun readingGateExcludesListeningAndUsesHalfOpenDates() = runBlocking {
+        val dao = db.habitDao()
+        dao.upsertSession(session(1000, 30))
+        dao.upsertSession(session(1000, 30, "LISTEN"))
+        dao.upsertSession(session(60000, 20))
+        dao.markRead(43003, 1000)
+        dao.markRead(43003, 5000)
+        dao.markListened(43004, 5000)
+        dao.markRead(43005, 60000)
+        assertEquals(1, dao.readChapters(1000, 60000).first())
+        assertEquals(listOf(30), dao.readingSessions(1000, 60000).first().map { it.seconds })
+        assertEquals(3, dao.studyLog().first().size)
+    }
 }

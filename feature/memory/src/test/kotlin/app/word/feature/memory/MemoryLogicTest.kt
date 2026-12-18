@@ -97,4 +97,12 @@ class MemoryLogicTest {
         assertEquals(2, s.byRating[ReviewRating.GOOD]); assertEquals(5, s.minutes)
         assertEquals(0f, SessionSummary().recalled, 0f)
     }
+
+    @Test fun recallKeepsLaterWordsAligned() {
+        val result = compareRecall("In the beginning, God", "in beginning GOD")
+        assertEquals(listOf(true, false, true, true), result.map { it.correct })
+        assertEquals("the", result[1].expected)
+        assertEquals(null, compareRecall("one two", "one extra two")[1].expected)
+        assertEquals(1, compareRecall("faith hope", "faith love").count { !it.correct })
+    }
 }
