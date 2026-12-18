@@ -83,3 +83,51 @@ test('pray now steps through today\'s prayers', async ({ page }) => {
   await expect(page.getByText('Amen')).toBeVisible();
   await expect(page.getByText(/prayed through 1 of 2/)).toBeVisible();
 });
+
+test('manage members, edit a person and keep the prayer after removal', async ({ page }) => {
+  const { uid } = await signIn(page, uniqueName('Prayer People'));
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await page.goto('/prayer');
+  await page.getByRole('tab', { name: /People/ }).click();
+  for (const name of ['Anna', 'Ben']) {
+    await button('Add person').click();
+    await page.getByLabel('Name', { exact: true }).fill(name);
+    if (name === 'Anna') {
+      for (const group of ['Family', 'Church']) {
+        await page.getByLabel('New group name').fill(group);
+        await button('Add group').click();
+        await expect(page.getByRole('dialog').getByRole('button', { name: group })).toHaveAttribute('aria-pressed', 'true');
+      }
+    }
+    await button('Save person').click();
+  }
+  await button('Groups').click();
+  await button('Manage members (1)').first().click();
+  await page.getByLabel('Anna').uncheck();
+  await page.getByLabel('Find members').fill('Ben');
+  await page.getByLabel('Ben').check();
+  await button('Save members').click();
+  await page.keyboard.press('Escape');
+  const anna = page.getByTestId('person').filter({ hasText: 'Anna' });
+  await expect(anna).toContainText('Church');
+  await expect(anna).not.toContainText('Family');
+  await expect(page.getByTestId('person').filter({ hasText: 'Ben' })).toContainText('Family');
+  await anna.click();
+  await page.getByLabel('Name', { exact: true }).fill('Anna B');
+  await button('Save person').click();
+  await anna.click();
+  await page.getByRole('link', { name: 'Add prayer for Anna B' }).click();
+  await page.getByLabel('Prayer title').fill('Healing');
+  await page.getByRole('link', { name: 'Back to prayers' }).click();
+  await expect(page.getByRole('region', { name: 'Anna B' })).toContainText('Healing');
+  await page.getByRole('tab', { name: /People/ }).click();
+  await anna.click();
+  await button('Delete person').click();
+  await button('Cancel').click();
+  await button('Delete person').click();
+  await button('Confirm deletion').click();
+  await expect(anna).toHaveCount(0);
+  await expect.poll(async () => (await adminList(`users/${uid}/apps/word/prayers`))[0]?.fields.personId).toBeUndefined();
+  await page.getByRole('tab', { name: /Praying/ }).click();
+  await expect(page.getByRole('region', { name: 'My prayer life' })).toContainText('Healing');
+});

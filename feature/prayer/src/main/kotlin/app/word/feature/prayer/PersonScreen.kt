@@ -179,7 +179,7 @@ fun PersonScreen(
             text = {
                 Text(
                     if (count == 0) "${person.name} will be removed from your prayer list."
-                    else "${person.name} and the $count prayer${if (count == 1) "" else "s"} for them will be deleted.",
+                    else "${person.name} will be removed. All linked prayers ($count), answers and reminders will stay in your prayer list.",
                 )
             },
             confirmButton = { TextButton(onClick = { confirmDelete = false; viewModel.delete(); onBack() }) { Text("Delete") } },

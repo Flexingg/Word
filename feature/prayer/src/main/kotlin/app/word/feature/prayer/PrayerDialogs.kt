@@ -11,12 +11,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Checkbox
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Event
+import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -29,7 +32,6 @@ import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -76,10 +78,22 @@ internal fun PersonDialog(
     onSave: (name: String, note: String, groupIds: List<String>) -> Unit,
     onDismiss: () -> Unit,
     initialGroupId: String? = null,
+    onRemove: (() -> Unit)? = null,
 ) {
+    var removing by rememberSaveable { mutableStateOf(false) }
+    if (removing && initial != null && onRemove != null) {
+        AlertDialog(
+            onDismissRequest = { removing = false },
+            title = { Text("Remove ${initial.name}?") },
+            text = { Text("Their note and group memberships will be removed. Their prayers, answers and reminders will stay.") },
+            confirmButton = { TextButton(onClick = { onRemove(); onDismiss() }) { Text("Delete person") } },
+            dismissButton = { TextButton(onClick = { removing = false }) { Text("Cancel") } },
+        )
+        return
+    }
     var name by rememberSaveable { mutableStateOf(initial?.name.orEmpty()) }
     var note by rememberSaveable { mutableStateOf(initial?.note.orEmpty()) }
-    val chosen = remember { mutableStateListOf<String>().apply { addAll(initial?.groupIds ?: listOfNotNull(initialGroupId)) } }
+    var chosen by rememberSaveable { mutableStateOf(initial?.groupIds ?: listOfNotNull(initialGroupId)) }
     var newGroup by rememberSaveable { mutableStateOf<String?>(null) }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -99,7 +113,7 @@ internal fun PersonDialog(
                     groups.forEach { g ->
                         FilterChip(
                             selected = g.id in chosen,
-                            onClick = { if (g.id in chosen) chosen.remove(g.id) else chosen.add(g.id) },
+                            onClick = { chosen = if (g.id in chosen) chosen - g.id else chosen + g.id },
                             label = { Text(g.name) },
                         )
                     }
@@ -119,7 +133,7 @@ internal fun PersonDialog(
                             modifier = Modifier.weight(1f),
                         )
                         IconButton(onClick = {
-                            if (text.isNotBlank()) onAddGroup(text) { id -> if (id !in chosen) chosen.add(id) }
+                            if (text.isNotBlank()) onAddGroup(text) { id -> if (id !in chosen) chosen = chosen + id }
                             newGroup = null
                         }) { Icon(Icons.Outlined.Check, "Add group") }
                     }
@@ -132,6 +146,9 @@ internal fun PersonDialog(
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                     modifier = Modifier.fillMaxWidth(),
                 )
+                if (onRemove != null) {
+                    TextButton(onClick = { removing = true }) { Text("Delete person", color = MaterialTheme.colorScheme.error) }
+                }
             }
         },
         confirmButton = {
@@ -146,6 +163,8 @@ internal fun PersonDialog(
 /** Lists the user's groups to rename or delete, adds new ones, and offers common names until they exist. */
 @Composable
 internal fun GroupsDialog(
+    people: List<PrayerPerson>,
+    onMembers: (String, Map<String, Boolean>) -> Unit,
     groups: List<PrayerGroup>,
     onAdd: (String) -> Unit,
     onRename: (String, String) -> Unit,
@@ -156,6 +175,12 @@ internal fun GroupsDialog(
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     var editText by rememberSaveable { mutableStateOf("") }
     var confirmDelete by remember { mutableStateOf<PrayerGroup?>(null) }
+    var managing by rememberSaveable { mutableStateOf<String?>(null) }
+    val group = groups.find { it.id == managing }
+    if (group != null) {
+        MembersDialog(group, people, onSave = { onMembers(group.id, it) }, onDismiss = { managing = null })
+        return
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Groups") },
@@ -164,6 +189,7 @@ internal fun GroupsDialog(
                 if (groups.isEmpty()) {
                     Text("Groups gather the people you pray for, like family or your church.")
                 }
+                if (groups.isNotEmpty()) Text("Tap a group to manage its members.")
                 groups.forEach { g ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (editing == g.id) {
@@ -173,9 +199,16 @@ internal fun GroupsDialog(
                                 singleLine = true,
                                 modifier = Modifier.weight(1f),
                             )
-                            IconButton(onClick = { onRename(g.id, editText); editing = null }) { Icon(Icons.Outlined.Check, "Save name") }
+                            IconButton(
+                                enabled = editText.isNotBlank() && groups.none { it.id != g.id && it.name.equals(editText.trim(), true) },
+                                onClick = { onRename(g.id, editText); editing = null },
+                            ) { Icon(Icons.Outlined.Check, "Save name") }
                         } else {
-                            Text(g.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                            val count = people.count { g.id in it.groupIds }
+                            TextButton(onClick = { managing = g.id }, modifier = Modifier.weight(1f)) {
+                                Icon(Icons.Outlined.Groups, null)
+                                Text("${g.name} ($count)", Modifier.padding(start = 6.dp))
+                            }
                             IconButton(onClick = { editing = g.id; editText = g.name }) { Icon(Icons.Outlined.Edit, "Rename ${g.name}") }
                             IconButton(onClick = { confirmDelete = g }) { Icon(Icons.Outlined.Delete, "Delete ${g.name}") }
                         }
@@ -359,4 +392,50 @@ internal fun ReminderDialog(initial: ReminderRule?, onSave: (ReminderRule) -> Un
     if (pickDate) {
         DayPicker(date, allowPast = false, allowFuture = true, onPick = { date = it }, onDismiss = { pickDate = false })
     }
+}
+
+@Composable
+private fun MembersDialog(
+    group: PrayerGroup,
+    people: List<PrayerPerson>,
+    onSave: (Map<String, Boolean>) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var query by rememberSaveable { mutableStateOf("") }
+    var changes by rememberSaveable { mutableStateOf(hashMapOf<String, Boolean>()) }
+    fun selected(p: PrayerPerson) = changes[p.id] ?: (group.id in p.groupIds)
+    val visible = people.filter { it.name.contains(query.trim(), ignoreCase = true) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("${group.name} · ${people.count { selected(it) }} selected") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = query, onValueChange = { query = it }, singleLine = true,
+                    label = { Text("Search people") }, modifier = Modifier.fillMaxWidth(),
+                )
+                if (visible.isEmpty()) Text(if (people.isEmpty()) "Add someone on the People tab first." else "No matching people.")
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    visible.forEach { person ->
+                        val checked = selected(person)
+                        Row(
+                            Modifier.fillMaxWidth().toggleable(checked) { include ->
+                                changes = HashMap(changes).apply {
+                                    if (include == (group.id in person.groupIds)) remove(person.id) else put(person.id, include)
+                                }
+                            }.padding(vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(checked = checked, onCheckedChange = null)
+                            Text(person.name, Modifier.padding(start = 12.dp))
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = changes.isNotEmpty(), onClick = { onSave(changes); onDismiss() }) { Text("Save members") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }

@@ -54,7 +54,7 @@ class PrayerDaoTest {
         assertEquals("p", dao.prayer("a")!!.prayer.personId)
     }
 
-    @Test fun deletingAPersonDeletesTheirPrayersButAGroupOnlyLetsGo() = runBlocking {
+    @Test fun deletingPeopleAndGroupsKeepsPrayersAndReminders() = runBlocking {
         dao.insertGroup(PrayerGroupEntity("church", "Church", 0, 1))
         dao.savePerson(PrayerPersonEntity("p", "Ben", created = 1, updated = 1), listOf("church"))
         dao.savePrayer(prayer("forBen", person = "p"))
@@ -65,10 +65,13 @@ class PrayerDaoTest {
         assertNull(dao.prayer("forChurch")!!.prayer.groupId)
         assertEquals(0, dao.person("p")!!.groups.size)
 
-        dao.deletePerson("p")
-        assertNull(dao.prayer("forBen"))
-        assertEquals(0, dao.reminders().size)
-        assertEquals(listOf("forChurch"), dao.prayers().map { it.prayer.id })
+        dao.deletePerson("p", 123L)
+        assertNull(dao.person("p"))
+        val kept = dao.prayer("forBen")!!
+        assertNull(kept.prayer.personId)
+        assertEquals(123L, kept.prayer.updated)
+        assertEquals(1, dao.reminders().size)
+        assertEquals(2, dao.prayers().size)
     }
 
     @Test fun markPrayedCounts() = runBlocking {

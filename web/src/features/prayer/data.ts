@@ -1,6 +1,7 @@
+import { toast } from '../../lib/stores';
 import { useMemo } from 'react';
 import { useCollection, useWriter, type PrayerData } from '../../data';
-import { PrayerIndex, type Group, type Person, type Prayer } from '../../lib/prayer/model';
+import { PrayerIndex, type Group, type Prayer } from '../../lib/prayer/model';
 
 /** Live prayers, people and groups plus the grouping index and the combined sync state. */
 export function usePrayerData() {
@@ -35,15 +36,25 @@ export function usePrayerActions(index: PrayerIndex) {
       savePerson(id: string | undefined, name: string, note: string, groupIds: string[]): string {
         const data = { name: name.trim(), note: note.trim(), groupIds };
         if (id) {
-          void people.put(data, id);
+          void people.patch(id, data).catch(() => toast('Could not save person', { kind: 'error' }));
           return id;
         }
-        return people.put(data).id;
+        const result = people.put(data);
+        void result.done.catch(() => toast('Could not add person', { kind: 'error' }));
+        return result.id;
+      },
+      setMembers(groupId: string, changes: Map<string, boolean>) {
+        for (const [id, include] of changes) {
+          const person = index.peopleById.get(id);
+          if (!person || person.groupIds.includes(groupId) === include) continue;
+          const groupIds = include ? [...person.groupIds, groupId] : person.groupIds.filter((g) => g !== groupId);
+          void people.patch(id, { groupIds }).catch(() => toast(`Could not update ${person.name}’s groups`, { kind: 'error' }));
+        }
       },
       /** Removes a person; their prayers stay and move to the prayer life of the user. */
       deletePerson(id: string) {
-        for (const p of index.all) if (p.personId === id) void prayers.patch(p.id, { personId: undefined });
-        return people.remove(id);
+        const updates = index.all.filter((p) => p.personId === id).map((p) => prayers.patch(p.id, { personId: undefined }));
+        return Promise.all([...updates, people.remove(id)]).catch(() => toast('Could not finish removing this person. Check your list.', { kind: 'error' }));
       },
       addGroup(name: string): string | undefined {
         const n = name.trim();
@@ -54,9 +65,13 @@ export function usePrayerActions(index: PrayerIndex) {
         if (name.trim()) void groups.patch(g.id, { name: name.trim() });
       },
       deleteGroup(id: string) {
-        for (const p of index.people as readonly Person[]) if (p.groupIds.includes(id)) void people.patch(p.id, { groupIds: p.groupIds.filter((x) => x !== id) });
-        for (const p of index.all) if (p.groupId === id) void prayers.patch(p.id, { groupId: undefined });
-        return groups.remove(id);
+        const members = index.people.filter((p) => p.groupIds.includes(id));
+        const linked = index.all.filter((p) => p.groupId === id);
+        return Promise.all([
+          ...members.map((p) => people.patch(p.id, { groupIds: p.groupIds.filter((x) => x !== id) })),
+          ...linked.map((p) => prayers.patch(p.id, { groupId: undefined })),
+          groups.remove(id),
+        ]).catch(() => toast('Could not finish removing this group. Check your list.', { kind: 'error' }));
       },
     }),
     [prayers, people, groups, index],

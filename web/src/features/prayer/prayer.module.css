@@ -328,3 +328,24 @@ button.card {
   background: var(--primary-container);
   color: var(--on-primary-container);
 }
+.inline input {
+  min-width: 0;
+}
+.members {
+  max-height: 38dvh;
+  overflow-y: auto;
+}
+.member {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.member input {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  accent-color: var(--primary);
+}

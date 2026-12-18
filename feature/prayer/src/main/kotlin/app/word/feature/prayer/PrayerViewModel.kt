@@ -84,6 +84,12 @@ class PrayerViewModel @Inject constructor(
         if (name.isNotBlank()) repo.savePerson(id, name, note, groupIds)
     }
 
+    fun removePerson(id: String) = repo.detached { deletePerson(id) }
+
+    fun setMembers(groupId: String, changes: Map<String, Boolean>) = viewModelScope.launch {
+        repo.setMembers(groupId, changes)
+    }
+
     fun addGroup(name: String) = viewModelScope.launch { repo.addGroup(name) }
     fun renameGroup(id: String, name: String) = viewModelScope.launch { repo.renameGroup(id, name) }
     fun deleteGroup(id: String) = viewModelScope.launch { repo.deleteGroup(id) }

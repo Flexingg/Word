@@ -379,7 +379,15 @@ abstract class PrayerDao {
     @Transaction @Query("SELECT * FROM prayer_people ORDER BY name COLLATE NOCASE") abstract suspend fun people(): List<PersonWithGroups>
     @Transaction @Query("SELECT * FROM prayer_people WHERE id = :id") abstract suspend fun person(id: String): PersonWithGroups?
     @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insertPeople(p: List<PrayerPersonEntity>)
-    @Query("DELETE FROM prayer_people WHERE id = :id") abstract suspend fun deletePerson(id: String)
+    @Query("DELETE FROM prayer_people WHERE id = :id") abstract suspend fun deletePersonRow(id: String)
+    @Query("UPDATE prayers SET person_id = NULL, updated = :now WHERE person_id = :id")
+    abstract suspend fun detachPrayers(id: String, now: Long)
+
+    @Transaction
+    open suspend fun deletePerson(id: String, now: Long) {
+        detachPrayers(id, now)
+        deletePersonRow(id)
+    }
     @Query("DELETE FROM prayer_person_groups WHERE person_id = :id") abstract suspend fun clearPersonGroups(id: String)
     @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insertPersonGroups(l: List<PrayerPersonGroupEntity>)
     @Query("SELECT * FROM prayer_person_groups") abstract suspend fun personGroups(): List<PrayerPersonGroupEntity>

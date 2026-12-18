@@ -64,6 +64,12 @@ class PrayerIndexTest {
         assertEquals(listOf("annaAnswered"), s[0].prayers.map { it.id })
     }
 
+    @Test fun noteSearchRespectsGroup() {
+        val people = listOf(anna, ben).map { it.copy(note = "Check in") }
+        val search = PrayerIndex(prayers, people, listOf(family, church))
+        assertEquals(listOf("anna"), search.peopleIn(GroupFilter.Group("fam"), " CHECK ").map { it.id })
+    }
+
     @Test fun peopleAndCounts() {
         assertEquals(listOf("anna"), index.peopleIn(GroupFilter.Group("fam"), "").map { it.id })
         assertEquals(1 to 1, index.counts("anna"))

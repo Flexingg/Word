@@ -102,8 +102,20 @@ class PrayerRepository @Inject constructor(
         return personId
     }
 
-    /** Deletes the person and every prayer for them. */
-    suspend fun deletePerson(id: String) = dao.deletePerson(id)
+    /** Change only the selected memberships, using the latest person data. */
+    suspend fun setMembers(groupId: String, changes: Map<String, Boolean>) = db.withTransaction {
+        if (dao.groups().none { it.id == groupId }) return@withTransaction
+        val t = now()
+        for ((id, include) in changes) {
+            val current = dao.person(id) ?: continue
+            val ids = current.groups.map { it.groupId }
+            if (include != (groupId in ids)) {
+                dao.savePerson(current.person.copy(updated = t), if (include) ids + groupId else ids - groupId)
+            }
+        }
+    }
+
+    suspend fun deletePerson(id: String) = dao.deletePerson(id, now())
 
     // ----- prayers -----------------------------------------------------------------------------------------------
 

@@ -17,9 +17,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Person
@@ -90,6 +90,7 @@ fun PrayerScreen(
     val snackbar = remember { SnackbarHostState() }
     var menu by remember { mutableStateOf(false) }
     var manageGroups by rememberSaveable { mutableStateOf(false) }
+    var editId by rememberSaveable { mutableStateOf<String?>(null) }
     var addPerson by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(viewModel) { viewModel.messages.collect { snackbar.showSnackbar(it) } }
 
@@ -143,7 +144,10 @@ fun PrayerScreen(
                     }
                     SegmentedButton(
                         selected = tab == t,
-                        onClick = { viewModel.tab.value = t },
+                        onClick = {
+                            if (t == PrayerTab.PEOPLE && filter == GroupFilter.Me) viewModel.filter.value = GroupFilter.All
+                            viewModel.tab.value = t
+                        },
                         shape = SegmentedButtonDefaults.itemShape(i, PrayerTab.entries.size),
                     ) { Text(if (count > 0) "${t.label} $count" else t.label, maxLines = 1) }
                 }
@@ -171,14 +175,14 @@ fun PrayerScreen(
                 item(key = "manage") {
                     AssistChip(
                         onClick = { manageGroups = true },
-                        label = { Text(if (groups.isEmpty()) "Add groups" else "Edit") },
+                        label = { Text(if (groups.isEmpty()) "Add groups" else "Manage groups") },
                         leadingIcon = { Icon(if (groups.isEmpty()) Icons.Outlined.Add else Icons.Outlined.Groups, null, Modifier.size(18.dp)) },
                     )
                 }
             }
             if (!state.loaded) return@Column
             when (tab) {
-                PrayerTab.PEOPLE -> PeopleList(state, onOpenPerson)
+                PrayerTab.PEOPLE -> PeopleList(state, onOpenPerson) { editId = it }
                 else -> SectionList(
                     state = state,
                     tab = tab,
@@ -204,20 +208,24 @@ fun PrayerScreen(
     if (manageGroups) {
         GroupsDialog(
             groups = groups,
+            people = state.index.people,
+            onMembers = viewModel::setMembers,
             onAdd = viewModel::addGroup,
             onRename = viewModel::renameGroup,
             onDelete = viewModel::deleteGroup,
             onDismiss = { manageGroups = false },
         )
     }
-    if (addPerson) {
+    val editing = editId?.let { state.index.peopleById[it] }
+    if (addPerson || editing != null) {
         PersonDialog(
-            initial = null,
+            initial = editing,
+            onRemove = editing?.let { person -> { viewModel.removePerson(person.id) } },
             groups = groups,
             initialGroupId = (filter as? GroupFilter.Group)?.id,
             onAddGroup = { name, then -> viewModel.addGroupThen(name, then) },
-            onSave = { name, note, ids -> viewModel.savePerson(null, name, note, ids) },
-            onDismiss = { addPerson = false },
+            onSave = { name, note, ids -> viewModel.savePerson(editing?.id, name, note, ids) },
+            onDismiss = { addPerson = false; editId = null },
         )
     }
 }
@@ -314,7 +322,7 @@ private fun SectionHeader(section: PrayerSection, onClick: (() -> Unit)?, modifi
 }
 
 @Composable
-private fun PeopleList(state: PrayerUiState, onOpenPerson: (String) -> Unit) {
+private fun PeopleList(state: PrayerUiState, onOpenPerson: (String) -> Unit, onEdit: (String) -> Unit) {
     if (state.people.isEmpty()) {
         EmptyState(
             if (state.index.people.isEmpty()) "Add the people in your life you pray for, and the requests they share with you."
@@ -331,6 +339,7 @@ private fun PeopleList(state: PrayerUiState, onOpenPerson: (String) -> Unit) {
             PersonRow(
                 person, state,
                 onClick = { onOpenPerson(person.id) },
+                onEdit = { onEdit(person.id) },
                 modifier = Modifier.animateItem(FluidSpring.gentle(), FluidSpring.morph(), FluidSpring.calm()).fluidAppear(appear, person.id),
             )
         }
@@ -338,7 +347,7 @@ private fun PeopleList(state: PrayerUiState, onOpenPerson: (String) -> Unit) {
 }
 
 @Composable
-private fun PersonRow(person: PrayerPerson, state: PrayerUiState, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun PersonRow(person: PrayerPerson, state: PrayerUiState, onClick: () -> Unit, onEdit: () -> Unit, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     val (active, answered) = state.index.counts(person.id)
     Surface(onClick = onClick, shape = RoundedCornerShape(24.dp), color = scheme.surfaceContainerLow, modifier = modifier.fillMaxWidth()) {
@@ -362,7 +371,7 @@ private fun PersonRow(person: PrayerPerson, state: PrayerUiState, onClick: () ->
                     Text(line, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
-            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = scheme.onSurfaceVariant)
+            IconButton(onClick = onEdit) { Icon(Icons.Outlined.Edit, "Edit ${person.name}") }
         }
     }
 }

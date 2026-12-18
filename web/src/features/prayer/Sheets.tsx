@@ -6,6 +6,7 @@ import s from './prayer.module.css';
 
 export function PersonSheet({
   person,
+  initialGroupId,
   groups,
   onClose,
   onSave,
@@ -13,6 +14,7 @@ export function PersonSheet({
   onAddGroup,
   addPrayerTo,
 }: {
+  initialGroupId?: string | undefined;
   person?: Person | undefined;
   groups: readonly Group[];
   onClose: () => void;
@@ -23,8 +25,18 @@ export function PersonSheet({
 }) {
   const [name, setName] = useState(person?.name ?? '');
   const [note, setNote] = useState(person?.note ?? '');
-  const [sel, setSel] = useState<string[]>(person?.groupIds ?? []);
+  const [sel, setSel] = useState<string[]>(person?.groupIds ?? (initialGroupId ? [initialGroupId] : []));
   const [newGroup, setNewGroup] = useState('');
+  const [confirm, setConfirm] = useState(false);
+  if (confirm && person && onDelete) return (
+    <Sheet open title={`Delete ${person.name}?`} onClose={() => setConfirm(false)}>
+      <div className={s.sheetBody}>
+        <p>Their note and group memberships will be removed. Their prayers, answers and reminders will stay in your prayer list.</p>
+        <Button variant="danger" onClick={onDelete}>Confirm deletion</Button>
+        <Button variant="ghost" onClick={() => setConfirm(false)}>Cancel</Button>
+      </div>
+    </Sheet>
+  );
   const toggle = (id: string) => setSel((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]));
   return (
     <Sheet open onClose={onClose} title={person ? 'Edit person' : 'New person'}>
@@ -57,8 +69,8 @@ export function PersonSheet({
               size="sm"
               disabled={!newGroup.trim()}
               onClick={() => {
-                const id = onAddGroup(newGroup);
-                if (id) setSel((c) => [...c, id]);
+                const id = groups.find((g) => g.name.toLowerCase() === newGroup.trim().toLowerCase())?.id ?? onAddGroup(newGroup);
+                if (id && !sel.includes(id)) setSel((c) => [...c, id]);
                 setNewGroup('');
               }}
             >
@@ -68,47 +80,114 @@ export function PersonSheet({
         </div>
         <Button type="submit" disabled={!name.trim()}>Save person</Button>
         {addPrayerTo && <Button variant="tonal" to={`/prayer/new?personId=${addPrayerTo}`} icon="plus">Add prayer for {person?.name}</Button>}
-        {onDelete && <Button variant="danger" icon="trash" onClick={onDelete}>Delete person</Button>}
+        {onDelete && <Button variant="danger" icon="trash" onClick={() => setConfirm(true)}>Delete person</Button>}
       </form>
     </Sheet>
   );
 }
 
-export function GroupsSheet({
-  groups,
-  onClose,
-  onAdd,
-  onRename,
-  onDelete,
-}: {
+export function GroupsSheet({ groups, people, onClose, onAdd, onRename, onDelete, onMembers }: {
   groups: readonly Group[];
+  people: readonly Person[];
   onClose: () => void;
   onAdd: (name: string) => void;
   onRename: (g: Group, name: string) => void;
   onDelete: (g: Group) => void;
+  onMembers: (id: string, changes: Map<string, boolean>) => void;
 }) {
   const [name, setName] = useState('');
+  const [editing, setEditing] = useState<string>();
+  const [draft, setDraft] = useState('');
+  const [managing, setManaging] = useState<string>();
+  const [deleting, setDeleting] = useState<string>();
+  const group = groups.find((g) => g.id === managing);
+  const removing = groups.find((g) => g.id === deleting);
+  const valid = (value: string, id?: string) => !!value.trim() &&
+    !groups.some((g) => g.id !== id && g.name.toLowerCase() === value.trim().toLowerCase());
+
+  if (group) return <MembersSheet group={group} people={people} onClose={() => setManaging(undefined)} onMembers={onMembers} />;
+  if (removing) return (
+    <Sheet open title={`Delete ${removing.name}?`} onClose={() => setDeleting(undefined)}>
+      <div className={s.sheetBody}>
+        <p>Everyone in this group and all their prayers will stay on your list.</p>
+        <Button variant="danger" onClick={() => { onDelete(removing); setDeleting(undefined); }}>Delete group</Button>
+        <Button variant="ghost" onClick={() => setDeleting(undefined)}>Cancel</Button>
+      </div>
+    </Sheet>
+  );
   return (
     <Sheet open onClose={onClose} title="Groups">
       <div className={s.sheetBody}>
         {groups.length === 0 && <p className={s.muted}>Groups gather people you pray for, such as Family or Church.</p>}
         {groups.map((g) => (
-          <div key={g.id} className={s.inline}>
-            <input aria-label={`Rename ${g.name}`} defaultValue={g.name} onBlur={(e) => e.target.value.trim() !== g.name && onRename(g, e.target.value)} />
-            <Button variant="ghost" size="sm" icon="trash" aria-label={`Delete group ${g.name}`} onClick={() => onDelete(g)} />
+          <div key={g.id} className={s.block}>
+            {editing === g.id ? (
+              <form className={s.inline} onSubmit={(e) => {
+                e.preventDefault();
+                if (valid(draft, g.id)) { onRename(g, draft); setEditing(undefined); }
+              }}>
+                <input aria-label={`Rename ${g.name}`} autoFocus value={draft} onChange={(e) => setDraft(e.target.value)} />
+                <Button type="submit" size="sm" disabled={!valid(draft, g.id)}>Save</Button>
+                <Button size="sm" variant="ghost" onClick={() => setEditing(undefined)}>Cancel</Button>
+              </form>
+            ) : (
+              <div className={s.inline}>
+                <strong className={s.cardMain}>{g.name}</strong>
+                <Button variant="ghost" size="sm" aria-label={`Rename ${g.name}`} onClick={() => { setEditing(g.id); setDraft(g.name); }}>Rename</Button>
+                <Button variant="ghost" size="sm" icon="trash" aria-label={`Delete group ${g.name}`} onClick={() => setDeleting(g.id)} />
+              </div>
+            )}
+            <Button variant="tonal" size="sm" onClick={() => setManaging(g.id)}>
+              Manage members ({people.filter((p) => p.groupIds.includes(g.id)).length})
+            </Button>
           </div>
         ))}
-        <form
-          className={s.inline}
-          onSubmit={(e) => {
-            e.preventDefault();
-            onAdd(name);
-            setName('');
-          }}
-        >
+        <form className={s.inline} onSubmit={(e) => {
+          e.preventDefault();
+          if (valid(name)) { onAdd(name); setName(''); }
+        }}>
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder="New group" aria-label="New group" />
-          <Button type="submit" variant="tonal" size="sm" disabled={!name.trim()}>Add group</Button>
+          <Button type="submit" variant="tonal" size="sm" disabled={!valid(name)}>Add group</Button>
         </form>
+        {name.trim() && !valid(name) && <span className={s.muted}>This group already exists.</span>}
+      </div>
+    </Sheet>
+  );
+}
+
+function MembersSheet({ group, people, onClose, onMembers }: {
+  group: Group;
+  people: readonly Person[];
+  onClose: () => void;
+  onMembers: (id: string, changes: Map<string, boolean>) => void;
+}) {
+  const [query, setQuery] = useState('');
+  const [changes, setChanges] = useState(new Map<string, boolean>());
+  const selected = (p: Person) => changes.get(p.id) ?? p.groupIds.includes(group.id);
+  const visible = people.filter((p) => p.name.toLowerCase().includes(query.trim().toLowerCase()));
+  return (
+    <Sheet open title={group.name} onClose={onClose}>
+      <div className={s.sheetBody}>
+        <div className={s.search}>
+          <input type="search" aria-label="Find members" placeholder="Search people" value={query} onChange={(e) => setQuery(e.target.value)} />
+        </div>
+        <span className={s.muted}>{people.filter(selected).length} selected</span>
+        <div className={s.members}>
+          {!visible.length && <p>{people.length ? 'No matching people.' : 'Add someone on the People tab first.'}</p>}
+          {visible.map((p) => (
+            <label className={s.member} key={p.id}>
+              <input type="checkbox" checked={selected(p)} onChange={(e) => {
+                const next = new Map(changes);
+                if (e.target.checked === p.groupIds.includes(group.id)) next.delete(p.id);
+                else next.set(p.id, e.target.checked);
+                setChanges(next);
+              }} />
+              {p.name}
+            </label>
+          ))}
+        </div>
+        <Button disabled={!changes.size} onClick={() => { onMembers(group.id, changes); onClose(); }}>Save members</Button>
+        <Button variant="ghost" onClick={onClose}>Cancel</Button>
       </div>
     </Sheet>
   );
