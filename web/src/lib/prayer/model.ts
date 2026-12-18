@@ -90,6 +90,9 @@ export class PrayerIndex {
     const mine = active.filter(isPersonal);
     if (mine.length) sections.push({ key: 'me', title: MY_PRAYER_LIFE, prayers: mine });
     if (by === 'person') {
+      // A deletion can sync before the updates that clear individual prayer links.
+      const unassigned = active.filter((p) => this.forOf(p).kind === 'unknown');
+      if (unassigned.length) sections.push({ key: 'unassigned', title: 'Unassigned', prayers: unassigned });
       const perPerson = new Map<string, Prayer[]>();
       for (const p of active) if (p.personId) perPerson.set(p.personId, [...(perPerson.get(p.personId) ?? []), p]);
       [...perPerson]
@@ -142,7 +145,7 @@ export class PrayerIndex {
   peopleIn(filter: GroupFilter, query: string): Person[] {
     const base = filter.kind === 'all' ? [...this.people] : filter.kind === 'me' ? [] : this.people.filter((p) => p.groupIds.includes(filter.id));
     const q = query.trim().toLowerCase();
-    return base.filter((p) => !q || p.name.toLowerCase().includes(q)).sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+    return base.filter((p) => !q || p.name.toLowerCase().includes(q) || p.note.toLowerCase().includes(q)).sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
   }
 
   /** [active, answered] prayer counts of a person. */

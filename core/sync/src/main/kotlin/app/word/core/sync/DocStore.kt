@@ -298,7 +298,11 @@ class DocStore(private val db: UserDatabase) {
             C.MILESTONES -> exec("DELETE FROM milestones WHERE id = ?", id)
             C.VERSE_FLAGS -> exec("DELETE FROM verse_flags WHERE verse_id = ?", id.toIntOrNull() ?: return)
             C.PRAYER_GROUPS -> exec("DELETE FROM prayer_groups WHERE id = ?", id)
-            C.PRAYER_PEOPLE -> exec("DELETE FROM prayer_people WHERE id = ?", id)
+            C.PRAYER_PEOPLE -> {
+                // The person tombstone can arrive before the detached prayer documents.
+                exec("UPDATE prayers SET person_id = NULL WHERE person_id = ?", id)
+                exec("DELETE FROM prayer_people WHERE id = ?", id)
+            }
             C.PRAYERS -> exec("DELETE FROM prayers WHERE id = ?", id)
             // Cards are soft-deleted locally (the review log and the "never seen this card" check depend on the row).
             C.MEMORY_CARDS -> exec("UPDATE memory_cards SET deleted = 1 WHERE id = ?", id)

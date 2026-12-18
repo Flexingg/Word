@@ -135,3 +135,17 @@ describe('passages', () => {
     expect(passageFetchRange({ start: 50004006, end: 50004007 })).toEqual({ start: 50004006, end: 50004007 });
   });
 });
+
+it('searches notes within the selected group without exposing matches outside it', () => {
+  const anna = { ...person('a', 'Anna', ['church']), note: 'Check in' };
+  const ben = { ...person('b', 'Ben'), note: 'Check in' };
+  const index = new PrayerIndex([], [ben, anna], [group('church', 'Church', 0)]);
+  expect(index.peopleIn({ kind: 'group', id: 'church' }, ' CHECK ')).toEqual([anna]);
+  expect(index.peopleIn(ALL, 'check')).toEqual([anna, ben]);
+});
+
+it('keeps requests visible while person and group deletions sync', () => {
+  const requests = [prayer('a', { personId: 'gone' }), prayer('b', { groupId: 'gone' })];
+  const index = new PrayerIndex(requests, [], []);
+  expect(index.praying('person', ALL, '').flatMap((s) => s.prayers)).toEqual(requests);
+});

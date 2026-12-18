@@ -116,7 +116,7 @@ class PrayerIndex(prayers: List<Prayer>, people: List<PrayerPerson>, val groups:
         GroupFilter.All -> people
         GroupFilter.Me -> emptyList()
         is GroupFilter.Group -> people.filter { filter.id in it.groupIds }
-    }.filter { query.isBlank() || it.name.contains(query.trim(), ignoreCase = true) }
+    }.filter { query.isBlank() || it.name.contains(query.trim(), ignoreCase = true) || it.note.contains(query.trim(), ignoreCase = true) }
 
     fun counts(personId: String): Pair<Int, Int> {
         val mine = all.filter { it.personId == personId }

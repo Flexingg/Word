@@ -43,15 +43,18 @@ export function PrayerHome() {
         <Button icon="prayer" to="/prayer/now" disabled={queue.length === 0}>
           Pray now{queue.length > 0 ? ` (${queue.length})` : ''}
         </Button>
-        <Button icon="plus" variant="tonal" to="/prayer/new">Add prayer</Button>
+        <Button icon="plus" variant="tonal" to={filter.kind === 'group' ? `/prayer/new?groupId=${encodeURIComponent(filter.id)}` : '/prayer/new'}>Add prayer</Button>
       </div>
       <div className={s.search}>
-        <input type="search" aria-label="Search prayers" placeholder={tab === 'people' ? 'Search people' : 'Search prayers'} value={query} onChange={(e) => setQuery(e.target.value)} />
+        <input type="search" aria-label={tab === 'people' ? 'Search people' : 'Search prayers'} placeholder={tab === 'people' ? 'Search people' : 'Search prayers'} value={query} onChange={(e) => setQuery(e.target.value)} />
       </div>
       <Tabs
         label="Prayer sections"
         value={tab}
-        onChange={setTab}
+        onChange={(t) => {
+          if (t === 'people' && filter.kind === 'me') setFilter(ALL);
+          setTab(t);
+        }}
         tabs={[
           { value: 'praying', label: `Praying ${activeCount}` },
           { value: 'answered', label: `Answered ${answeredCount}` },
@@ -102,7 +105,7 @@ export function PrayerHome() {
           <div className={s.actions}>
             <Button icon="plus" variant="tonal" onClick={() => setSheet('new-person')}>Add person</Button>
           </div>
-          {people.length === 0 && <p className={s.muted}>No people yet. Add someone you pray for.</p>}
+          {people.length === 0 && <p className={s.muted}>{index.people.length ? 'No people match this search or group.' : 'No people yet. Add someone you pray for.'}</p>}
           <ul className={s.list}>
             {people.map((person) => {
               const [act, ans] = index.counts(person.id);
@@ -110,7 +113,7 @@ export function PrayerHome() {
               return (
                 <li key={person.id}>
                   <button type="button" className={s.card} data-testid="person" onClick={() => setSheet({ person })}>
-                    <span className={s.cardTitle}>{person.name}</span>
+                    <span className={s.inline}><strong className={s.cardMain}>{person.name}</strong><span className={s.muted}>Edit</span></span>
                     <span className={s.muted}>{[gn, `${act} praying`, ans ? `${ans} answered` : ''].filter(Boolean).join(' · ')}</span>
                     {person.note && <span className={s.excerpt}>{person.note}</span>}
                   </button>
@@ -123,6 +126,8 @@ export function PrayerHome() {
 
       {sheet === 'groups' && (
         <GroupsSheet
+          people={index.peopleIn(ALL, '')}
+          onMembers={actions.setMembers}
           groups={index.groups}
           onClose={() => setSheet(null)}
           onAdd={(n) => void actions.addGroup(n)}
@@ -134,7 +139,7 @@ export function PrayerHome() {
         />
       )}
       {sheet === 'new-person' && (
-        <PersonSheet groups={index.groups} onClose={() => setSheet(null)} onAddGroup={actions.addGroup} onSave={(n, note, g) => { actions.savePerson(undefined, n, note, g); setSheet(null); }} />
+        <PersonSheet initialGroupId={filter.kind === 'group' ? filter.id : undefined} groups={index.groups} onClose={() => setSheet(null)} onAddGroup={actions.addGroup} onSave={(n, note, g) => { actions.savePerson(undefined, n, note, g); setQuery(''); setSheet(null); }} />
       )}
       {sheet && typeof sheet === 'object' && (
         <PersonSheet
