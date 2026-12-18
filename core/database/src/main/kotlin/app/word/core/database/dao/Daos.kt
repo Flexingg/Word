@@ -69,14 +69,14 @@ interface LexiconDao {
     @Query("SELECT * FROM lexicon WHERE strongs = :strongs")
     suspend fun entry(strongs: String): LexiconEntity?
 
-    @Query("SELECT COUNT(*) FROM strongs_occ WHERE strongs = :strongs")
-    suspend fun occurrenceCount(strongs: String): Int
+    @Query("SELECT COUNT(*) FROM strongs_occ o JOIN verses v ON v.id = o.verse_id WHERE o.strongs = :strongs AND v.book BETWEEN :lo AND :hi")
+    suspend fun occurrenceCount(strongs: String, lo: Int = 1, hi: Int = 66): Int
 
     @Query(
         "SELECT v.* FROM strongs_occ o JOIN verses v ON v.id = o.verse_id " +
-            "WHERE o.strongs = :strongs ORDER BY o.verse_id LIMIT :limit OFFSET :offset",
+            "WHERE o.strongs = :strongs AND v.book BETWEEN :lo AND :hi ORDER BY o.verse_id LIMIT :limit OFFSET :offset",
     )
-    suspend fun occurrences(strongs: String, limit: Int, offset: Int): List<VerseEntity>
+    suspend fun occurrences(strongs: String, limit: Int, offset: Int, lo: Int = 1, hi: Int = 66): List<VerseEntity>
 }
 
 @Dao

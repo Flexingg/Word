@@ -131,12 +131,12 @@ class BibleRepository @Inject constructor(
         }
     }
 
-    suspend fun occurrenceCount(strongs: String): Int = withContext(io) { lexiconDao.occurrenceCount(canonical(strongs)) }
+    suspend fun occurrenceCount(strongs: String, scope: SearchScope = SearchScope.ALL): Int = withContext(io) { lexiconDao.occurrenceCount(canonical(strongs), scope.minBook, scope.maxBook) }
 
     /** One page of verses that contain [strongs], in Bible order; tagged phrases are returned as highlights. */
-    suspend fun occurrences(strongs: String, limit: Int, offset: Int): List<Occurrence> = withContext(io) {
+    suspend fun occurrences(strongs: String, limit: Int, offset: Int, scope: SearchScope = SearchScope.ALL): List<Occurrence> = withContext(io) {
         val code = canonical(strongs)
-        lexiconDao.occurrences(code, limit, offset).map { v ->
+        lexiconDao.occurrences(code, limit, offset, scope.minBook, scope.maxBook).map { v ->
             val tokens = TokenParser.parse(v.tokens)
             Occurrence(VerseId(v.id), v.text, TokenParser.rangesOf(tokens, code))
         }
@@ -219,7 +219,7 @@ class BibleRepository @Inject constructor(
         offset: Int = 0,
         prefixLast: Boolean = true,
     ): List<SearchHit> = withContext(io) {
-        val match = FtsQuery.build(query, prefixLast) ?: return@withContext emptyList()
+        val match = FtsQuery.advanced(query, prefixLast) ?: return@withContext emptyList()
         verseDao.search(match, scope.minBook, scope.maxBook, limit, offset).map {
             SearchHit(VerseId(it.id), it.text, FtsQuery.matchRanges(it.text, it.offsets))
         }

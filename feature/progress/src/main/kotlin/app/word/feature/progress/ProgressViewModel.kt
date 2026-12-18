@@ -28,6 +28,7 @@ class ProgressViewModel @Inject constructor(
     private val bible: BibleRepository,
 ) : ViewModel() {
 
+    val log = habit.studyLog.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     private val bookNames = MutableStateFlow<Map<Int, String>>(emptyMap())
 
     val state: StateFlow<ProgressUiState> =

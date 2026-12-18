@@ -307,6 +307,8 @@ class NoteEditorViewModel @Inject constructor(
     }
 
     private fun touch() {
+        revision++
+        saveStatus.value = "Editing"
         dirty = true
         edits.tryEmit(Unit)
     }
@@ -348,34 +350,53 @@ class NoteEditorViewModel @Inject constructor(
         )
     }
 
-    /** Debounced autosave. Empty new notes are never stored. */
-    private suspend fun persist() {
-        if (deleted || !_state.value.loaded || _state.value.missing) return
-        val n = snapshot()
-        if (n.isBlank && !persisted) return
-        dirty = false
-        users.saveNote(n)
-        persisted = true
-        if (baselineTitle.value == null && n.title.isNotBlank()) baselineTitle.value = n.title
-    }
+    val saveStatus = MutableStateFlow("")
+    private var revision = 0L
+    private var writing = -1L
 
-    /** Saves immediately and independent of the screen's lifetime (back press, app stop). */
-    fun flush() {
-        if ((!dirty && !inlineTagsPending) || deleted || _state.value.missing) return
-        val n = snapshot(inlineTags = true)
-        if (n.isBlank && !persisted) return
-        dirty = false
-        inlineTagsPending = false
-        persisted = true
-        if (n.tags != _state.value.tags) _state.update { it.copy(tags = n.tags) }
-        users.saveNoteDetached(n)
+    private fun persist() = write(false)
+    fun flush() = write(true)
+
+    private fun write(finalizeTags: Boolean) {
+        if (deleted || !_state.value.loaded || _state.value.missing) return
+        if (finalizeTags && inlineTagsPending) {
+            val tags = snapshot(inlineTags = true).tags
+            inlineTagsPending = false
+            if (tags != _state.value.tags) {
+                _state.update { it.copy(tags = tags) }
+                revision++
+                dirty = true
+            }
+        }
+        if (!dirty || writing == revision) return
+        val n = snapshot()
+        if (n.isBlank && !persisted && writing < 0) {
+            saveStatus.value = ""
+            return
+        }
+        val version = revision
+        writing = version
+        saveStatus.value = "Saving…"
+        users.saveNoteDetached(n) { success ->
+            if (!deleted) {
+                if (success) {
+                    persisted = true
+                    if (baselineTitle.value == null && n.title.isNotBlank()) baselineTitle.value = n.title
+                }
+                if (writing == version) writing = -1
+                if (version == revision) {
+                    dirty = !success
+                    saveStatus.value = if (success) "Saved" else "Save failed"
+                }
+            }
+        }
     }
 
     /** Soft-deletes the note; the app-level snackbar offers Undo. */
     fun delete() {
         deleted = true
         dirty = false
-        if (persisted) users.deleteNoteDetached(noteId)
+        if (persisted || writing >= 0) users.deleteNoteDetached(noteId)
     }
 
     override fun onCleared() {

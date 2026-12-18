@@ -70,4 +70,10 @@ class FtsQueryTest {
             .toList()
         assertEquals(emptyList<String>(), offenders)
     }
+
+    @Test fun alternativesAreExplicitAndStayInsideQuotes() {
+        assertEquals("grace OR mercy", FtsQuery.advanced("grace OR mercy"))
+        assertEquals("grace or mercy*", FtsQuery.advanced("grace or mercy"))
+        assertEquals("\"grace or mercy\"", FtsQuery.advanced("\"grace OR mercy\""))
+    }
 }

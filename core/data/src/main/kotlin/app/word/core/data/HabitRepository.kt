@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -205,6 +206,28 @@ class HabitRepository @Inject constructor(
     )
 
     /** One-shot snapshot (widgets, workers). */
+    // The accessibility service only needs today's reading. Avoid tracking the entire
+    // history, plans, milestones and settings while the app is in the background.
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val readingToday: Flow<DayActivity> = clock.dates().flatMapLatest { date ->
+        val zone = clock.zone()
+        val start = date.atStartOfDay(zone).toInstant().toEpochMilli()
+        val end = date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        combine(dao.readingSessions(start, end), dao.readChapters(start, end)) { rows, chapters ->
+            val records = rows.map { SessionRecord(it.start, it.end, SessionKind.READ, it.seconds) }
+            val activity = StatsCalculator.dailyActivity(records, emptyList(), emptyList(), zone)[date]
+            DayActivity(date, readSeconds = activity?.readSeconds ?: 0, chapters = chapters)
+        }
+    }.distinctUntilChanged().flowOn(Dispatchers.Default)
+
+    val studyLog: Flow<List<StudyEvent>> = dao.studyLog().map { rows ->
+        val zone = ZoneId.systemDefault()
+        rows.map { r ->
+            StudyEvent(java.time.Instant.ofEpochMilli(r.atMs).atZone(zone).toLocalDate(),
+                r.activity, r.verseId / 1000000, r.verseId / 1000 % 1000, r.seconds)
+        }
+    }.flowOn(Dispatchers.Default)
+
     suspend fun snapshot(): HabitStats = stats.first()
 
     /** Adds any milestones that were reached since last time; returns the new ones. */
@@ -224,3 +247,5 @@ class HabitRepository @Inject constructor(
         const val MIN_SESSION_SECONDS = 5
     }
 }
+
+data class StudyEvent(val date: LocalDate, val activity: String, val book: Int, val chapter: Int, val seconds: Int)

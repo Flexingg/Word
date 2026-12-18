@@ -25,6 +25,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,6 +63,7 @@ fun MemoryReviewScreen(
     viewModel: MemoryReviewViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val canUndo by viewModel.canUndo.collectAsStateWithLifecycle()
     val topBarScroll = TopAppBarDefaults.pinnedScrollBehavior()
     FluidScaffold(
         modifier = modifier.nestedScroll(topBarScroll.nestedScrollConnection),
@@ -72,6 +76,7 @@ fun MemoryReviewScreen(
                         IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back") }
                     },
                     actions = {
+                        if (canUndo) TextButton(onClick = viewModel::undo) { Text("Undo") }
                         IconButton(onClick = onOpenDeck) { Icon(Icons.Outlined.Style, contentDescription = "Deck") }
                     },
                     scrollBehavior = topBarScroll,
@@ -95,7 +100,7 @@ fun MemoryReviewScreen(
             state.loading -> Box(content, contentAlignment = Alignment.Center) { LoadingIndicator(Modifier.size(56.dp)) }
             card != null -> CardPage(
                 card, state.remaining, content.padding(bottom = inner.calculateBottomPadding() + 12.dp),
-                onReveal = viewModel::reveal, onRevealAll = viewModel::revealAll, onGrade = viewModel::grade,
+                onSnooze = viewModel::snooze, onReveal = viewModel::reveal, onRevealAll = viewModel::revealAll, onGrade = viewModel::grade,
                 onOpenReader = { onOpenReader(card.card.verseStart / 1_000_000, card.card.verseStart / 1_000 % 1_000, card.card.verseStart % 1_000) },
             )
             state.summary != null -> SummaryPage(state.summary!!, content, onDone = onBack, onOpenDeck = onOpenDeck, onAgain = viewModel::start)
@@ -110,6 +115,7 @@ private fun CardPage(
     card: ReviewCardUi,
     remaining: Int,
     modifier: Modifier,
+    onSnooze: () -> Unit,
     onReveal: (Int) -> Unit,
     onRevealAll: () -> Unit,
     onGrade: (ReviewRating) -> Unit,
@@ -135,7 +141,25 @@ private fun CardPage(
                     }
                     // A catechism card: the question is the front, the answer below is what you recite.
                     card.front?.let { Text(it, style = MaterialTheme.typography.titleLarge) }
-                    ClozeText(card, onReveal)
+                    androidx.compose.runtime.key(card.card.id, card.card.updated) {
+                        var mode by remember { mutableStateOf("Review") }
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            for (option in listOf("Review", "Initials", "Type")) {
+                                FilterChip(selected = mode == option, onClick = { mode = option }, label = { Text(option) })
+                            }
+                            TextButton(onClick = onSnooze) { Text("Later · 1 hr") }
+                        }
+                        val answer = card.parts.joinToString("") { it.text }
+                        when (mode) {
+                            "Initials" -> {
+                                var show by remember { mutableStateOf(false) }
+                                Text(if (show) answer else initials(answer))
+                                TextButton(onClick = { show = !show }) { Text(if (show) "Hide" else "Reveal") }
+                            }
+                            "Type" -> TypedRecall(answer)
+                            else -> ClozeText(card, onReveal)
+                        }
+                    }
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {

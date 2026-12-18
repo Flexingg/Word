@@ -175,7 +175,18 @@ fun NoteEditorScreen(
     val parser by viewModel.parser.collectAsStateWithLifecycle()
     val suggestions by viewModel.suggestions.collectAsStateWithLifecycle()
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.flush() }
-    val leave = { viewModel.flush(); onBack() }
+    val saveStatus by viewModel.saveStatus.collectAsStateWithLifecycle()
+    var closing by remember { mutableStateOf(false) }
+    val leave: () -> Unit = {
+        viewModel.flush()
+        if (viewModel.saveStatus.value == "Saving…") closing = true else onBack()
+    }
+    LaunchedEffect(closing, saveStatus) {
+        if (closing && saveStatus != "Saving…") {
+            closing = false
+            if (saveStatus == "Saved") onBack()
+        }
+    }
     BackHandler { leave() }
     val openRef: (BibleRef) -> Unit = { r -> viewModel.flush(); onOpenReader(r.book, r.chapter, r.verseStart) }
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
@@ -191,7 +202,9 @@ fun NoteEditorScreen(
             FluidTopBar(scrollBehavior) {
                 TopAppBar(
                     title = {
-                        Text(
+                        if (saveStatus == "Save failed") {
+                            TextButton(onClick = viewModel::flush) { Text("Save failed · Retry") }
+                        } else Text(
                             when (state.kind) {
                                 NoteKind.VERSE -> "Verse note"
                                 NoteKind.CHAPTER -> "Chapter note"
@@ -199,7 +212,7 @@ fun NoteEditorScreen(
                                 NoteKind.FREE -> "Note"
                                 NoteKind.DAY -> "Daily note"
                                 NoteKind.PLAN -> "Plan note"
-                            },
+                            } + if (saveStatus.isEmpty()) "" else " · $saveStatus",
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

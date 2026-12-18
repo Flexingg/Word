@@ -109,6 +109,10 @@ fun ProgressScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             fluidItem(appear, "totals") { TotalsCard(stats) }
+            fluidItem(appear, "report") {
+                val log by viewModel.log.collectAsStateWithLifecycle()
+                StudyReport(stats, state.bookNames, log, onOpenReader)
+            }
             fluidItem(appear, "heatmap") { HeatmapCard(stats.heatmap) }
             fluidItem(appear, "year") { YearInReviewEntry(onOpenYearInReview) }
 

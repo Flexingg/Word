@@ -64,7 +64,7 @@ import app.word.core.model.Testament
 
 /** The Listen tab: continue-listening card, a book browser, and downloads management. */
 @Composable
-fun AudioScreen(onOpenQueue: () -> Unit, modifier: Modifier = Modifier, viewModel: AudioViewModel = hiltViewModel()) {
+fun AudioScreen(onOpenQueue: () -> Unit, openDownloads: Boolean = false, onDownloadsOpened: () -> Unit = {}, modifier: Modifier = Modifier, viewModel: AudioViewModel = hiltViewModel()) {
     val flagCount by viewModel.flagCount.collectAsStateWithLifecycle()
     val books by viewModel.books.collectAsStateWithLifecycle()
     val last by viewModel.last.collectAsStateWithLifecycle()
@@ -73,6 +73,9 @@ fun AudioScreen(onOpenQueue: () -> Unit, modifier: Modifier = Modifier, viewMode
     val storage by viewModel.storage.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(openDownloads) {
+        if (openDownloads) { tab = 1; onDownloadsOpened() }
+    }
     var testament by rememberSaveable { mutableIntStateOf(0) }
     var expanded by rememberSaveable { mutableIntStateOf(-1) }
     var confirmDeleteAll by remember { mutableStateOf(false) }
@@ -175,7 +178,7 @@ fun AudioScreen(onOpenQueue: () -> Unit, modifier: Modifier = Modifier, viewMode
                     OutlinedButton(onClick = { confirmDeleteAll = true }, enabled = downloads.isNotEmpty()) { Text("Delete all") }
                 }
             }
-            val withDownloads = rows.filter { it.downloaded + it.active > 0 }
+            val withDownloads = rows.filter { it.downloaded + it.active + it.failed + it.stopped > 0 }
             if (withDownloads.isEmpty()) {
                 fluidItem(appear, "none") {
                     Text(
@@ -187,7 +190,7 @@ fun AudioScreen(onOpenQueue: () -> Unit, modifier: Modifier = Modifier, viewMode
             }
             items(withDownloads, key = { "dl" + it.book.id }) { row ->
                 FluidAppear(appear, "dl" + row.book.id, -1, Modifier.animateItem(FluidSpring.gentle(), FluidSpring.morph(), FluidSpring.calm())) {
-                    DownloadRow(row, onDelete = { viewModel.removeBook(row.book) })
+                    DownloadRow(row, onRetry = { viewModel.retry(row.book) }, onDelete = { viewModel.removeBook(row.book) })
                 }
             }
         }
@@ -343,19 +346,24 @@ private fun StorageCard(info: app.word.core.media.StorageInfo?, onClearCache: ()
 }
 
 @Composable
-private fun DownloadRow(row: BookRow, onDelete: () -> Unit) {
+private fun DownloadRow(row: BookRow, onRetry: () -> Unit, onDelete: () -> Unit) {
     Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(row.book.name, style = MaterialTheme.typography.titleMedium)
                 val status = buildString {
                     append("${row.downloaded} of ${row.audioChapters} chapters")
+                    if (row.failed > 0) append(" · ${row.failed} failed")
+                    if (row.stopped > 0) append(" · ${row.stopped} stopped")
                     if (row.active > 0) append(" · downloading ${row.active}")
                 }
                 Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (row.active > 0) {
                     LinearProgressIndicator(progress = { row.downloadPercent }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp, end = 12.dp))
                 }
+            }
+            if (row.stopped + row.failed > 0) {
+                androidx.compose.material3.TextButton(onClick = onRetry) { Text("Retry") }
             }
             IconButton(onClick = onDelete) { Icon(Icons.Outlined.Delete, contentDescription = "Delete downloads for ${row.book.name}") }
         }

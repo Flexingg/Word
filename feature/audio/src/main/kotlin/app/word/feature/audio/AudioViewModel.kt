@@ -37,6 +37,8 @@ data class BookRow(
     val downloaded: Int,
     val active: Int,
     val downloadPercent: Float,
+    val failed: Int = 0,
+    val stopped: Int = 0,
 )
 
 @HiltViewModel
@@ -90,20 +92,27 @@ class AudioViewModel @Inject constructor(
         val totals = catalog.manifest.bookTotals(b.name)
         val chapters = chaptersOf(b)
         val audio = if (catalog.manifest.isEmpty) b.chapterCount else totals.chapters
+        var failed = 0; var stopped = 0
         var done = 0; var active = 0; var pct = 0f
         for (c in chapters) {
             val d = map[c] ?: continue
             when (d.status) {
                 DownloadStatus.Completed -> done++
-                DownloadStatus.Queued, DownloadStatus.Downloading, DownloadStatus.Stopped -> { active++; pct += d.percent / 100f }
-                else -> {}
+                DownloadStatus.Queued, DownloadStatus.Downloading -> { active++; pct += d.percent / 100f }
+                DownloadStatus.Failed -> failed++
+                DownloadStatus.Stopped -> stopped++
             }
         }
-        BookRow(b, audio, totals.durationMs, totals.bytes, done, active, if (active > 0) pct / active else 0f)
+        BookRow(b, audio, totals.durationMs, totals.bytes, done, active, if (active > 0) pct / active else 0f, failed, stopped)
     }
 
     fun play(ref: ChapterRef, positionMs: Long = 0) = controller.playChapter(ref, positionMs)
     fun resume() = controller.resumeOrPlay()
+
+    fun retry(book: Book) {
+        val state = downloadMap.value
+        downloads.download(chaptersOf(book).filter { state[it]?.status in setOf(DownloadStatus.Failed, DownloadStatus.Stopped) })
+    }
 
     fun downloadBook(book: Book) = downloads.download(chaptersOf(book))
     fun downloadAll() = downloads.download(_books.value.flatMap(::chaptersOf))

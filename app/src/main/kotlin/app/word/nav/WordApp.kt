@@ -186,6 +186,19 @@ fun WordApp(
                 {}
             }
         }
+    val appContext = androidx.compose.ui.platform.LocalContext.current
+    val navPrefs = remember { appContext.getSharedPreferences("navigation", 0) }
+    var tabs by remember { mutableStateOf(readTabs(navPrefs)) }
+    var quick by remember { mutableStateOf<TopLevelDestination?>(null) }
+    var downloadsRequested by rememberSaveable { mutableStateOf(false) }
+    fun downloads() {
+        downloadsRequested = true
+        navController.navigateTopLevel(Listen)
+    }
+    quick?.let { source ->
+        QuickActions(source, tabs, { quick = null }, { navController.navigateTopLevel(it.route) },
+            { navController.navigate(it) }, ::downloads)
+    }
     var playerExpanded by rememberSaveable { mutableStateOf(false) }
     var carMode by rememberSaveable { mutableStateOf(false) }
     val donkeySettings by donkeyViewModel.settings.collectAsStateWithLifecycle()
@@ -296,6 +309,7 @@ fun WordApp(
                         },
                         actions = {
                             if (topLevel != null) {
+                                androidx.compose.material3.TextButton(onClick = { quick = topLevel }) { Text("Quick") }
                                 IconButton(onClick = { navController.navigate(Settings) }, colors = glassIconButtonColors()) {
                                     Icon(Icons.Outlined.Settings, contentDescription = "Settings")
                                 }
@@ -333,6 +347,7 @@ fun WordApp(
                 deepLinks = listOf(navDeepLink<Today>(basePath = "${DEEP_LINK_BASE}today")),
             ) {
                 TodayScreen(
+                    readingGoal = { app.word.ReadingGateSummary { navController.navigate(Settings) } },
                     onContinueReading = { navController.navigateTopLevel(Read) },
                     onOpenReader = { book, chapter, verse -> navController.navigate(Reader(book, chapter, verse)) },
                     onOpenProgress = { navController.navigate(Progress) },
@@ -428,7 +443,8 @@ fun WordApp(
                     onAskDonkey = if (donkeySettings.enabled) { q -> openDonkey(query = q, autoSubmit = q.isNotBlank()) } else null,
                 )
             }
-            fluidComposable<Listen> { AudioScreen(onOpenQueue = { navController.navigate(FlagQueue) }) }
+            fluidComposable<Listen> { AudioScreen(onOpenQueue = { navController.navigate(FlagQueue) },
+                openDownloads = downloadsRequested, onDownloadsOpened = { downloadsRequested = false }) }
             fluidComposable<FlagQueue>(
                 deepLinks = listOf(navDeepLink<FlagQueue>(basePath = "${DEEP_LINK_BASE}flagged")),
             ) {
@@ -542,6 +558,13 @@ fun WordApp(
             fluidComposable<Settings>(
                 deepLinks = listOf(navDeepLink<Settings>(basePath = "${DEEP_LINK_BASE}settings")),
             ) { SettingsScreen(
+                extras = {
+                    app.word.ReadingGateSettings()
+                    NavigationSettings(tabs, onSave = { next ->
+                        tabs = next
+                        navPrefs.edit().putString("tabs", next.joinToString(",") { it.name }).apply()
+                    }, onAudio = ::downloads, onLibrary = { navController.navigate(Library) })
+                },
                 onOpenMemory = { navController.navigate(MemoryDeck) },
                 onOpenCatechisms = { navController.navigate(Catechisms) },
                 onOpenLibrary = { navController.navigate(Library) },
@@ -759,9 +782,10 @@ fun WordApp(
                     )
                 }
                 FluidNavIsland(
-                    items = NAV_ITEMS,
-                    selectedIndex = topLevel?.ordinal ?: -1,
-                    onSelect = { navController.navigateTopLevel(TopLevelDestination.entries[it].route) },
+                    items = tabs.map { NAV_ITEMS[it.ordinal] },
+                    selectedIndex = tabs.indexOfFirst { it == topLevel },
+                    onSelect = { navController.navigateTopLevel(tabs[it].route) },
+                    onHold = { quick = tabs[it] },
                     compact = chromeCompact,
                     modifier = Modifier.padding(top = ISLAND_GAP),
                 )

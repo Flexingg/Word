@@ -195,6 +195,20 @@ abstract class UserDataDao {
 /** Sessions, chapter progress and milestones for the habit engine. */
 @Dao
 abstract class HabitDao {
+    @Query("SELECT * FROM sessions WHERE kind = 'READ' AND `end` >= :fromMs AND start < :untilMs")
+    abstract fun readingSessions(fromMs: Long, untilMs: Long): Flow<List<SessionEntity>>
+
+    @Query("SELECT COUNT(*) FROM chapter_progress WHERE read_at >= :fromMs AND read_at < :untilMs")
+    abstract fun readChapters(fromMs: Long, untilMs: Long): Flow<Int>
+
+    @Query("""
+        SELECT start AS atMs, kind AS activity, verse_start AS verseId, seconds FROM sessions
+        UNION ALL SELECT created, 'NOTE', COALESCE(anchor_start, 0), 0 FROM notes WHERE deleted = 0
+        UNION ALL SELECT created, 'HIGHLIGHT', verse_start, 0 FROM highlights
+        ORDER BY atMs DESC
+    """)
+    abstract fun studyLog(): Flow<List<StudyRecord>>
+
     @Query("SELECT * FROM sessions ORDER BY start") abstract fun observeSessions(): Flow<List<SessionEntity>>
     @Query("SELECT * FROM chapter_progress") abstract fun observeChapterProgress(): Flow<List<ChapterProgressEntity>>
     @Query("SELECT * FROM chapter_progress") abstract suspend fun chapterProgress(): List<ChapterProgressEntity>
@@ -489,6 +503,20 @@ abstract class MemoryDao {
     @Query("SELECT COUNT(*) FROM memory_reviews WHERE state = 0 AND reviewed_at >= :since")
     abstract suspend fun newCardsStartedSince(since: Long): Int
 
+    @Query("DELETE FROM memory_reviews WHERE card_id = :id AND reviewed_at = :at")
+    abstract suspend fun removeReview(id: String, at: Long): Int
+
+    @Transaction
+    open suspend fun undoReview(previous: MemoryCardEntity, at: Long): Boolean {
+        val current = card(previous.id) ?: return false
+        if (current.deleted || current.updated != at || removeReview(previous.id, at) != 1) return false
+        update(previous)
+        return true
+    }
+
+    @Query("SELECT * FROM memory_reviews WHERE reviewed_at >= :since")
+    abstract suspend fun recentReviews(since: Long): List<MemoryReviewEntity>
+
     /** Saves the card's new schedule and logs the review that caused it, together. */
     @Transaction
     open suspend fun applyReview(card: MemoryCardEntity, review: MemoryReviewEntity) {
@@ -675,3 +703,5 @@ abstract class BookStudyDao {
     @Query("DELETE FROM cross_links WHERE id = :id") abstract suspend fun deleteCrossLink(id: String)
     @Query("DELETE FROM cross_links") abstract suspend fun clearCrossLinks()
 }
+
+data class StudyRecord(val atMs: Long, val activity: String, val verseId: Int, val seconds: Int)

@@ -31,6 +31,8 @@ data class SessionSummary(
 class ReviewQueue(cards: List<MemoryCard>) {
     private val queue = ArrayDeque(cards)
 
+    fun snapshot() = queue.toList()
+
     val current: MemoryCard? get() = queue.firstOrNull()
     val remaining: Int get() = queue.size
 

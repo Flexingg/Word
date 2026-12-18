@@ -298,13 +298,14 @@ class ReaderViewModel @Inject constructor(
         viewModelScope.launch {
             savePosition.debounce(400).collect { positions.save(it) }
         }
-        viewModelScope.launch { readingLoop() }
     }
 
     // ----- reading time and "chapter read" (the habit engine) ----------------------------------------------------
 
     private val metas = java.util.concurrent.ConcurrentHashMap<ChapterRef, ReadingTracker.ChapterMeta>()
-    private val tracker = ReadingTracker()
+    private var tracker = ReadingTracker()
+    private var readingDate = java.time.LocalDate.now()
+    private var readingJob: kotlinx.coroutines.Job? = null
 
     /** The reader is on screen, the app is in the foreground and the screen is on. */
     @Volatile private var active = false
@@ -315,8 +316,16 @@ class ReaderViewModel @Inject constructor(
 
     /** Set from the screen's lifecycle (resumed and screen on). Pausing saves the session so far. */
     fun setActive(isActive: Boolean) {
-        if (isActive) lastInteractionMs = System.currentTimeMillis() else if (active) flushSession()
+        if (active == isActive) return
         active = isActive
+        if (active) {
+            lastInteractionMs = System.currentTimeMillis()
+            readingJob = viewModelScope.launch { readingLoop() }
+        } else {
+            readingJob?.cancel()
+            readingJob = null
+            flushSession()
+        }
     }
 
     /** Any touch or scroll; reading time pauses after [IDLE_MS] without one. */
@@ -335,6 +344,12 @@ class ReaderViewModel @Inject constructor(
             if (!active || now - lastInteractionMs > IDLE_MS) continue
             val visible = visibleSpans()
             if (visible.isEmpty()) continue
+            val date = java.time.LocalDate.now()
+            if (date != readingDate) {
+                flushSession()
+                tracker = ReadingTracker()
+                readingDate = date
+            }
             val update = tracker.tick(now, visible) { metas[it] }
             update.closed?.let { habit.saveReadingSession(it.startMs, it.endMs, it.seconds, it.verseStart, it.verseEnd) }
             update.session?.let { snap ->

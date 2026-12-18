@@ -30,6 +30,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -73,6 +74,45 @@ fun MemoryDeckScreen(
     val catechisms by viewModel.catechisms.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
     val filter by viewModel.filter.collectAsStateWithLifecycle()
+    val retention by viewModel.retention.collectAsStateWithLifecycle()
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { viewModel.refreshRetention() }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember { context.getSharedPreferences("memory_collections", 0) }
+    var collection by remember { mutableStateOf("") }
+    var editing by remember { mutableStateOf<DeckItem?>(null) }
+    var sets by remember { mutableStateOf(prefs.all.mapValues { it.value.toString() }) }
+    val visible = state.visible.filter { collection.isBlank() || sets[it.card.id] == collection }
+    var practice by remember { mutableStateOf<List<DeckItem>>(emptyList()) }
+    if (practice.isNotEmpty()) {
+        val current = practice.first()
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { practice = emptyList() },
+            title = { Text(current.reference) },
+            text = {
+                androidx.compose.runtime.key(current.card.id) {
+                    Column(Modifier.verticalScroll(rememberScrollState())) { TypedRecall(current.text) }
+                }
+            },
+            confirmButton = { TextButton(onClick = { practice = practice.drop(1) }) { Text(if (practice.size > 1) "Next" else "Done") } },
+            dismissButton = { TextButton(onClick = { practice = emptyList() }) { Text("Close") } },
+        )
+    }
+    editing?.let { item ->
+        var name by remember(item.card.id) { mutableStateOf(sets[item.card.id].orEmpty()) }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { editing = null },
+            title = { Text(item.reference) },
+            text = { OutlinedTextField(name, { name = it }, label = { Text("Collection (blank to remove)") }, singleLine = true) },
+            confirmButton = { TextButton(onClick = {
+                if (name.isBlank()) prefs.edit().remove(item.card.id).apply()
+                else prefs.edit().putString(item.card.id, name.trim()).apply()
+                sets = prefs.all.mapValues { it.value.toString() }
+                if (collection !in sets.values) collection = ""
+                editing = null
+            }) { Text("Save") } },
+            dismissButton = { TextButton(onClick = { editing = null }) { Text("Cancel") } },
+        )
+    }
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(viewModel) { viewModel.messages.collect { snackbar.showSnackbar(it) } }
     val exportCsv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
@@ -131,6 +171,15 @@ fun MemoryDeckScreen(
                         with(state.counts) { "$total verses · $due due · $new new · $mature mature" },
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    Text(retention, style = MaterialTheme.typography.bodySmall)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (name in sets.values.distinct().sorted()) {
+                            FilterChip(selected = collection == name, onClick = { collection = if (collection == name) "" else name }, label = { Text(name) })
+                        }
+                        TextButton(onClick = { practice = visible }, enabled = visible.isNotEmpty()) { Text("Practice list") }
+                        val missed = visible.filter { it.card.schedule.lapses > 0 }.sortedByDescending { it.card.schedule.lapses }
+                        TextButton(onClick = { practice = missed }, enabled = missed.isNotEmpty()) { Text("Most missed (${missed.size})") }
+                    }
                     OutlinedTextField(
                         value = query, onValueChange = { viewModel.query.value = it },
                         modifier = Modifier.fillMaxWidth(), singleLine = true,
@@ -144,7 +193,7 @@ fun MemoryDeckScreen(
                     }
                 }
             }
-            if (state.visible.isEmpty()) {
+            if (visible.isEmpty()) {
                 item(key = "empty") {
                     Text(
                         if (state.items.isEmpty()) "No memory verses yet. Select a verse in the reader, open the ⋮ menu and choose Memorize."
@@ -154,9 +203,9 @@ fun MemoryDeckScreen(
                     )
                 }
             }
-            items(state.visible, key = { it.card.id }) { item ->
+            items(visible, key = { it.card.id }) { item ->
                 DeckRow(
-                    item, state.now, onOpen = { onOpenReader(item.card.verseStart / 1_000_000, item.card.verseStart / 1_000 % 1_000, item.card.verseStart % 1_000) },
+                    item, state.now, onCollection = { editing = item }, onOpen = { onOpenReader(item.card.verseStart / 1_000_000, item.card.verseStart / 1_000 % 1_000, item.card.verseStart % 1_000) },
                     onReset = { confirmReset = item }, onDelete = { confirmDelete = item },
                 )
             }
@@ -184,7 +233,7 @@ fun MemoryDeckScreen(
 }
 
 @Composable
-private fun DeckRow(item: DeckItem, now: Long, onOpen: () -> Unit, onReset: () -> Unit, onDelete: () -> Unit) {
+private fun DeckRow(item: DeckItem, now: Long, onCollection: () -> Unit, onOpen: () -> Unit, onReset: () -> Unit, onDelete: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     Card(onClick = onOpen, Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large) {
         Row(Modifier.padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp), verticalAlignment = Alignment.Top) {
@@ -199,6 +248,7 @@ private fun DeckRow(item: DeckItem, now: Long, onOpen: () -> Unit, onReset: () -
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = "Actions for ${item.reference}") }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(text = { Text("Set collection") }, onClick = { menu = false; onCollection() })
                     DropdownMenuItem(text = { Text("Reset progress") }, onClick = { menu = false; onReset() })
                     DropdownMenuItem(text = { Text("Remove") }, onClick = { menu = false; onDelete() })
                 }

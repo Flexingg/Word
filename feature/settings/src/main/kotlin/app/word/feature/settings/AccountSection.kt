@@ -164,6 +164,13 @@ internal fun AccountSection(viewModel: AccountViewModel = hiltViewModel()) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                var details by remember { mutableStateOf(false) }
+                TextButton(onClick = { details = !details }) { Text(if (details) "Hide sync details" else "Sync health") }
+                if (details) {
+                    Text("Waiting to upload · ${status.pending}")
+                    Text("Last successful sync · " + (status.lastSyncedAt?.let { WHEN.format(Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault())) } ?: "Never"))
+                    Text(status.error ?: if (status.syncing) "Sync in progress" else "No reported errors")
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilledTonalButton(onClick = viewModel::syncNow, enabled = !status.syncing) { Text("Sync now") }
                     TextButton(onClick = viewModel::signOut) { Text("Sign out") }

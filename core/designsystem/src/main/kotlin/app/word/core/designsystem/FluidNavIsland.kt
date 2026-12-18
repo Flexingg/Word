@@ -23,7 +23,9 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
@@ -89,6 +91,7 @@ fun FluidNavIsland(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
+    onHold: ((Int) -> Unit)? = null,
 ) {
     val style = LocalFluidStyle.current
     val haptics = LocalHapticFeedback.current
@@ -173,6 +176,7 @@ fun FluidNavIsland(
                     selected = i == target,
                     compact = compact,
                     onClick = { currentOnSelect(i) },
+                    onHold = onHold?.let { hold -> { hold(i) } },
                     modifier = Modifier.weight(1f).fillMaxHeight(),
                 )
             }
@@ -212,6 +216,7 @@ private fun NavIslandItem(
     selected: Boolean,
     compact: Boolean,
     onClick: () -> Unit,
+    onHold: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -234,7 +239,8 @@ private fun NavIslandItem(
     val source = remember { MutableInteractionSource() }
     Column(
         modifier
-            .selectable(selected = selected, onClick = onClick, role = Role.Tab, interactionSource = source, indication = null)
+            .semantics { this.selected = selected }
+            .combinedClickable(onClick = onClick, onLongClick = onHold, onLongClickLabel = "Quick actions", role = Role.Tab, interactionSource = source, indication = null)
             .fluidPress(source),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
