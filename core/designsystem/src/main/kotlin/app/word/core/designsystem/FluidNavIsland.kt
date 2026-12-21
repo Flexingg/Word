@@ -119,8 +119,8 @@ fun FluidNavIsland(
             left.snapTo(l); right.snapTo(r); placed = true
             return@LaunchedEffect
         }
-        val lead = spring<Float>(dampingRatio = 0.72f, stiffness = 900f)
-        val trail = spring<Float>(dampingRatio = 0.8f, stiffness = 260f)
+        val lead = spring<Float>(dampingRatio = 0.48f, stiffness = 750f)
+        val trail = spring<Float>(dampingRatio = 0.55f, stiffness = 280f)
         val movingRight = r > right.value
         coroutineScope {
             launch { left.animateTo(l, if (movingRight) trail else lead) }
@@ -141,14 +141,14 @@ fun FluidNavIsland(
                 val w = (right.value - left.value).coerceAtLeast(slot * 0.5f)
                 // Stretch reads as width beyond one slot; squash the pill vertically to keep its "volume".
                 val stretch = ((w - slot) / slot).coerceIn(0f, 1f)
-                val h = (size.height - inset * 2) * (1f - 0.12f * stretch)
+                val h = (size.height - inset * 2) * (1f - 0.18f * stretch)
                 val top = (size.height - h) / 2
                 val a = shown.value
                 val topLeft = Offset(left.value + inset, top)
                 val pill = Size(w - inset * 2, h)
                 val radius = CornerRadius(h / 2, h / 2)
-                drawRoundRect(scheme.primary.copy(alpha = 0.10f * a), topLeft - Offset(3f, 3f), pill.copy(pill.width + 6f, pill.height + 6f), CornerRadius(h / 2 + 3f))
-                drawRoundRect(scheme.secondaryContainer.copy(alpha = a), topLeft, pill, radius)
+                drawRoundRect(scheme.primary.copy(alpha = 0.16f * a), topLeft - Offset(3f, 3f), pill.copy(pill.width + 6f, pill.height + 6f), CornerRadius(h / 2 + 3f))
+                drawRoundRect(scheme.primaryContainer.copy(alpha = a), topLeft, pill, radius)
                 drawRoundRect(
                     Brush.verticalGradient(listOf(scheme.primary.copy(alpha = 0.55f * a), scheme.primary.copy(alpha = 0.18f * a)), top, top + h),
                     topLeft, pill, radius, style = Stroke(1.dp.toPx()),
@@ -222,7 +222,7 @@ private fun NavIslandItem(
     val scheme = MaterialTheme.colorScheme
     val calm = LocalFluidStyle.current.reduceMotion
     val tint by animateColorAsState(
-        if (selected) scheme.onSecondaryContainer else scheme.onSurfaceVariant,
+        if (selected) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
         FluidSpring.gentle(),
         label = "navTint",
     )
@@ -231,7 +231,7 @@ private fun NavIslandItem(
     var wasSelected by remember { mutableStateOf(selected) }
     LaunchedEffect(selected) {
         if (selected && !wasSelected && !calm) {
-            pop.snapTo(0.78f)
+            pop.snapTo(0.70f)
             pop.animateTo(1f, FluidSpring.release())
         }
         wasSelected = selected
@@ -249,7 +249,11 @@ private fun NavIslandItem(
             if (selected) item.selectedIcon else item.icon,
             contentDescription = if (compact) item.label else null,
             tint = tint,
-            modifier = Modifier.size(24.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value },
+            modifier = Modifier.size(24.dp).graphicsLayer {
+                scaleX = pop.value
+                scaleY = pop.value
+                translationY = -3.dp.toPx() * (1f - pop.value).coerceAtLeast(0f)
+            },
         )
         AnimatedVisibility(
             visible = !compact,

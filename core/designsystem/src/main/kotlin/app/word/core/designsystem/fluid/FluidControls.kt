@@ -131,7 +131,7 @@ fun Switch(
                 // Thumb grows when on and stretches while held, leaning away from the side it rests on.
                 val p = position.value
                 val d = (16.dp.toPx() + 8.dp.toPx() * p.coerceIn(0f, 1f)) + 4.dp.toPx() * stretch
-                val w = d * (1f + 0.2f * stretch)
+                val w = d * (1f + 0.28f * stretch)
                 val cx = (16.dp.toPx() + 20.dp.toPx() * p) + (w - d) / 2 * (if (p < 0.5f) 1f else -1f)
                 drawRoundRect(thumb, Offset(cx - w / 2, size.height / 2 - d / 2), Size(w, d), CornerRadius(d / 2))
             },
@@ -267,9 +267,9 @@ fun SingleChoiceSegmentedButtonRow(modifier: Modifier = Modifier, content: @Comp
                 val inset = 4.dp.toPx()
                 val h = size.height - inset * 2
                 val w = right.value - left.value
-                drawRoundRect(scheme.secondaryContainer, Offset(left.value + inset, inset), Size(w - inset * 2, h), CornerRadius(h / 2))
+                drawRoundRect(scheme.primaryContainer, Offset(left.value + inset, inset), Size(w - inset * 2, h), CornerRadius(h / 2))
                 drawRoundRect(
-                    scheme.primary.copy(alpha = 0.35f), Offset(left.value + inset, inset), Size(w - inset * 2, h),
+                    scheme.primary.copy(alpha = 0.42f), Offset(left.value + inset, inset), Size(w - inset * 2, h),
                     CornerRadius(h / 2), style = Stroke(1.dp.toPx()),
                 )
             }
@@ -283,8 +283,8 @@ fun SingleChoiceSegmentedButtonRow(modifier: Modifier = Modifier, content: @Comp
             val (l, r) = target ?: return@LaunchedEffect
             if (!placed || calm) { left.snapTo(l); right.snapTo(r); placed = true; return@LaunchedEffect }
             val movingRight = r > right.value
-            val lead = spring<Float>(dampingRatio = 0.72f, stiffness = 900f)
-            val trail = spring<Float>(dampingRatio = 0.8f, stiffness = 260f)
+            val lead = spring<Float>(dampingRatio = 0.48f, stiffness = 750f)
+            val trail = spring<Float>(dampingRatio = 0.55f, stiffness = 280f)
             coroutineScope {
                 launch { left.animateTo(l, if (movingRight) trail else lead) }
                 launch { right.animateTo(r, if (movingRight) lead else trail) }
@@ -307,7 +307,7 @@ fun FluidSegmentedRowScope.SegmentedButton(
     val index = remember { nextIndex++ }
     if (selected) SideEffect { this.selected = index }
     val scheme = MaterialTheme.colorScheme
-    val tint by animateColorAsState(if (selected) scheme.onSecondaryContainer else scheme.onSurfaceVariant, FluidSpring.gentle(), label = "segmentTint")
+    val tint by animateColorAsState(if (selected) scheme.onPrimaryContainer else scheme.onSurfaceVariant, FluidSpring.gentle(), label = "segmentTint")
     val s = remember { MutableInteractionSource() }
     Box(
         modifier
@@ -335,10 +335,15 @@ fun LinearProgressIndicator(progress: () -> Float, modifier: Modifier = Modifier
     LuminousProgress(progress = { shown }, modifier = modifier)
 }
 
-/** The wavy variant is drawn as the same luminous line, so progress reads the same everywhere. */
+/** Organic wavy progress bar matching Salt's expressive progress indicators. */
 @Composable
-fun LinearWavyProgressIndicator(progress: () -> Float, modifier: Modifier = Modifier) =
-    LinearProgressIndicator(progress, modifier)
+fun LinearWavyProgressIndicator(progress: () -> Float, modifier: Modifier = Modifier) {
+    app.word.core.designsystem.WavyLinearProgress(
+        progress = progress(),
+        color = MaterialTheme.colorScheme.primary,
+        modifier = modifier.fillMaxWidth(),
+    )
+}
 
 // ----- text fields ------------------------------------------------------------------------------------------------
 

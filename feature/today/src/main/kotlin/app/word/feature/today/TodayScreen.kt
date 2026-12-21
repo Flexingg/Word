@@ -1,9 +1,21 @@
 package app.word.feature.today
 
+import app.word.core.designsystem.BlobShape
+import app.word.core.designsystem.CookieShape
+import app.word.core.designsystem.ExpressiveIconBadge
+import app.word.core.designsystem.FlowerShape
 import app.word.core.designsystem.FluidSpring
+import app.word.core.designsystem.WavyLinearProgress
+import app.word.core.designsystem.cornerMotif
 import app.word.core.designsystem.fluidSharedBounds
 import app.word.core.designsystem.LocalTopChromePadding
+import app.word.core.designsystem.pressBounce
+import app.word.core.designsystem.wordPanel
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import app.word.core.designsystem.rememberAppearState
 import app.word.core.designsystem.fluidAppear
 import app.word.core.designsystem.fluidItem
@@ -220,15 +232,19 @@ private fun MilestoneBanner(m: AchievedMilestone, onDismiss: () -> Unit) {
     val visible = remember { MutableTransitionState(false).apply { targetState = true } }
     AnimatedVisibility(visibleState = visible, enter = fadeIn(FluidSpring.gentle()) + expandVertically(FluidSpring.morph())) {
         Card(
-            Modifier.fillMaxWidth(),
+            Modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraLarge)
+                .cornerMotif(MaterialTheme.colorScheme.tertiary, BlobShape.SUNNY12, alpha = 0.14f),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
             shape = MaterialTheme.shapes.extraLarge,
         ) {
             Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Icon(
-                    Icons.Outlined.Eco, contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                    modifier = Modifier.padding(top = 2.dp).size(28.dp),
+                ExpressiveIconBadge(
+                    icon = Icons.Outlined.Eco,
+                    tint = MaterialTheme.colorScheme.onTertiary,
+                    containerColor = MaterialTheme.colorScheme.tertiary,
+                    shape = FlowerShape,
+                    size = 44.dp,
+                    iconSize = 22.dp,
                 )
                 Column(Modifier.weight(1f)) {
                     Text(
@@ -282,13 +298,26 @@ private fun ContinueCard(
     }
 
     Card(
-        Modifier.fillMaxWidth(),
+        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraLarge)
+            .cornerMotif(scheme.primary, BlobShape.FLOWER8, alpha = 0.14f),
         colors = CardDefaults.cardColors(containerColor = scheme.primaryContainer, contentColor = scheme.onPrimaryContainer),
         shape = MaterialTheme.shapes.extraLarge,
     ) {
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(title, style = MaterialTheme.typography.headlineSmall)
-            Text(detail, style = MaterialTheme.typography.titleMedium)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                ExpressiveIconBadge(
+                    icon = if (target.mode == LastMode.LISTEN && !target.fresh) Icons.Outlined.Headphones else Icons.Outlined.AutoStories,
+                    tint = scheme.onPrimary,
+                    containerColor = scheme.primary,
+                    shape = FlowerShape,
+                    size = 44.dp,
+                    iconSize = 22.dp,
+                )
+                Column(Modifier.weight(1f)) {
+                    Text(title, style = MaterialTheme.typography.headlineSmall)
+                    Text(detail, style = MaterialTheme.typography.titleMedium)
+                }
+            }
             Row(
                 Modifier.padding(top = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -348,10 +377,14 @@ private fun PlanCard(
     val chapters = reading.chapters
     val next = reading.nextUndone ?: chapters.firstOrNull()
 
+    val totalChapters = chapters.size.coerceAtLeast(1)
+    val doneCount = if (complete) chapters.size else chapters.count { it in reading.doneChapters }
+    val dayFraction = if (chapters.isEmpty()) (if (complete) 1f else 0f) else doneCount.toFloat() / totalChapters
     Card(
-        modifier.fluidSharedBounds("plan-${plan.id}").fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        shape = MaterialTheme.shapes.extraLarge,
+        modifier.fluidSharedBounds("plan-${plan.id}").fillMaxWidth()
+            .wordPanel(MaterialTheme.colorScheme.primary, featured = false),
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurface),
+        shape = MaterialTheme.shapes.large,
     ) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
@@ -368,6 +401,12 @@ private fun PlanCard(
                 }
                 Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = "Open plan")
             }
+
+            WavyLinearProgress(
+                progress = dayFraction,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.fillMaxWidth(),
+            )
 
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 reading.day.sections.forEach { section ->
@@ -424,20 +463,22 @@ private fun PlanCard(
 
 @Composable
 private fun FollowPlanCard(onOpenPlans: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
     Card(
-        Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraLarge)
+            .cornerMotif(scheme.secondary, BlobShape.CLOVER4, alpha = 0.14f),
+        colors = CardDefaults.cardColors(containerColor = scheme.secondaryContainer),
         shape = MaterialTheme.shapes.extraLarge,
     ) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
                 "Follow a reading plan", style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                color = scheme.onSecondaryContainer,
             )
             Text(
                 "A small daily portion, picked for you. Start whenever you like.",
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                color = scheme.onSecondaryContainer,
             )
             FilledTonalButton(onClick = onOpenPlans, modifier = Modifier.heightIn(min = 48.dp)) { Text("Browse plans") }
         }
@@ -487,26 +528,36 @@ private fun NotificationPromptCard(enabled: Boolean, onDismiss: () -> Unit) {
 
 @Composable
 private fun ProgressEntry(stats: HabitStats, onOpenProgress: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
     val total = stats.coverage.whole.chapters.takeIf { it > 0 } ?: 1189
     val covered = stats.coverage.whole.any
     val minutes = stats.totalMinutes
     val time = if (minutes >= 60) "${minutes / 60} h ${minutes % 60} min" else "$minutes min"
     Card(
         onClick = onOpenProgress,
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        shape = MaterialTheme.shapes.extraLarge,
+        modifier = Modifier.fillMaxWidth().wordPanel(scheme.tertiary, featured = false),
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent, contentColor = scheme.onSurface),
+        shape = MaterialTheme.shapes.large,
     ) {
         Row(
             Modifier.padding(20.dp).heightIn(min = 48.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            ExpressiveIconBadge(
+                icon = Icons.Outlined.Eco,
+                tint = scheme.onTertiaryContainer,
+                containerColor = scheme.tertiaryContainer,
+                shape = CookieShape,
+                size = 44.dp,
+                iconSize = 22.dp,
+            )
             Column(Modifier.weight(1f)) {
                 Text("Your progress", style = MaterialTheme.typography.titleMedium)
                 Text(
                     "$time in the Word  -  $covered of $total chapters",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = scheme.onSurfaceVariant,
                 )
             }
             Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null)
@@ -517,15 +568,23 @@ private fun ProgressEntry(stats: HabitStats, onOpenProgress: () -> Unit) {
 /** Today's general note: a prompt to write, or a glance at what is already there. */
 @Composable
 private fun DayNoteCard(note: Note?, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
     val preview = note?.let { PassageIndex.snippet(it, max = 140) }.orEmpty()
     Card(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        shape = MaterialTheme.shapes.extraLarge,
+        modifier = Modifier.fillMaxWidth().wordPanel(scheme.secondary, featured = false),
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent, contentColor = scheme.onSurface),
+        shape = MaterialTheme.shapes.large,
     ) {
         Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Icon(Icons.Outlined.EditNote, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            ExpressiveIconBadge(
+                icon = Icons.Outlined.EditNote,
+                tint = scheme.onSecondaryContainer,
+                containerColor = scheme.secondaryContainer,
+                shape = CircleShape,
+                size = 44.dp,
+                iconSize = 22.dp,
+            )
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("Today's note", style = MaterialTheme.typography.titleMedium)
                 Text(
@@ -535,7 +594,7 @@ private fun DayNoteCard(note: Note?, onClick: () -> Unit) {
                         else -> note.title.ifBlank { "Open today's note" }
                     },
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = scheme.onSurfaceVariant,
                     maxLines = 2,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 )
@@ -550,12 +609,14 @@ private fun QuickSearchBar(
     onOpenSearch: () -> Unit,
     onAskDonkey: (() -> Unit)?,
 ) {
+    val scheme = MaterialTheme.colorScheme
     androidx.compose.material3.Surface(
-        shape = androidx.compose.foundation.shape.CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = CircleShape,
+        color = lerp(scheme.surfaceContainerHigh, scheme.primary, 0.08f),
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 52.dp)
+            .pressBounce(0.97f)
             .clickable(role = Role.Button, onClick = onOpenSearch),
     ) {
         Row(
@@ -566,14 +627,14 @@ private fun QuickSearchBar(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Icon(
-                androidx.compose.material.icons.Icons.Outlined.Search,
+                Icons.Outlined.Search,
                 contentDescription = "Search",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = scheme.primary,
             )
             Text(
                 text = "Search verses, notes, Strong's…",
                 style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = scheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
             )
             if (onAskDonkey != null) {
@@ -581,7 +642,7 @@ private fun QuickSearchBar(
                     Icon(
                         com.cor925.donkey.ui.DonkeyIcons.Donkey,
                         contentDescription = "Ask Balaam's Donkey",
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = scheme.primary,
                         modifier = Modifier.size(20.dp),
                     )
                 }

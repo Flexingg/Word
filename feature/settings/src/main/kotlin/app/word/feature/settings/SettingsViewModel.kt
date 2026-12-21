@@ -113,6 +113,10 @@ class SettingsViewModel @Inject constructor(
     val appearance: StateFlow<AppearanceSettings> =
         appearanceRepo.settings.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppearanceSettings())
 
+    fun setThemeMode(v: app.word.core.model.ThemeMode) = viewModelScope.launch { appearanceRepo.setThemeMode(v) }
+    fun setThemeColor(v: app.word.core.model.ThemeColor) = viewModelScope.launch { appearanceRepo.setThemeColor(v) }
+    fun setColorStyle(v: app.word.core.model.ColorStyle) = viewModelScope.launch { appearanceRepo.setColorStyle(v) }
+    fun setUiSize(v: app.word.core.model.UiSize) = viewModelScope.launch { appearanceRepo.setUiSize(v) }
     fun setReduceTransparency(v: Boolean) = viewModelScope.launch { appearanceRepo.setReduceTransparency(v) }
 
     fun setContinuousPlay(v: Boolean) = viewModelScope.launch { audioRepo.setContinuousPlay(v) }

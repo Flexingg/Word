@@ -2,9 +2,13 @@
 
 package app.word.feature.notes
 
+import app.word.core.designsystem.ExpressiveIconBadge
+import app.word.core.designsystem.FlowerShape
 import app.word.core.designsystem.fluidSharedBounds
 import app.word.core.designsystem.LocalTopChromePadding
+import app.word.core.designsystem.wordPanel
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.ui.graphics.Color
 import app.word.core.designsystem.rememberAppearState
 import app.word.core.designsystem.fluidAppear
 import app.word.core.designsystem.FluidSpring
@@ -275,12 +279,18 @@ private fun NoteCard(
     onOpenBook: (String, Int, Int) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val accent = when {
+        note.kind.isDated -> scheme.secondary
+        note.kind == NoteKind.BOOK -> scheme.tertiary
+        else -> scheme.primary
+    }
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(24.dp),
-        color = scheme.surfaceContainerLow,
+        shape = MaterialTheme.shapes.large,
+        color = Color.Transparent,
+        contentColor = scheme.onSurface,
         // The card grows into the editor when opened and shrinks back on return.
-        modifier = Modifier.fluidSharedBounds("note-${note.id}").fillMaxWidth(),
+        modifier = Modifier.fluidSharedBounds("note-${note.id}").fillMaxWidth().wordPanel(accent, featured = false),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

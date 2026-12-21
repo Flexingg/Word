@@ -52,6 +52,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.word.core.data.PrayerPerson
+import app.word.core.designsystem.ExpressiveIconBadge
+import app.word.core.designsystem.FlowerShape
 import app.word.core.designsystem.FluidSpring
 import app.word.core.designsystem.LocalBottomChromePadding
 import app.word.core.designsystem.LocalTopChromePadding
@@ -67,6 +69,8 @@ import app.word.core.designsystem.fluid.SnackbarHost
 import app.word.core.designsystem.fluid.Surface
 import app.word.core.designsystem.fluidAppear
 import app.word.core.designsystem.rememberAppearState
+import app.word.core.designsystem.wordPanel
+import androidx.compose.ui.graphics.Color
 
 /**
  * The Prayer tab. Praying lists open requests in sections by person or by group; Answered keeps the answered ones
@@ -307,12 +311,12 @@ private fun SectionHeader(section: PrayerSection, onClick: (() -> Unit)?, modifi
     val content = @Composable {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(section.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(section.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
                 section.subtitle?.let {
                     Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            if (onClick != null) Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, "Open ${section.title}", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (onClick != null) Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, "Open ${section.title}", tint = MaterialTheme.colorScheme.primary)
         }
     }
     if (onClick != null) {
@@ -351,13 +355,19 @@ private fun PeopleList(state: PrayerUiState, onOpenPerson: (String) -> Unit, onE
 private fun PersonRow(person: PrayerPerson, state: PrayerUiState, onClick: () -> Unit, onEdit: () -> Unit, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     val (active, answered) = state.index.counts(person.id)
-    Surface(onClick = onClick, shape = RoundedCornerShape(24.dp), color = scheme.surfaceContainerLow, modifier = modifier.fillMaxWidth()) {
+    Surface(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.large,
+        color = Color.Transparent,
+        contentColor = scheme.onSurface,
+        modifier = modifier.fillMaxWidth().wordPanel(scheme.secondary, featured = false),
+    ) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Surface(shape = CircleShape, color = scheme.primaryContainer, modifier = Modifier.size(40.dp)) {
+            Surface(shape = FlowerShape, color = scheme.secondaryContainer, modifier = Modifier.size(44.dp)) {
                 Box(contentAlignment = Alignment.Center) {
                     val initial = person.name.trim().firstOrNull()?.uppercaseChar()
-                    if (initial != null) Text(initial.toString(), style = MaterialTheme.typography.titleMedium, color = scheme.onPrimaryContainer)
-                    else Icon(Icons.Outlined.Person, null, tint = scheme.onPrimaryContainer)
+                    if (initial != null) Text(initial.toString(), style = MaterialTheme.typography.titleMedium, color = scheme.onSecondaryContainer)
+                    else Icon(Icons.Outlined.Person, null, tint = scheme.onSecondaryContainer)
                 }
             }
             Column(Modifier.weight(1f)) {

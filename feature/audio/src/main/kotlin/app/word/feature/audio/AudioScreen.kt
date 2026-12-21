@@ -2,12 +2,15 @@
 
 package app.word.feature.audio
 
+import app.word.core.designsystem.BlobShape
 import app.word.core.designsystem.FluidSpring
 import app.word.core.designsystem.FluidAppear
 import app.word.core.designsystem.rememberAppearState
 import app.word.core.designsystem.fluidItem
+import app.word.core.designsystem.wordPanel
 import app.word.core.designsystem.LocalTopChromePadding
 import app.word.core.designsystem.LocalBottomChromePadding
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -213,22 +216,30 @@ fun AudioScreen(onOpenQueue: () -> Unit, openDownloads: Boolean = false, onDownl
 
 @Composable
 private fun ContinueCard(title: String?, positionMs: Long, durationMs: Long, onContinue: () -> Unit) {
-    ElevatedCard(Modifier.fillMaxWidth()) {
+    val scheme = MaterialTheme.colorScheme
+    app.word.core.designsystem.fluid.Card(
+        modifier = Modifier.fillMaxWidth().wordPanel(scheme.primary, featured = true, motif = BlobShape.FLOWER8),
+        colors = androidx.compose.material3.CardDefaults.cardColors(
+            containerColor = Color.Transparent,
+            contentColor = scheme.onSurface,
+        ),
+        shape = MaterialTheme.shapes.extraLarge,
+    ) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Continue listening", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            Text("Continue listening", style = MaterialTheme.typography.labelLarge, color = scheme.primary)
             if (title == null) {
                 Text("Nothing yet", style = MaterialTheme.typography.titleLarge)
                 Text(
                     "Pick a book below to start listening.",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = scheme.onSurfaceVariant,
                 )
             } else {
                 Text(title, style = MaterialTheme.typography.headlineSmall)
                 Text(
                     if (durationMs > 0) "${formatClock(positionMs)} of ${formatClock(durationMs)}" else formatClock(positionMs),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = scheme.onSurfaceVariant,
                 )
                 if (durationMs > 0) {
                     LinearProgressIndicator(progress = { (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
@@ -373,24 +384,27 @@ private fun DownloadRow(row: BookRow, onRetry: () -> Unit, onDelete: () -> Unit)
 /** Entry to the study queue: verses flagged while listening. */
 @Composable
 private fun QueueCard(count: Int, onOpen: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
     app.word.core.designsystem.fluid.Card(
         onClick = onOpen,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().wordPanel(scheme.tertiary, featured = false),
         colors = androidx.compose.material3.CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+            containerColor = Color.Transparent,
+            contentColor = scheme.onSurface,
         ),
+        shape = MaterialTheme.shapes.large,
     ) {
         Row(Modifier.padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.Flag, contentDescription = null)
+            Icon(Icons.Filled.Flag, contentDescription = null, tint = scheme.tertiary)
             Column(Modifier.weight(1f).padding(start = 14.dp)) {
                 Text("Study queue", style = MaterialTheme.typography.titleMedium)
                 Text(
                     if (count == 1) "1 verse flagged while listening" else "$count verses flagged while listening",
                     style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
                 )
             }
-            Icon(Icons.Outlined.ChevronRight, contentDescription = null)
+            Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = scheme.tertiary)
         }
     }
 }

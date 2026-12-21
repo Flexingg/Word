@@ -21,7 +21,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.word.core.designsystem.BlobShape
+import app.word.core.designsystem.ExpressiveIconBadge
+import app.word.core.designsystem.FlowerShape
 import app.word.core.designsystem.fluid.Card
+import app.word.core.designsystem.wordPanel
 
 /**
  * The compact "Your circles" card on Today: the newest few activity items across circles. Not shown at all in the
@@ -39,15 +43,22 @@ fun CirclesTodayCard(
     val scheme = MaterialTheme.colorScheme
     Card(
         onClick = { if (state.items.size == 1) onOpenCircle(state.items[0].first.id) else onOpenCircles() },
-        modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = scheme.secondaryContainer, contentColor = scheme.onSecondaryContainer),
+        modifier = modifier.fillMaxWidth().wordPanel(scheme.secondary, featured = true, motif = BlobShape.CLOVER4),
+        colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.Transparent, contentColor = scheme.onSurface),
         shape = MaterialTheme.shapes.extraLarge,
     ) {
         Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Icon(Icons.Outlined.Groups, null, Modifier.size(24.dp))
+                ExpressiveIconBadge(
+                    icon = Icons.Outlined.Groups,
+                    tint = scheme.onSecondaryContainer,
+                    containerColor = scheme.secondaryContainer,
+                    shape = FlowerShape,
+                    size = 40.dp,
+                    iconSize = 20.dp,
+                )
                 Text("Your circles", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null)
+                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = scheme.secondary)
             }
             when {
                 !state.signedIn -> Text("Read and pray together with family and friends. Sign in to start.", style = MaterialTheme.typography.bodyMedium)

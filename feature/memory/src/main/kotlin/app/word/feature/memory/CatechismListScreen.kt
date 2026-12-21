@@ -43,6 +43,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.word.core.designsystem.FluidScaffold
 import app.word.core.designsystem.FluidTopBar
+import app.word.core.designsystem.wordPanel
 import app.word.core.designsystem.fluid.AlertDialog
 import app.word.core.designsystem.fluid.Card
 import app.word.core.designsystem.fluid.IconButton
@@ -121,10 +122,16 @@ fun CatechismListScreen(
 /** One catechism as a card: its title, how many questions, how many memorized. */
 @Composable
 internal fun CatechismRowCard(row: CatechismRow, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Card(onClick = onClick, modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large) {
+    val scheme = MaterialTheme.colorScheme
+    Card(
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth().wordPanel(scheme.tertiary, featured = false),
+        colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.Transparent, contentColor = scheme.onSurface),
+        shape = MaterialTheme.shapes.large,
+    ) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(row.catechism.title, style = MaterialTheme.typography.titleMedium)
-            Text(summaryLine(row), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(summaryLine(row), style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
         }
     }
 }

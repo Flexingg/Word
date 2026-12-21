@@ -15,6 +15,16 @@ val ScriptureFontFamily = FontFamily(
     Font(R.font.source_serif_4_semibold, FontWeight.SemiBold),
 )
 
+/** Bundled Plus Jakarta Sans (SIL OFL 1.1) for expressive headings, titles, and labels. */
+val WordDisplay = FontFamily(
+    Font(R.font.word_jakarta_medium, FontWeight.Medium),
+    Font(R.font.word_jakarta_semibold, FontWeight.SemiBold),
+    Font(R.font.word_jakarta_extrabold, FontWeight.ExtraBold),
+)
+
+private fun displayStyle(size: Int, height: Int, spacing: Float, weight: FontWeight = FontWeight.ExtraBold) =
+    TextStyle(fontFamily = WordDisplay, fontWeight = weight, fontSize = size.sp, lineHeight = height.sp, letterSpacing = spacing.sp)
+
 /** Reading text styles for scripture; separate from UI typography. */
 data class ScriptureTypography(
     val verse: TextStyle = TextStyle(
@@ -28,17 +38,24 @@ data class ScriptureTypography(
     ),
 )
 
-/** Material type scale with Living Flow weights: medium-weight titles and headlines, slightly roomier body text. */
-internal val WordTypography = Typography().run {
-    copy(
-        headlineLarge = headlineLarge.copy(fontWeight = FontWeight.Medium),
-        headlineMedium = headlineMedium.copy(fontWeight = FontWeight.Medium),
-        headlineSmall = headlineSmall.copy(fontWeight = FontWeight.Medium),
-        titleLarge = titleLarge.copy(fontWeight = FontWeight.Medium),
-        bodyLarge = bodyLarge.copy(lineHeight = 26.sp),
-        bodyMedium = bodyMedium.copy(fontSize = 15.sp, lineHeight = 22.sp),
-    )
-}
+/** Expressive Material type scale with Plus Jakarta Sans for headings/labels and calm system body copy. */
+internal val WordTypography = Typography(
+    displayLarge = displayStyle(48, 56, -1.6f),
+    displayMedium = displayStyle(42, 50, -1.2f),
+    displaySmall = displayStyle(36, 44, -1.0f),
+    headlineLarge = displayStyle(32, 40, -0.9f),
+    headlineMedium = displayStyle(26, 34, -0.6f),
+    headlineSmall = displayStyle(22, 30, -0.4f),
+    titleLarge = displayStyle(19, 26, -0.3f),
+    titleMedium = displayStyle(16, 23, -0.15f, FontWeight.SemiBold),
+    titleSmall = displayStyle(14, 20, 0f, FontWeight.SemiBold),
+    labelLarge = displayStyle(14, 20, 0f, FontWeight.SemiBold),
+    labelMedium = displayStyle(12, 16, 0.1f, FontWeight.SemiBold),
+    labelSmall = displayStyle(11, 16, 0.15f, FontWeight.SemiBold),
+    bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 26.sp),
+    bodyMedium = TextStyle(fontSize = 15.sp, lineHeight = 22.sp),
+    bodySmall = TextStyle(fontSize = 12.5.sp, lineHeight = 18.sp),
+)
 
 /** Scripture body style driven by the user's reader settings (shared by the reader and the settings preview). */
 fun scriptureTextStyle(fontSizeSp: Float, lineHeightMultiplier: Float): TextStyle = TextStyle(

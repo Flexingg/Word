@@ -7,19 +7,22 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import app.word.core.data.AppearanceSettingsRepository
 import app.word.core.data.HabitEngine
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** Refreshes all three widgets; never throws (a failing widget must not crash the app). */
+/** Refreshes all widgets; never throws (a failing widget must not crash the app). */
 internal suspend fun updateAllWidgets(context: Context) {
     suspend fun safe(block: suspend () -> Unit) {
         try { block() } catch (e: CancellationException) { throw e } catch (_: Exception) { }
@@ -27,6 +30,7 @@ internal suspend fun updateAllWidgets(context: Context) {
     safe { VerseWidget().updateAll(context) }
     safe { StreakWidget().updateAll(context) }
     safe { ContinueWidget().updateAll(context) }
+    safe { StudyShortcutsWidget().updateAll(context) }
 }
 
 class WidgetRefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
@@ -36,11 +40,12 @@ class WidgetRefreshWorker(context: Context, params: WorkerParameters) : Coroutin
     }
 }
 
-/** Keeps the widgets current: on habit changes, once at start, and every two hours (date-dependent content). */
+/** Keeps the widgets current: on habit or appearance changes, once at start, and every two hours. */
 @Singleton
 class WidgetUpdater @Inject constructor(
     @ApplicationContext private val context: Context,
     private val engine: HabitEngine,
+    private val appearance: AppearanceSettingsRepository,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val started = AtomicBoolean(false)
@@ -56,11 +61,21 @@ class WidgetUpdater @Inject constructor(
         }
         scope.launch {
             updateAllWidgets(context)
-            try {
-                engine.changes.collect { updateAllWidgets(context) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
+            launch {
+                try {
+                    engine.changes.collect { updateAllWidgets(context) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                }
+            }
+            launch {
+                try {
+                    appearance.settings.distinctUntilChanged().drop(1).collect { updateAllWidgets(context) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                }
             }
         }
     }

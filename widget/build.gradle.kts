@@ -17,6 +17,7 @@ android {
 
 dependencies {
     api(project(":core:data"))
+    implementation(project(":core:designsystem"))
     implementation(libs.androidx.glance.appwidget)
     implementation(libs.androidx.glance.material3)
     implementation(libs.androidx.work.runtime)

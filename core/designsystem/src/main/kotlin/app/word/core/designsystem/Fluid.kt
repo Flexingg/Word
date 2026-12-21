@@ -14,17 +14,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
 /*
- * Living Flow design tokens: one corner family, one glass scale, one spring system.
- * There are no published numbers for the language, so these are tuned approximations kept as named tokens
- * so they can be adjusted in one place.
+ * Living Flow + Material 3 Expressive design tokens: generous rounded corners, one glass scale,
+ * and lively spring physics matched to Salt 1.75.0.
  */
 
 /** The single continuous corner family. Nested radii: inner = outer - padding. */
 object FluidRadius {
-    val xs = 8.dp   // tags, small inputs
-    val sm = 12.dp  // chips, thumbnails
-    val md = 16.dp  // list items, small cards, text fields
-    val lg = 24.dp  // cards, grouped lists
+    val xs = 12.dp  // tags, small inputs
+    val sm = 16.dp  // chips, thumbnails
+    val md = 20.dp  // list items, small cards, text fields
+    val lg = 26.dp  // cards, grouped lists
     val xl = 32.dp  // dialogs, sheets, large panels
 }
 
@@ -38,14 +37,17 @@ internal val FluidShapes = Shapes(
 
 /** Spring-first motion. Every gesture-driven animation should use one of these, never a fixed tween. */
 object FluidSpring {
-    /** Compress on press: quick, barely any overshoot. */
-    fun <T> press(): FiniteAnimationSpec<T> = spring(dampingRatio = 0.8f, stiffness = 800f)
+    /** Compress on press: quick and snappy. */
+    fun <T> press(): FiniteAnimationSpec<T> = spring(dampingRatio = 0.62f, stiffness = 1150f)
 
-    /** Rebound on release: one visible overshoot, settles in about 400 ms. */
-    fun <T> release(): FiniteAnimationSpec<T> = spring(dampingRatio = 0.55f, stiffness = 450f)
+    /** Rebound on release: lively overshoot tuned to Salt 1.75.0. */
+    fun <T> release(): FiniteAnimationSpec<T> = spring(dampingRatio = 0.29f, stiffness = 435f)
 
     /** Container transforms, menus, sheets, indicators and page transitions. */
-    fun <T> morph(): FiniteAnimationSpec<T> = spring(dampingRatio = 0.82f, stiffness = 380f)
+    fun <T> morph(): FiniteAnimationSpec<T> = spring(dampingRatio = 0.58f, stiffness = 380f)
+
+    /** Bouncy pop-in for cards, badges, and staggered rows. */
+    fun <T> bouncy(): FiniteAnimationSpec<T> = spring(dampingRatio = 0.34f, stiffness = 390f)
 
     /** Fades, colour and glow: no overshoot. */
     fun <T> gentle(): FiniteAnimationSpec<T> = spring(dampingRatio = 1f, stiffness = 200f)
@@ -54,11 +56,11 @@ object FluidSpring {
     fun <T> calm(): FiniteAnimationSpec<T> = spring(dampingRatio = 1f, stiffness = 1600f)
 }
 
-/** Material components (switch thumbs, sliders, button shape morphs, sheets) animate with the same springs. */
+/** Material components (switch thumbs, sliders, button shape morphs, sheets) animate with the same lively springs. */
 internal object FluidMotionScheme : MotionScheme {
-    override fun <T> defaultSpatialSpec(): FiniteAnimationSpec<T> = spring(dampingRatio = 0.72f, stiffness = 520f)
-    override fun <T> fastSpatialSpec(): FiniteAnimationSpec<T> = spring(dampingRatio = 0.6f, stiffness = 900f)
-    override fun <T> slowSpatialSpec(): FiniteAnimationSpec<T> = FluidSpring.morph()
+    override fun <T> defaultSpatialSpec(): FiniteAnimationSpec<T> = spring(dampingRatio = 0.45f, stiffness = 420f)
+    override fun <T> fastSpatialSpec(): FiniteAnimationSpec<T> = spring(dampingRatio = 0.38f, stiffness = 600f)
+    override fun <T> slowSpatialSpec(): FiniteAnimationSpec<T> = spring(dampingRatio = 0.58f, stiffness = 320f)
     override fun <T> defaultEffectsSpec(): FiniteAnimationSpec<T> = spring(dampingRatio = 1f, stiffness = 900f)
     override fun <T> fastEffectsSpec(): FiniteAnimationSpec<T> = FluidSpring.calm()
     override fun <T> slowEffectsSpec(): FiniteAnimationSpec<T> = FluidSpring.gentle()

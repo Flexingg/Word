@@ -199,12 +199,12 @@ private const val BURST_MS = 120L
 fun rememberAppearState(): AppearState = remember { AppearState() }
 
 /** Delay between consecutive items; only the first few stagger, the rest simply appear. */
-private const val STAGGER_MS = 30L
+private const val STAGGER_MS = 45L
 private const val STAGGERED_ITEMS = 6
 
 /**
- * Fluid entrance for screen content: the first time [key] is shown it rises 24dp, scales from 96% and fades in on
- * the morph spring, staggered by [index]. Drawn in a graphics layer, so layout never moves.
+ * Fluid entrance for screen content: the first time [key] is shown it rises 28dp, scales from 88% and fades in on
+ * the bouncy spring, staggered by [index]. Drawn in a graphics layer, so layout never moves.
  */
 fun Modifier.fluidAppear(state: AppearState, key: Any, index: Int): Modifier = this then AppearElement(state, key, index)
 
@@ -227,19 +227,19 @@ private class AppearNode(private val state: AppearState, private val key: Any, p
         progress = Animatable(0f)
         coroutineScope.launch {
             if (order in 1 until STAGGERED_ITEMS) delay(order * STAGGER_MS)
-            progress.animateTo(1f, FluidSpring.morph())
+            progress.animateTo(1f, FluidSpring.bouncy())
         }
     }
 
     override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
         val p = measurable.measure(constraints)
-        val rise = 24.dp.toPx()
+        val rise = 28.dp.toPx()
         return layout(p.width, p.height) {
             p.placeWithLayer(0, 0) {
                 val t = progress.value
                 alpha = t.coerceIn(0f, 1f)
                 translationY = rise * (1f - t)
-                val s = 0.96f + 0.04f * t
+                val s = 0.88f + 0.12f * t
                 scaleX = s
                 scaleY = s
             }

@@ -309,7 +309,10 @@ fun WordApp(
                         },
                         actions = {
                             if (topLevel != null) {
-                                androidx.compose.material3.TextButton(onClick = { quick = topLevel }) { Text("Quick") }
+                                app.word.core.designsystem.fluid.FilledTonalButton(
+                                    onClick = { quick = topLevel },
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                                ) { Text("Quick") }
                                 IconButton(onClick = { navController.navigate(Settings) }, colors = glassIconButtonColors()) {
                                     Icon(Icons.Outlined.Settings, contentDescription = "Settings")
                                 }

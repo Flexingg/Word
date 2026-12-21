@@ -1,9 +1,16 @@
 package app.word.core.designsystem
 
+import android.os.Build
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
+
+/** Word's signature deep teal seed colour. */
+val BrandTeal = Color(0xFF0F5C62)
+
+/** True when the device can supply dynamic wallpaper colours (Android 12+). */
+val supportsDeviceColors: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
 /**
  * Static fallback palette (used below Android 12 or when dynamic color is off).

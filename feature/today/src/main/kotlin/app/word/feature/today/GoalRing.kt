@@ -1,13 +1,12 @@
 package app.word.feature.today
 
-import app.word.core.designsystem.FluidSpring
 import android.provider.Settings
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -21,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Eco
-import app.word.core.designsystem.fluid.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -40,12 +38,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import app.word.core.designsystem.BlobShape
+import app.word.core.designsystem.FluidSpring
+import app.word.core.designsystem.fluid.Card
+import app.word.core.designsystem.wordPanel
 import app.word.core.model.habit.GoalProgress
 import app.word.core.model.habit.GoalType
 import kotlinx.coroutines.coroutineScope
@@ -87,11 +90,13 @@ private fun encouragement(goal: GoalProgress): String {
 fun GoalRingCard(goal: GoalProgress, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val animate = remember { animationsEnabled(context) }
+    val scheme = MaterialTheme.colorScheme
 
     val shown = remember { Animatable(0f) }
-    // The ring fills on a slow, soft spring: it eases in, and lands without a hard stop.
+    // Lively spring fill matching Salt's expressive progress indicators.
     LaunchedEffect(goal.fraction) {
-        if (animate) shown.animateTo(goal.fraction, spring(dampingRatio = 0.85f, stiffness = 60f)) else shown.snapTo(goal.fraction)
+        if (animate) shown.animateTo(goal.fraction, spring(dampingRatio = 0.45f, stiffness = 220f))
+        else shown.snapTo(goal.fraction)
     }
 
     val pulse = remember { Animatable(1f) }
@@ -108,23 +113,19 @@ fun GoalRingCard(goal: GoalProgress, modifier: Modifier = Modifier) {
                     burst.snapTo(0f)
                 }
                 launch {
-                    pulse.animateTo(1.08f, FluidSpring.press())
+                    pulse.animateTo(1.10f, FluidSpring.press())
                     pulse.animateTo(1f, FluidSpring.release())
                 }
             }
         }
     }
 
-    val colors = listOf(
-        MaterialTheme.colorScheme.primary,
-        MaterialTheme.colorScheme.tertiary,
-        MaterialTheme.colorScheme.secondary,
-    )
+    val colors = listOf(scheme.primary, scheme.tertiary, scheme.secondary)
     val description = "Daily goal: ${goal.current} of ${goal.target} ${unitWord(goal.type, goal.target)}. ${encouragement(goal)}"
 
     Card(
-        modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        modifier = modifier.fillMaxWidth().wordPanel(scheme.primary, featured = true, motif = BlobShape.SUNNY12),
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent, contentColor = scheme.onSurface),
         shape = MaterialTheme.shapes.extraLarge,
     ) {
         Column(
@@ -132,7 +133,7 @@ fun GoalRingCard(goal: GoalProgress, modifier: Modifier = Modifier) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Today's goal", style = MaterialTheme.typography.titleMedium)
+            Text("Today's goal", style = MaterialTheme.typography.titleMedium, color = scheme.primary)
             Box(
                 Modifier.size(220.dp).semantics(mergeDescendants = true) { contentDescription = description },
                 contentAlignment = Alignment.Center,
@@ -143,8 +144,8 @@ fun GoalRingCard(goal: GoalProgress, modifier: Modifier = Modifier) {
                         scaleX = pulse.value
                         scaleY = pulse.value
                     },
-                    color = MaterialTheme.colorScheme.primary,
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                    color = scheme.primary,
+                    trackColor = scheme.primary.copy(alpha = 0.14f),
                 )
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     if (goal.met) {
@@ -157,7 +158,7 @@ fun GoalRingCard(goal: GoalProgress, modifier: Modifier = Modifier) {
                     Text(
                         unitWord(goal.type, goal.target),
                         style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = scheme.onSurfaceVariant,
                     )
                 }
                 Canvas(Modifier.fillMaxSize()) {
@@ -185,7 +186,7 @@ fun GoalRingCard(goal: GoalProgress, modifier: Modifier = Modifier) {
                 encouragement(goal),
                 style = MaterialTheme.typography.titleMedium,
                 textAlign = TextAlign.Center,
-                color = if (goal.met) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                color = if (goal.met) scheme.primary else scheme.onSurface,
             )
         }
     }
@@ -194,6 +195,10 @@ fun GoalRingCard(goal: GoalProgress, modifier: Modifier = Modifier) {
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun MetBadge(spin: Boolean) {
+    val pop = remember { Animatable(if (spin) 0.4f else 1f) }
+    LaunchedEffect(spin) {
+        if (spin) pop.animateTo(1f, FluidSpring.release())
+    }
     val angle = if (spin) {
         val t = rememberInfiniteTransition(label = "badge")
         val a by t.animateFloat(
@@ -204,18 +209,24 @@ private fun MetBadge(spin: Boolean) {
         )
         a
     } else 0f
-    Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) {
+    Box(
+        Modifier.size(56.dp).graphicsLayer {
+            scaleX = pop.value
+            scaleY = pop.value
+        },
+        contentAlignment = Alignment.Center,
+    ) {
         Box(
             Modifier.fillMaxSize()
                 .graphicsLayer { rotationZ = angle }
                 .clip(MaterialShapes.Cookie9Sided.toShape())
-                .background(MaterialTheme.colorScheme.primaryContainer),
+                .background(MaterialTheme.colorScheme.tertiaryContainer),
         )
         Icon(
             Icons.Outlined.Eco,
             contentDescription = "Goal met",
-            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-            modifier = Modifier.size(26.dp),
+            tint = MaterialTheme.colorScheme.onTertiaryContainer,
+            modifier = Modifier.size(28.dp),
         )
     }
 }
