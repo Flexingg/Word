@@ -1,15 +1,25 @@
 package app.word.core.designsystem
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.IndicationNodeFactory
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.interaction.FocusInteraction
 import androidx.compose.foundation.interaction.HoverInteraction
 import androidx.compose.foundation.interaction.Interaction
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.isSpecified
@@ -18,7 +28,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
@@ -35,56 +47,118 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.max
 import kotlin.math.min
 
 /*
- * Flexible feedback: everything that can be pressed compresses under the finger, then rebounds with one small
- * overshoot when released. Big surfaces move less than small controls so a card never lurches.
+ * Bouncy feedback tuned to Salt 1.75.0: pressable controls squash asymmetrically with a slight downward dip,
+ * fast taps still receive a visible impulse, scroll cancellation settles quietly, and releases rebound with overshoot.
  */
 
-/** How far (in dp) the longer side of an element travels when pressed; turned into a scale per element. */
-private val PressTravel = 6.dp
+private val PressTravel = 8.dp
 private const val MIN_DEPTH = 0.025f
-private const val MAX_DEPTH = 0.08f
+private const val MAX_DEPTH = 0.075f
+private const val FAST_TAP_IMPULSE = 0.55f
 
-/** A tap shorter than this still shows the full squish before rebounding. */
-private const val MIN_PRESS_MS = 90L
+/** A bar, ring, or value that springs to its target (snaps when motion is reduced). */
+@Composable
+fun animateBouncy(
+    target: Float,
+    label: String = "bouncy",
+    dampingRatio: Float = 0.48f,
+    stiffness: Float = 260f,
+): Float {
+    val reduce = LocalFluidStyle.current.reduceMotion
+    val animated by animateFloatAsState(
+        target,
+        if (reduce) FluidSpring.calm() else spring(dampingRatio = dampingRatio, stiffness = stiffness),
+        label = label,
+    )
+    return if (reduce) target else animated
+}
 
-/** Scale and touch-glow state driven by press interactions. */
+/** Observes touches without consuming them and squashes/rebounds on Salt's lively spring. */
+fun Modifier.pressBounce(scaleDown: Float = 0.955f): Modifier = composed {
+    if (LocalFluidStyle.current.reduceMotion) return@composed this
+    val pressure = remember { Animatable(0f) }
+    this
+        .pointerInput(Unit) {
+            coroutineScope {
+                var motion: Job? = null
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    motion?.cancel()
+                    motion = launch { pressure.animateTo(1f, FluidSpring.press()) }
+                    val released = waitForUpOrCancellation() != null
+                    motion?.cancel()
+                    motion = launch {
+                        if (released && pressure.value < FAST_TAP_IMPULSE) pressure.snapTo(FAST_TAP_IMPULSE)
+                        pressure.animateTo(
+                            0f,
+                            if (released) FluidSpring.release() else spring(dampingRatio = 1f, stiffness = 800f),
+                        )
+                    }
+                }
+            }
+        }
+        .graphicsLayer {
+            val amount = (1f - scaleDown) * pressure.value
+            scaleX = 1f - amount * 1.65f
+            scaleY = 1f - amount * 2.1f
+            translationY = amount * 29.dp.toPx()
+        }
+}
+
+/** Pressure and touch-glow state driven by press interactions. */
 private class PressAnimator(private val scope: CoroutineScope) {
-    val scale = Animatable(1f)
+    val pressure = Animatable(0f)
     val glow = Animatable(0f)
     var origin = Offset.Unspecified
         private set
     private val presses = mutableListOf<PressInteraction.Press>()
-    private var pressedAt = 0L
-    private var releaseJob: Job? = null
+    private var motionJob: Job? = null
 
     /** Returns true when this is the first finger down (the moment to tick haptics). */
-    fun onInteraction(i: Interaction, depth: () -> Float, calm: Boolean): Boolean = when (i) {
+    fun onInteraction(i: Interaction, calm: Boolean): Boolean = when (i) {
         is PressInteraction.Press -> {
             presses += i
-            releaseJob?.cancel()
-            pressedAt = System.nanoTime() / 1_000_000
             origin = i.pressPosition
-            if (!calm) scope.launch { scale.animateTo(1f - depth(), FluidSpring.press()) }
+            if (!calm) {
+                motionJob?.cancel()
+                motionJob = scope.launch { pressure.animateTo(1f, FluidSpring.press()) }
+            }
             scope.launch { glow.animateTo(1f, tween(90)) }
             presses.size == 1
         }
-        is PressInteraction.Release -> { presses -= i.press; if (presses.isEmpty()) release(calm); false }
-        is PressInteraction.Cancel -> { presses -= i.press; if (presses.isEmpty()) release(calm); false }
+        is PressInteraction.Release -> {
+            presses -= i.press
+            if (presses.isEmpty()) settle(released = true, calm = calm)
+            false
+        }
+        is PressInteraction.Cancel -> {
+            presses -= i.press
+            if (presses.isEmpty()) settle(released = false, calm = calm)
+            false
+        }
         else -> false
     }
 
-    private fun release(calm: Boolean) {
-        releaseJob = scope.launch {
-            val held = System.nanoTime() / 1_000_000 - pressedAt
-            if (held < MIN_PRESS_MS) delay(MIN_PRESS_MS - held)
+    private fun settle(released: Boolean, calm: Boolean) {
+        motionJob?.cancel()
+        motionJob = scope.launch {
             launch { glow.animateTo(0f, tween(250)) }
-            scale.animateTo(1f, if (calm) FluidSpring.calm() else FluidSpring.release())
+            if (calm) {
+                pressure.animateTo(0f, FluidSpring.calm())
+            } else {
+                // Fast taps still get a visible impulse; scroll cancellation settles quietly.
+                if (released && pressure.value < FAST_TAP_IMPULSE) pressure.snapTo(FAST_TAP_IMPULSE)
+                pressure.animateTo(
+                    0f,
+                    if (released) FluidSpring.release() else spring(dampingRatio = 1f, stiffness = 800f),
+                )
+            }
         }
     }
 }
@@ -145,8 +219,10 @@ private class FluidPressNode(private var source: InteractionSource, private var 
             source.interactions.collect { i ->
                 val a = animator ?: return@collect
                 val style = currentValueOf(LocalFluidStyle)
-                val first = a.onInteraction(i, { pressDepth(size) }, calm = style.reduceMotion)
-                if (first && haptics) currentValueOf(LocalHapticFeedback).performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+                val first = a.onInteraction(i, calm = style.reduceMotion)
+                if (first && haptics) {
+                    currentValueOf(LocalHapticFeedback).performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+                }
             }
         }
     }
@@ -156,9 +232,10 @@ private class FluidPressNode(private var source: InteractionSource, private var 
         size = Size(p.width.toFloat(), p.height.toFloat())
         return layout(p.width, p.height) {
             p.placeWithLayer(0, 0) {
-                val s = animator?.scale?.value ?: 1f
-                scaleX = s
-                scaleY = s
+                val amount = pressDepth(size) * (animator?.pressure?.value ?: 0f)
+                scaleX = 1f - amount * 1.35f
+                scaleY = 1f - amount * 1.75f
+                translationY = amount * 22.dp.toPx()
             }
         }
     }
@@ -194,7 +271,7 @@ private class FluidIndicationNode(private val source: InteractionSource) :
                     is FocusInteraction.Unfocus -> launch { focused.animateTo(0f, FluidSpring.gentle()) }
                     is HoverInteraction.Enter -> launch { hovered.animateTo(1f, FluidSpring.gentle()) }
                     is HoverInteraction.Exit -> launch { hovered.animateTo(0f, FluidSpring.gentle()) }
-                    else -> a.onInteraction(i, { pressDepth(size) / 2f }, calm = currentValueOf(LocalFluidStyle).reduceMotion)
+                    else -> a.onInteraction(i, calm = currentValueOf(LocalFluidStyle).reduceMotion)
                 }
             }
         }
@@ -203,7 +280,8 @@ private class FluidIndicationNode(private val source: InteractionSource) :
     override fun ContentDrawScope.draw() {
         this@FluidIndicationNode.size = size
         val a = animator
-        val s = a?.scale?.value ?: 1f
+        val p = a?.pressure?.value ?: 0f
+        val s = 1f - (pressDepth(size) * 0.5f) * p
         if (s != 1f) scale(s) { this@draw.drawContent() } else drawContent()
 
         val tint = currentValueOf(LocalContentColor).takeIf { it != Color.Unspecified } ?: Color.Black

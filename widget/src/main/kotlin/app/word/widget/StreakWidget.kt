@@ -69,7 +69,8 @@ class StreakWidget : GlanceAppWidget() {
         } catch (_: Exception) {
             null
         }
-        provideContent { GlanceTheme { StreakContent(data) } }
+        val colors = widgetColorProviders(context)
+        provideContent { GlanceTheme(colors = colors) { StreakContent(data) } }
     }
 }
 

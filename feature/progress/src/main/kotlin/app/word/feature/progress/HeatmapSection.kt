@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import app.word.core.designsystem.fluid.Card
+import app.word.core.designsystem.wordPanel
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -74,9 +75,9 @@ fun HeatmapCard(heatmap: Heatmap, modifier: Modifier = Modifier) {
     val cols = weeks.size.coerceAtLeast(1)
 
     Card(
-        modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        shape = MaterialTheme.shapes.extraLarge,
+        modifier.fillMaxWidth().wordPanel(accent, featured = false),
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurface),
+        shape = MaterialTheme.shapes.large,
     ) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("The last six months", style = MaterialTheme.typography.titleMedium)

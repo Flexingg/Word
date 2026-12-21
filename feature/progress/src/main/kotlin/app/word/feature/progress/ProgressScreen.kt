@@ -1,9 +1,12 @@
 package app.word.feature.progress
 
+import app.word.core.designsystem.BlobShape
 import app.word.core.designsystem.FluidSpring
 import app.word.core.designsystem.FluidAppear
 import app.word.core.designsystem.rememberAppearState
 import app.word.core.designsystem.fluidItem
+import app.word.core.designsystem.wordPanel
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.material3.TopAppBarDefaults
 import app.word.core.designsystem.FluidTopBar
@@ -158,18 +161,19 @@ private fun TotalsCard(stats: HabitStats) {
     val total = stats.coverage.whole.chapters.takeIf { it > 0 } ?: 1189
     val covered = stats.coverage.whole.any
     val activeDays = remember(stats.daily) { stats.daily.values.count { it.totalSeconds > 0 || it.chapters > 0 } }
+    val scheme = MaterialTheme.colorScheme
     Card(
-        Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        Modifier.fillMaxWidth().wordPanel(scheme.primary, featured = true, motif = BlobShape.SUNNY12),
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent, contentColor = scheme.onSurface),
         shape = MaterialTheme.shapes.extraLarge,
     ) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Time in the Word", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+            Text("Time in the Word", style = MaterialTheme.typography.titleMedium, color = scheme.primary)
             Text(duration(stats.totalMinutes), style = MaterialTheme.typography.displaySmall)
             Text(
                 "${duration(stats.totalReadMinutes)} reading  -  ${duration(stats.totalListenMinutes)} listening",
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = scheme.onSurfaceVariant,
             )
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("%,d of %,d chapters covered".format(covered, total), style = MaterialTheme.typography.titleSmall)
@@ -197,18 +201,19 @@ private fun Stat(label: String, value: String, modifier: Modifier = Modifier) {
 
 @Composable
 private fun YearInReviewEntry(onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
     Card(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
+        modifier = Modifier.fillMaxWidth().wordPanel(scheme.tertiary, featured = true, motif = BlobShape.COOKIE9),
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent, contentColor = scheme.onSurface),
         shape = MaterialTheme.shapes.extraLarge,
     ) {
         Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f)) {
-                Text("Year in review", style = MaterialTheme.typography.titleMedium)
+                Text("Year in review", style = MaterialTheme.typography.titleMedium, color = scheme.tertiary)
                 Text("Look back over your year in the Word.", style = MaterialTheme.typography.bodyMedium)
             }
-            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null)
+            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = scheme.tertiary)
         }
     }
 }

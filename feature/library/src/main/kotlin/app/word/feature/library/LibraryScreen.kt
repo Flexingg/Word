@@ -54,6 +54,7 @@ import app.word.core.designsystem.FluidGroupDivider
 import app.word.core.designsystem.FluidScaffold
 import app.word.core.designsystem.FluidSectionHeader
 import app.word.core.designsystem.FluidTopBar
+import app.word.core.designsystem.wordPanel
 import app.word.core.designsystem.fluid.AlertDialog
 import app.word.core.designsystem.fluid.FilledTonalButton
 import app.word.core.designsystem.fluid.IconButton
@@ -118,18 +119,21 @@ fun LibraryScreen(
             Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                "Add EPUB books, Markdown/text documents, commentaries, and translations to read alongside the Bible.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
-            )
-            Text(
-                "Formats: books (.epub, .txt, .md), audiobook packs (.wordaudio.zip), SWORD (.zip), USFM, OSIS.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 4.dp),
-            )
+            Column(
+                Modifier.fillMaxWidth().padding(top = 8.dp).wordPanel(MaterialTheme.colorScheme.primary, featured = true, motif = app.word.core.designsystem.BlobShape.FLOWER8).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    "Add EPUB books, Markdown/text documents, commentaries, and translations to read alongside the Bible.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    "Formats: books (.epub, .txt, .md), audiobook packs (.wordaudio.zip), SWORD (.zip), USFM, OSIS.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
 
             val running = importState as? ImportState.Running
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

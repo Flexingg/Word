@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
 
 /*
@@ -38,9 +39,10 @@ fun FluidGroup(modifier: Modifier = Modifier, content: @Composable ColumnScope.(
     val shape = RoundedCornerShape(FluidRadius.lg)
     val dark = LocalFluidStyle.current.dark
     val scheme = MaterialTheme.colorScheme
+    val base = if (dark) scheme.surfaceContainer else scheme.surfaceContainerLowest
     Surface(
         shape = shape,
-        color = if (dark) scheme.surfaceContainer else scheme.surfaceContainerLowest,
+        color = lerp(base, scheme.primary, if (dark) 0.055f else 0.035f),
         modifier = modifier
             .fillMaxWidth()
             // Dark mode lifts the card with a faint contour glow instead of a shadow.

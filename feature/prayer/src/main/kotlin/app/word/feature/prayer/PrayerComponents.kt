@@ -28,17 +28,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.draw.clip
 import app.word.core.data.Prayer
+import app.word.core.designsystem.BlobShape
+import app.word.core.designsystem.cornerMotif
 import app.word.core.designsystem.fluid.AssistChip
 import app.word.core.designsystem.fluid.FilledTonalButton
 import app.word.core.designsystem.fluid.Surface
 import app.word.core.designsystem.fluidSharedBounds
+import app.word.core.designsystem.wordPanel
 import app.word.core.model.VerseId
 import java.time.Instant
 import java.time.LocalDate
@@ -114,11 +119,15 @@ internal fun PrayerCard(
 ) {
     val scheme = MaterialTheme.colorScheme
     val haptics = LocalHapticFeedback.current
+    val accent = if (prayer.answered) scheme.tertiary else scheme.primary
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(24.dp),
-        color = scheme.surfaceContainerLow,
-        modifier = (if (sharedBounds) modifier.fluidSharedBounds("prayer-${prayer.id}") else modifier).fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = Color.Transparent,
+        contentColor = scheme.onSurface,
+        modifier = (if (sharedBounds) modifier.fluidSharedBounds("prayer-${prayer.id}") else modifier)
+            .fillMaxWidth()
+            .wordPanel(accent, featured = false),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (showWho || prayer.reminders.any { it.enabled }) {
@@ -186,7 +195,14 @@ internal fun prayedText(p: Prayer): String = when (p.prayedCount) {
 @Composable
 internal fun AnsweredBox(prayer: Prayer, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
-    Surface(shape = RoundedCornerShape(16.dp), color = scheme.tertiaryContainer, modifier = modifier.fillMaxWidth()) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = scheme.tertiaryContainer,
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .cornerMotif(scheme.tertiary, BlobShape.SUNNY12, alpha = 0.14f),
+    ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(Icons.Outlined.TaskAlt, null, Modifier.size(18.dp), tint = scheme.onTertiaryContainer)

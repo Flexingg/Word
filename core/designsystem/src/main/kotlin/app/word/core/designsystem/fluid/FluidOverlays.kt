@@ -152,8 +152,8 @@ fun AlertDialog(
                 .graphicsLayer {
                     val p = appear.value
                     alpha = p.coerceIn(0f, 1f)
-                    scaleX = 0.88f + 0.12f * p
-                    scaleY = 0.88f + 0.12f * p
+                    scaleX = 0.84f + 0.16f * p
+                    scaleY = 0.84f + 0.16f * p
                 }
                 .shadow(24.dp, shape, ambientColor = colors.shadow, spotColor = colors.shadow)
                 .clip(shape)
@@ -216,7 +216,7 @@ fun ModalBottomSheet(
     sheetState: SheetState = rememberModalBottomSheetState(),
     sheetMaxWidth: Dp = BottomSheetDefaults.SheetMaxWidth,
     sheetGesturesEnabled: Boolean = true,
-    shape: Shape = RoundedCornerShape(topStart = FluidRadius.xl, topEnd = FluidRadius.xl),
+    shape: Shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp),
     contentWindowInsets: @Composable () -> WindowInsets = { BottomSheetDefaults.modalWindowInsets },
     properties: ModalBottomSheetProperties = ModalBottomSheetProperties(),
     content: @Composable ColumnScope.() -> Unit,
@@ -246,12 +246,19 @@ fun ModalBottomSheet(
 
 @Composable
 private fun Grabber() {
+    val calm = LocalFluidStyle.current.reduceMotion
+    val stretch = remember { Animatable(if (calm) 1f else 0.55f) }
+    LaunchedEffect(calm) {
+        if (calm) stretch.snapTo(1f)
+        else stretch.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.45f, stiffness = 500f))
+    }
     Box(
         Modifier
-            .padding(vertical = 12.dp)
-            .size(width = 36.dp, height = 4.dp)
+            .padding(vertical = 14.dp)
+            .size(width = 44.dp, height = 5.dp)
+            .graphicsLayer { scaleX = stretch.value }
             .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)),
+            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)),
     )
 }
 

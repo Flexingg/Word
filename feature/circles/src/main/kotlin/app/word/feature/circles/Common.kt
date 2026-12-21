@@ -94,7 +94,7 @@ internal fun Initial(name: String, size: Dp = 40.dp, photoUrl: String? = null) {
         }
     }
     Box(
-        Modifier.size(size).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
+        Modifier.size(size).clip(app.word.core.designsystem.FlowerShape).background(MaterialTheme.colorScheme.primaryContainer),
         contentAlignment = Alignment.Center,
     ) {
         val b = bitmap

@@ -48,7 +48,8 @@ class ContinueWidget : GlanceAppWidget() {
         } catch (_: Exception) {
             null
         }
-        provideContent { GlanceTheme { ContinueContent(data) } }
+        val colors = widgetColorProviders(context)
+        provideContent { GlanceTheme(colors = colors) { ContinueContent(data) } }
     }
 }
 
@@ -80,8 +81,9 @@ private fun ContinueContent(data: ContinueData?) {
 
 class StudyShortcutsWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val colors = widgetColorProviders(context)
         provideContent {
-            GlanceTheme {
+            GlanceTheme(colors = colors) {
                 Column(
                     modifier = GlanceModifier.fillMaxSize().background(GlanceTheme.colors.widgetBackground).cornerRadius(20.dp).padding(8.dp),
                     verticalAlignment = Alignment.CenterVertically,

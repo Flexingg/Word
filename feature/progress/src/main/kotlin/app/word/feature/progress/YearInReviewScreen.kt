@@ -4,7 +4,9 @@ import app.word.core.designsystem.rememberAppearState
 import app.word.core.designsystem.fluidItem
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.material3.TopAppBarDefaults
+import app.word.core.designsystem.BlobShape
 import app.word.core.designsystem.FluidTopBar
+import app.word.core.designsystem.wordPanel
 import app.word.core.designsystem.FluidScaffold
 import app.word.core.designsystem.fluidTopAppBarColors
 import androidx.compose.foundation.layout.Arrangement
@@ -143,18 +145,19 @@ private fun duration(minutes: Int): String = when {
 
 @Composable
 private fun HeroCard(s: YearSummary) {
+    val scheme = MaterialTheme.colorScheme
     Card(
-        Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+        Modifier.fillMaxWidth().wordPanel(scheme.primary, featured = true, motif = app.word.core.designsystem.BlobShape.SUNNY12),
+        colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.Transparent, contentColor = scheme.onSurface),
         shape = MaterialTheme.shapes.extraLarge,
     ) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("${s.year} in the Word", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
-            Text(duration(s.totalMinutes), style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+            Text("${s.year} in the Word", style = MaterialTheme.typography.titleMedium, color = scheme.primary)
+            Text(duration(s.totalMinutes), style = MaterialTheme.typography.displaySmall, color = scheme.onSurface)
             Text(
                 "${duration(s.readMinutes)} reading  -  ${duration(s.listenMinutes)} listening, over ${if (s.activeDays == 1) "1 day" else "${s.activeDays} days"}.",
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                color = scheme.onSurfaceVariant,
             )
         }
     }
@@ -162,16 +165,17 @@ private fun HeroCard(s: YearSummary) {
 
 @Composable
 private fun StatCard(title: String, rows: List<Pair<String, String>>) {
+    val scheme = MaterialTheme.colorScheme
     Card(
-        Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        shape = MaterialTheme.shapes.extraLarge,
+        Modifier.fillMaxWidth().wordPanel(scheme.secondary, featured = false),
+        colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.Transparent, contentColor = scheme.onSurface),
+        shape = MaterialTheme.shapes.large,
     ) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+            Text(title, style = MaterialTheme.typography.titleMedium, color = scheme.primary)
             rows.forEach { (label, value) ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(0.4f))
+                    Text(label, style = MaterialTheme.typography.labelLarge, color = scheme.onSurfaceVariant, modifier = Modifier.weight(0.4f))
                     Text(value, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(0.6f))
                 }
             }

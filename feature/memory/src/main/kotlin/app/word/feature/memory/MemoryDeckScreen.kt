@@ -46,6 +46,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.word.core.designsystem.FluidScaffold
 import app.word.core.designsystem.FluidTopBar
+import app.word.core.designsystem.wordPanel
 import app.word.core.designsystem.fluid.AlertDialog
 import app.word.core.designsystem.fluid.Card
 import app.word.core.designsystem.fluid.DropdownMenu
@@ -235,7 +236,13 @@ fun MemoryDeckScreen(
 @Composable
 private fun DeckRow(item: DeckItem, now: Long, onCollection: () -> Unit, onOpen: () -> Unit, onReset: () -> Unit, onDelete: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
-    Card(onClick = onOpen, Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large) {
+    val scheme = MaterialTheme.colorScheme
+    Card(
+        onClick = onOpen,
+        modifier = Modifier.fillMaxWidth().wordPanel(if (item.card.isNew) scheme.secondary else scheme.primary, featured = false),
+        colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.Transparent, contentColor = scheme.onSurface),
+        shape = MaterialTheme.shapes.large,
+    ) {
         Row(Modifier.padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(item.reference, style = MaterialTheme.typography.titleMedium)

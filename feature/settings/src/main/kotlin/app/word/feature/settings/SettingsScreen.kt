@@ -131,15 +131,7 @@ fun SettingsScreen(
         FilledTonalButton(onClick = { viewModel.reset() }, modifier = Modifier.padding(start = 4.dp)) { Text("Reset reader settings") }
 
         val appearance by viewModel.appearance.collectAsStateWithLifecycle()
-        FluidSectionHeader("Appearance")
-        FluidGroup {
-            SettingSwitch(
-                "Reduce transparency",
-                "Make the floating bars, sheets and player solid instead of glass",
-                appearance.reduceTransparency,
-                viewModel::setReduceTransparency,
-            )
-        }
+        AppearanceSection(appearance, viewModel)
 
         val audio by viewModel.audio.collectAsStateWithLifecycle()
         FluidSectionHeader("Listening")

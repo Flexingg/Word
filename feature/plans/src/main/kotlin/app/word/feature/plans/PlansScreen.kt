@@ -2,9 +2,13 @@
 
 package app.word.feature.plans
 
+import app.word.core.designsystem.BlobShape
+import app.word.core.designsystem.FlowerShape
 import app.word.core.designsystem.fluidSharedBounds
 import app.word.core.designsystem.LocalTopChromePadding
+import app.word.core.designsystem.wordPanel
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.ui.graphics.Color
 import app.word.core.designsystem.rememberAppearState
 import app.word.core.designsystem.FluidAppear
 import app.word.core.designsystem.FluidSpring
@@ -177,13 +181,18 @@ fun PlansScreen(
 
 @Composable
 private fun EmptyYourPlans(onBrowse: () -> Unit) {
-    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+    val scheme = MaterialTheme.colorScheme
+    Card(
+        Modifier.fillMaxWidth().wordPanel(scheme.primary, featured = false),
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent, contentColor = scheme.onSurface),
+        shape = MaterialTheme.shapes.large,
+    ) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("No plan yet", style = MaterialTheme.typography.titleMedium)
             Text(
                 "A reading plan gives each day a gentle, small step. Pick one whenever you are ready - you can always change your mind.",
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = scheme.onSurfaceVariant,
             )
             FilledTonalButton(onClick = onBrowse) { Text("Browse plans") }
         }
@@ -193,7 +202,7 @@ private fun EmptyYourPlans(onBrowse: () -> Unit) {
 @Composable
 private fun PlanIconBadge(icon: ImageVector, modifier: Modifier = Modifier) {
     Surface(
-        shape = CircleShape,
+        shape = FlowerShape,
         color = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
         modifier = modifier.size(48.dp),
@@ -213,7 +222,14 @@ private fun SubscribedPlanCard(
     val plan = subscribed.plan
     val total = plan.totalDays.coerceAtLeast(1)
     val dayNow = subscribed.todayDay.coerceIn(1, total)
-    Card(onClick = onOpen, modifier = Modifier.fluidSharedBounds("plan-${subscribed.plan.id}").fillMaxWidth()) {
+    val scheme = MaterialTheme.colorScheme
+    Card(
+        onClick = onOpen,
+        modifier = Modifier.fluidSharedBounds("plan-${subscribed.plan.id}").fillMaxWidth()
+            .wordPanel(scheme.primary, featured = false),
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent, contentColor = scheme.onSurface),
+        shape = MaterialTheme.shapes.large,
+    ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 PlanIconBadge(planIcon(plan.icon))
@@ -264,19 +280,22 @@ private fun SubscribedPlanCard(
 
 @Composable
 private fun BuildOwnCard(onNewPlan: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
     Card(
         onClick = onNewPlan,
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+        modifier = Modifier.fillMaxWidth().wordPanel(scheme.secondary, featured = true, motif = BlobShape.CLOVER4),
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent, contentColor = scheme.onSurface),
+        shape = MaterialTheme.shapes.extraLarge,
     ) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.EditNote, contentDescription = null, modifier = Modifier.size(32.dp))
+            Icon(Icons.Outlined.EditNote, contentDescription = null, modifier = Modifier.size(32.dp), tint = scheme.secondary)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text("Build your own plan", style = MaterialTheme.typography.titleMedium)
                 Text(
                     "Choose the books and a pace that fits your life.",
                     style = MaterialTheme.typography.bodyMedium,
+                    color = scheme.onSurfaceVariant,
                 )
             }
         }
@@ -286,7 +305,13 @@ private fun BuildOwnCard(onNewPlan: () -> Unit) {
 @Composable
 private fun BrowsePlanCard(item: BrowsePlan, onOpen: () -> Unit, onDelete: () -> Unit) {
     val plan = item.plan
-    Card(onClick = onOpen, modifier = Modifier.fluidSharedBounds("plan-${plan.id}").fillMaxWidth()) {
+    val scheme = MaterialTheme.colorScheme
+    Card(
+        onClick = onOpen,
+        modifier = Modifier.fluidSharedBounds("plan-${plan.id}").fillMaxWidth().wordPanel(scheme.tertiary, featured = false),
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent, contentColor = scheme.onSurface),
+        shape = MaterialTheme.shapes.large,
+    ) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.Top) {
             PlanIconBadge(planIcon(plan.icon))
             Spacer(Modifier.width(12.dp))

@@ -60,7 +60,21 @@ class MainActivity : ComponentActivity() {
         val playIntro = savedInstanceState == null && intent.action == Intent.ACTION_MAIN
         setContent {
             val look by appearance.settings.collectAsStateWithLifecycle(AppearanceSettings())
-            WordTheme(reduceTransparency = look.reduceTransparency) {
+            val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
+            val darkTheme = when (look.themeMode) {
+                app.word.core.model.ThemeMode.SYSTEM -> systemDark
+                app.word.core.model.ThemeMode.LIGHT -> false
+                app.word.core.model.ThemeMode.DARK, app.word.core.model.ThemeMode.AMOLED -> true
+            }
+            val amoled = look.themeMode == app.word.core.model.ThemeMode.AMOLED
+            WordTheme(
+                darkTheme = darkTheme,
+                amoled = amoled,
+                themeColor = look.themeColor,
+                colorStyle = look.colorStyle,
+                uiSize = look.uiSize,
+                reduceTransparency = look.reduceTransparency,
+            ) {
                 var intro by rememberSaveable { mutableStateOf(playIntro) }
                 Box {
                     WordApp()

@@ -48,7 +48,8 @@ class VerseWidget : GlanceAppWidget() {
         } catch (_: Exception) {
             null
         }
-        provideContent { GlanceTheme { VerseContent(data) } }
+        val colors = widgetColorProviders(context)
+        provideContent { GlanceTheme(colors = colors) { VerseContent(data) } }
     }
 }
 
